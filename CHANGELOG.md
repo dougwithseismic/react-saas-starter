@@ -2,330 +2,144 @@
 
 ## 2026-12-12
 
-### Whop Payments adapter, Payment Providers & Leaving Lemon Squeezy guides, and MoR comparison updates (PRD 178, PRD 154 part B) · New
-- Implemented the **Whop Payments** Merchant of Record adapter (`PAYMENT_PROVIDER=whop`) with hosted checkout (`POST /api/v2/checkout_configurations`), membership portal resolution, Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature` + 5-minute replay guard) and legacy `x-whop-signature` HMAC-SHA256 verification, and full normalization into subscriptions, payments, failures, and refunds.
-- Published operator guides at `/docs/payment-providers` (comparing Direct Stripe, Stripe Managed Payments, Paddle, Lemon Squeezy, and Whop with env configs and mixed-cart fallback rules) and `/docs/leaving-lemon-squeezy` (zero-downtime migration guide).
-- Updated all 6 competitor comparison pages (Gumroad, Patreon, Skool, Teachable, Thinkific, and Lovable) to reflect built-in Merchant of Record support across Stripe Managed Payments, Paddle, Lemon Squeezy, and Whop.
-- Try it: `/docs/payment-providers`, `/docs/leaving-lemon-squeezy`, and **Admin → Subscriptions → Payment providers** (`/admin/subscriptions?tab=providers`).
+### Sell globally without tax headaches: Stripe Managed Payments, Paddle, Lemon Squeezy & Whop · New
+- **Choose how you get paid worldwide:** Pick direct Stripe or switch on a built-in Merchant of Record — **Stripe Managed Payments**, **Paddle**, **Lemon Squeezy**, or **Whop** — so global VAT, sales tax, local currencies, fraud protection, and chargebacks are handled for you from day one.
+- **Smart digital-vs-physical checkout:** When Stripe Managed Payments is turned on, subscriptions, courses, and digital downloads automatically route through Stripe as Merchant of Record, while physical products, event tickets, bookings, and instalment plans fall back seamlessly to standard Stripe Checkout so mixed carts never break.
+- **One billing system underneath:** Whichever provider you pick, subscriptions, credit top-ups, failed-payment reminders, and affiliate commissions keep working in the exact same way without duplicating your setup.
+- **Live provider dashboard & migration guides:** Check which providers are connected, copy each webhook link in one click from **Admin → Subscriptions → Payment providers**, compare all five options in `/docs/payment-providers`, or follow `/docs/leaving-lemon-squeezy` to switch without interrupting existing customers.
+- Try it: **Admin → Subscriptions → Payment providers**, `/docs/payment-providers`, and `/docs/leaving-lemon-squeezy`.
 
-### Paddle Billing & Lemon Squeezy Merchant of Record adapters (PRD 177) · New
-- Implemented the **Paddle Billing** MoR adapter (`PAYMENT_PROVIDER=paddle`) supporting sandbox/production environments, hosted checkout (`POST /transactions`), Customer Portal sessions (`POST /customers/{id}/portal-sessions`), and cryptographically verified `Paddle-Signature` (`ts=...;h1=...`) HMAC-SHA256 webhooks with a 5-minute replay guard and full normalization into subscriptions, payments, failures, and refunds.
-- Implemented the **Lemon Squeezy** MoR adapter (`PAYMENT_PROVIDER=lemonsqueezy`) supporting JSON:API hosted checkouts (`POST /v1/checkouts`), customer portal links, and timing-safe `X-Signature` HMAC-SHA256 webhooks with deterministic event deduplication and full subscription/order/refund normalization.
-- Wired both adapters into the `PaymentProviderRegistry` so `POST /api/billing/webhooks/paddle` and `POST /api/billing/webhooks/lemonsqueezy` feed the unified subscription, credit, dunning, and affiliate pipelines.
+### Let customers connect AI assistants like Claude and Cursor to their account · New
+- **Built-in AI assistant access for every customer workspace:** Customers can now connect tools like Claude Code or Cursor directly to their own workspace so their AI assistant can check team members, view billing and credit balances, browse your catalogue, vote on the roadmap, and manage their webhooks.
+- **Strict workspace isolation:** Customer AI assistants only ever see and act on that customer's own workspace — they can never see admin tools or another organisation's data.
+- **Copy-paste setup in seconds:** Workspace owners can grab ready-to-use Claude Code and Cursor connection snippets and browse all 18 available actions straight from **Organisation → API & Webhooks**.
+- Try it: **Organisation → API & Webhooks**.
 
-### Pluggable Payment Providers & Stripe Managed Payments (MoR) foundation (PRD 176, PRD 154 part A) · New
-- Added a pluggable `PaymentProviderAdapter` architecture (`PAYMENT_PROVIDER=stripe|stripe_managed|paddle|lemonsqueezy|whop`) with provider-agnostic normalized billing events, idempotent webhook ingestion (`payment_provider_events`, migration `0190_payment-providers.sql`), and unified `POST /api/billing/webhooks/:provider` routing.
-- Added **Stripe Managed Payments (Merchant of Record)** support (`STRIPE_MANAGED_PAYMENTS=on` or `PAYMENT_PROVIDER=stripe_managed`) on SaaS plan checkouts and eligible digital store carts, with pure mixed-cart eligibility checks that automatically fall back to standard Stripe Checkout for physical goods, event tickets, coaching/bookings, or instalment payment plans.
-- Added the **Admin → Subscriptions → Payment providers** tab (`/admin/subscriptions?tab=providers`) showing the active provider, MoR status, configuration checklist, copyable webhook URLs for all 5 providers, and recent normalized webhook deliveries.
-- Try it: **Admin → Subscriptions → Payment providers** (`/admin/subscriptions?tab=providers`).
+### Built-in safety controls and emergency kill switches for API & AI access · New
+- **Protection against hidden prompt-injection attacks:** Whenever an AI assistant reads user-submitted text — like support tickets, form replies, community posts, comments, or reviews — the platform automatically strips hidden spoofing characters and clearly labels it as untrusted content so rogue instructions cannot hijack your tools.
+- **Instant emergency kill switches:** Turn off Customer API access, Customer AI access, Admin API keys, or Admin AI keys in one click from **Admin → Developers → Security**, without waiting for a code deploy.
+- **Human sign-off on destructive actions & live security log:** High-risk admin AI actions are routed to your Approval Queue before anything changes, and every blocked attempt or security event is logged in a searchable security timeline.
+- Try it: **Admin → Developers → Security**, `/docs/customer-and-admin-api`, and `/docs/mcp-security`.
 
-### Customer & Organisation MCP Server (`/api/v1/mcp`) + 18-tool suite (PRD 174) · New
-- Launched an isolated, tenant-pinned **Customer MCP Server** at `POST /api/v1/mcp` (Streamable HTTP JSON-RPC 2.0 across `2026-07-28` and `2025-11-25`) authenticated with `org_live_...` / `org_test_...` API keys, with zero admin tool exposure, scope-filtered `tools/list`, DNS-rebinding origin checks, per-key rate limits, and `apiCalls` metering.
-- Shipped 18 built-in customer/organisation tools covering Workspace, Members, Billing, Credits (including idempotent `spend_credits`), Feature Flags, Roadmap, Published Catalog (Store, Courses, Events, Bookings), and SSRF-guarded Webhooks (with signing secrets redacted).
-- Added the self-serve **MCP Agent Access** card on **Organisation → API & Webhooks** (`/organisation/api`) with one-click copyable Claude Code, Cursor (`mcp.json`), and HTTP JSON-RPC configs plus a searchable `DataTable` of all 18 tools and their required scopes.
-- Try it: **Organisation → API & Webhooks** (`/organisation/api`).
+### Self-serve Customer API & fine-grained permissions · New
+- **Give your customers programmatic access to your product:** Organisations on eligible plans can integrate their own tools and automations with your app — reading workspace details, managing credits, checking feature flags, submitting roadmap feedback, browsing published products/courses/events, and managing webhooks.
+- **Least-privilege API keys:** Instead of all-or-nothing access, workspace owners can create keys scoped to specific areas (using one-click presets or custom checkboxes), restrict keys to specific IP addresses, and rely on built-in rate limits and duplicate-request protection.
+- **Interactive customer API docs:** Share `/docs/api-v1` with your customers so they can explore and test every customer endpoint without ever seeing internal admin endpoints.
+- Try it: **Organisation → API & Webhooks** and `/docs/api-v1`.
 
-### MCP & API security guardrails, prompt-injection framing, kill switches & docs (PRD 175) · New
-- Added an automatic **untrusted-content safety layer** for MCP tools returning user-submitted data (support tickets, forms, comments, community posts, reviews, roadmap items): strips invisible Unicode bidirectional spoofing/control characters, flags suspicious indirect prompt-injection patterns in telemetry, and wraps outputs with explicit `_security` data-boundary framing.
-- Added persisted **API & MCP Security Policies** (`api_security_policies` and 30-day auto-pruned `api_security_events` telemetry) with instant session-only master kill switches for Customer API v1, Customer MCP, Admin API keys, and Admin MCP keys, plus automatic Approval Queue routing for destructive admin MCP calls.
-- Added the **Admin → Developers → Security** tab (`/admin/developers?tab=security`) with 24h security KPIs, live kill-switch toggles, and a searchable, filterable security events `DataTable`.
-- Published light-mode syntax-highlighted developer guides at `/docs/customer-and-admin-api` and `/docs/mcp-security`.
+### Scoped Admin API keys for safe team and AI automations · New
+- **Automate back-office tasks without handing over full admin access:** Create dedicated Admin API keys restricted to exact areas — such as content, commerce, growth, billing, users, or analytics — with optional expiry dates, IP restrictions, and a separate permission required for destructive actions.
+- **Full accountability & instant revocation:** Every automated action is recorded in your audit log under the key that performed it, and you can revoke a single key — or hit **Revoke all** in an emergency — from **Admin → Developers → API Keys**.
+- Try it: **Admin → Developers → API Keys**.
 
-### Public Customer REST API v1 & fine-grained organisation API scopes (PRD 173) · New
-- Added a dedicated, tenant-isolated **Customer REST API v1** at `/api/v1/*` with endpoints for workspace overview (`/me`), members (`/members`), billing (`/billing`), credit wallet & idempotent spend (`/credits`, `/credits/ledger`, `POST /credits/spend`), feature flags (`/flags`), roadmap (`/roadmap`), published catalog (`/catalog/products`, `courses`, `events`, `bookings`), and self-serve webhooks (`/webhooks`).
-- Upgraded organisation API keys (`org_live_` / `org_test_`) with 12 fine-grained scopes (`org:read`, `members:read`, `billing:read`, `credits:read/write`, `flags:read`, `roadmap:read/write`, `catalog:read`, `webhooks:read/write`, `mcp:invoke` — backward-compatible with `read`/`write`), one-click scope presets, IPv4/IPv6 CIDR allowlists, per-key sliding-window rate limits (`X-RateLimit-*` headers), and `Idempotency-Key` deduplication.
-- Published a clean customer-only OpenAPI 3.0 spec at `/api/v1/openapi.json` and interactive Scalar reference at `/docs/api-v1` (with zero admin routes exposed).
-- Try it: **Organisation → API & Webhooks** (`/organisation/api`) and `/docs/api-v1`.
+### Cleaner, faster tables, summaries, and dropdowns across every admin screen · Improved
+- **One consistent admin experience everywhere:** Every table across Users, Organisations, Subscriptions, Analytics, Store, Courses, Bookings, Events, Forms, Newsletter, Audience, Affiliates, Links, Paywalls, Emails, Integrations, Pages, Media, and Audit now shares the same clean design with instant search, sortable columns, smooth loading states, and tidy pagination.
+- **At-a-glance KPI headers:** Key admin screens now lead with consistent summary stat cards so you can spot totals and trends immediately before scanning rows.
+- **Polished, accessible filters:** Replaced clunky browser-default dropdowns across the entire admin panel with consistent, keyboard-friendly pickers so filtering feels crisp on both desktop and mobile.
+- Try it: **Admin → Analytics**, **Admin → Users**, **Admin → Store**, or **Admin → Subscriptions**.
 
-### Scoped Admin API keys, dual-auth Admin API & scoped Admin MCP (PRD 172) · New
-- Admins can now mint least-privilege **Admin API keys** (`adm_live_...` / `adm_test_...`) with 16 fine-grained domain scopes (`admin:read`, `content:read/write`, `commerce:read/write`, `growth:read/write`, `billing:read`, `credits:write`, `users:read/write`, `analytics:read`, `ops:read/write`, `mcp:invoke`, and explicit `admin:destructive`), optional IPv4/IPv6 CIDR allowlists, expiry dates, and per-key sliding-window rate limits (`X-RateLimit-*` headers).
-- Programmatic callers can now authenticate against `/api/admin/*` REST routes and `POST /api/mcp` with `Authorization: Bearer adm_live_...`, with fail-closed scope and destructive-action enforcement, full audit-log attribution, session-only key management, and an emergency **Revoke all** kill switch.
-- Try it: **Admin → Developers → API Keys** (`/admin/developers?tab=api-keys`).
+### Prepaid credit wallets & one-click top-up packs · New
+- **Offer usage-based credits alongside subscriptions:** Give every workspace a monthly credit allowance tied to its plan (with rollover on Team plans), track every credit spent or granted in a clear ledger, and automatically notify workspace owners when their balance runs low.
+- **Instant revenue from top-up packs:** Customers who run low can buy prepaid credit packs in one click (500, 2,500, or 10,000 credits) straight from **Organisation → Billing**, with balances updated automatically the moment payment clears.
+- **Full admin oversight:** Monitor total circulating credits, review any workspace's balance, issue audited manual grants or refunds, and search the global credit ledger from **Admin → Credits**.
+- Try it: **Organisation → Billing → Credits & Top-Ups** and **Admin → Credits**.
 
-### Unified DataTables across Events, Newsletter, Audience, Affiliates, Links & Paywalls + Admin Select polish (PRD 171, part D2) · Improved
-- Migrated all remaining legacy `<Table>` surfaces across **Admin → Events** (`list`, `report`), **Admin → Newsletter** (`posts`, `results`, `sending`, `grow`, `recommendations`, `import`), **Admin → Audience** (`subscribers`, `enquiries`, `downloads`), **Admin → Affiliates → Commissions**, **Admin → Links** (`list`, `stats`, `rotation`), **Admin → Paywalls** (`overview`, `results`), **Admin → Agents** (`tools`, `recent calls`), and **Admin → Support → Import** onto `@repo/ui`'s `DataTable` with server pagination, loading skeletons, dense report tables, and preserved URL params, bulk selection, CSV exports, and drawers.
-- Replaced all remaining native HTML `<select>` controls across **Admin → Affiliates**, **Affiliate Groups**, **Agents Intents**, **Agent Jobs**, **Automations** (`conditions`, `people`, `admin`), **Admin → Docs** mobile page picker, **Admin → Community** (`page`, `join`, `profile-fields`), **Admin → Comments**, **Admin → Reviews**, **Admin → Events** (`list`, `editor`, `shared`), and **Admin → Newsletter** (`fields`) with accessible `@repo/ui` `Select` controls.
-- Added a static regression guard (`apps/web/tests/admin-tables-guard.test.ts`) enforcing zero legacy `<Table>` or native `<select>` regressions across the entire admin panel.
+### Onboarding checklist, customer health radar & in-app NPS · New
+- **Help new sign-ups reach their "aha" moment faster:** Every new workspace sees a persistent **Get started** checklist on `/dashboard` that automatically ticks off milestones as they verify their email, invite teammates, upgrade, create an API key, or share roadmap feedback.
+- **Spot churn risks and upgrade candidates early:** Every workspace automatically receives a live Customer Health Score combining recent activity, onboarding progress, billing health, open support tickets, and usage limits — surfaced in **Admin → Health** so you know who needs a check-in and who is ready to expand.
+- **Collect customer sentiment in-app without annoying pop-ups:** A gentle 0–10 pulse survey asks active users how likely they are to recommend your product (at most once every 90 days), invites happy promoters to shape your roadmap, and immediately alerts your team if someone leaves a low score.
+- Try it: `/dashboard` (**Get started**) and **Admin → Health**.
 
-### Unified DataTables across Content, Store, Bookings, Courses & Forms (PRD 171, part D1) · Improved
-- Upgraded **Admin → Pages**, **Admin → Docs → Coverage**, **Admin → Answers** (Answers, Authors, Topics), **Admin → Glossary** (terms + CSV import preview), and **Admin → Media** (list view) from legacy `<Table>` layouts to `@repo/ui`'s `DataTable` with sortable columns, integrated search, loading skeletons, and preserved folder trees, bulk selection, and inspectors.
-- Upgraded **Admin → Store** (**Products**, **Orders**, **Categories**, **Discounts**, inline **Variants** matrix, **Feeds** + feed preview with `KpiGrid`/`KpiCard`, and **Licenses** + key activations) onto `DataTable` with server-side `manualPagination` and controlled URL-backed `?q=` search where applicable.
-- Upgraded **Admin → Bookings** (bookings list + package buyers), **Admin → Courses** (courses list + Kajabi/Teachable import preview & history), and **Admin → Forms** (forms list, server-paginated inbox submissions with keyboard shortcuts and bulk actions, results sources, and scored attribution breakdown) onto `DataTable`.
+### Easier-to-read documentation with light syntax highlighting & instant symbol pop-ups · Improved
+- **Cleaner, scannable guides:** Code examples across `/docs`, `/answers`, `/glossary`, and Admin Docs now feature crisp light-first syntax highlighting, line numbers, filenames, and one-click copy buttons (with automatic dark-mode support).
+- **Hover to understand without leaving the page:** Hovering any underlined helper or event name inside a code example pops up a quick plain-English reference card explaining what it does and how to use it.
+- Try it: open `/docs/hooks` and hover any underlined name inside a code block.
 
-### Unified DataTables across Admin Analytics & all reporting suites (PRD 171, part C) · Improved
-- Replaced all 25 legacy `<Table>` instances across **Admin → Analytics** (Traffic, Revenue, Content, Events, Ads, Links, Newsletter, Store, Speed, Videos), **Admin → Live**, **Admin → Support → Reports**, **Overlay Results**, and **Admin → Agents → Analytics** with `@repo/ui`'s sortable, searchable `DataTable` (`dense`, 10 rows/page default, `hideFooterWhenSinglePage`, right-aligned `tabular-nums` metrics, and consistent bordered framing).
-- Added live search and category filtering to large report tables (pages, registered events, live visitors, products, videos, short links, posts, campaigns, and MCP tools/clients/sessions) while preserving all existing charts, period windows, CSV exports, sample notices, row navigation, and "Say hi" chat actions.
-- Replaced the raw HTML `<select>` harness filter in **Admin → Agents → Analytics** with `@repo/ui` `Select`.
+### App-wide notification bell & B2B VAT / tax ID invoicing · New
+- **Never miss an important update:** A live notification bell in the app header alerts users to billing notices, team invites, low credit warnings, and security updates in real time — with All/Unread filters and one-click **Mark all read**.
+- **Per-user notification preferences:** Every member can choose which categories trigger in-app alerts or emails from **Account → Notifications**.
+- **Ready for B2B buyers worldwide:** Workspaces can save their legal business name, billing address, and VAT/GST tax ID on **Organisation → Billing**, and checkout automatically collects tax IDs and calculates sales tax when enabled.
+- Try it: the bell icon in the sidebar, **Account → Notifications**, and **Organisation → Billing → Tax & VAT details**.
 
-### Unified DataTables across People, Billing, Audit, Emails & Integrations (PRD 171, part B) · Improved
-- Upgraded **Admin → Users**, **Admin → Organisations**, **Admin → Subscriptions** (main tab + Retention KPI cards), **Admin → Audit**, and **Admin → Gifts** from legacy flat `<Table>` + custom pagers to `@repo/ui`'s server-paginated `DataTable` with integrated URL-backed search, sortable columns, animated loading skeletons, and consistent `KpiGrid`/`KpiCard` styling.
-- Upgraded **Admin → Emails** list view to `DataTable` (preserving collapsible stream sections, grid view, and row actions) and replaced the native `<select>` in `CampaignSegmentField` with `@repo/ui` `Select`.
-- Upgraded **Admin → Integrations** webhook endpoints list to a searchable, paginated `DataTable` with KPI summary cards matching its Delivery log.
-
-### DataTable v2 & shared KpiGrid primitives (PRD 171, part A) · Improved
-- Extended `@repo/ui`'s `DataTable` with first-class `manualPagination` (server-side paging), controlled `searchValue`/`onSearchChange` (for URL-backed `?q=` filters), animated skeleton loading rows (`loading` / `loadingRows`), and `hideFooterWhenSinglePage` for compact multi-table report views.
-- Added shared `KpiGrid` and `KpiCard` primitives (with workshop states) in `@repo/ui` matching **Admin → Health** and **Admin → Credits** so every admin surface shares one consistent stat header strip.
-
-### Credit wallet & prepaid top-up packs (PRD 169) · New
-- Added an atomic **organisation credit wallet** (`credit_balances` and append-only `credit_ledger`) with monthly plan allowances (`Free`: 100/mo, `Pro`: 2,500/mo, `Team`: 10,000/mo with rollover), row-locked `SELECT ... FOR UPDATE` spending that never allows negative balances, per-organisation idempotency deduplication, `402 INSUFFICIENT_CREDITS` responses, and once-per-drop low-balance in-app notifications to workspace owners.
-- Added **one-click GBP prepaid top-up packs** (`500 credits` / £10, `2,500 credits` / £40, `10,000 credits` / £120) powered by Stripe Checkout (`mode: "payment"`) and fulfilled exclusively via verified Stripe webhooks (`checkout.session.completed`), alongside automatic monthly allowance grants on `invoice.paid`.
-- Added a **Credits & Top-Ups** card on **Organisation → Billing** showing available balance, allowance progress, top-up packs, and a searchable credit ledger `DataTable`, plus **Admin → Credits** (`/admin/credits`) with circulating KPI tiles, workspace balances, audited manual adjustments (`credits.adjusted`), and the global ledger.
-- Added `ctx.credits` (`balance`, `spend`, `grant`, `refund`) to `defineApp` hooks, jobs, and agent tools, plus `requireCredits(amount, reason)` middleware and `spendCredits(c, input)` for `/api/app/*` routes.
-- Try it: Organisation → **Billing** → **Credits & Top-Ups**, and **Admin → Credits**.
-
-### Activation checklist, customer health radar & in-app NPS (PRD 170) · New
-- Added a persistent **Get started** activation checklist (`org_activation_state`) on `/dashboard` that merges live auto-detected signals (verified email, >1 workspace member, active/trialing paid plan, non-revoked API key, and roadmap vote/submission) with manual step completion and workspace dismissal.
-- Added a pure deterministic **Customer Health Score** (`computeHealthScore` in `@repo/contracts`) and snapshot engine (`org_health_snapshots`, scheduled every 15 minutes on `health.refresh` plus on-demand refresh) combining 7d/30d session recency, activation %, subscription/dunning health, open support chats, latest NPS, and ≥80% seat/API expansion signals.
-- Added an unobtrusive **in-app pulse NPS** prompt (`nps_responses`) in `AppShell` with a 0–10 scale, optional comment, 90-day cooldown after response or dismissal, promoter link to `/roadmap`, and automatic best-effort admin notifications on detractor scores (0–6).
-- Added **Admin → Health** (`/admin/health`) with 4 summary KPI tiles, a **Refresh scores** action, and tabbed searchable 10/page `DataTable` views for **Churn radar** (band & expansion filters, score bars, factor badges) and **NPS feedback** (category filters, scores, comments).
-- Try it: `/dashboard` (**Get started**), the in-app pulse prompt, and **Admin → Health**.
-
-### Light syntax highlighting, interactive API hover cards & updated Hooks docs · Improved
-- Added a lightweight, zero-dependency syntax highlighter and light-first code block frame (`CodeBlock`) with filename headers, line numbers, one-click copy, and automatic dark-mode adaptation across `/docs/*`, `/answers/*`, `/glossary/*`, **Admin → Docs**, and **Admin → Developers**.
-- Added IDE-style **API reference hover cards** on dotted-underlined symbols (`defineApp`, `Hook`, `Guard`, `Job`, `appRoute`, `defineTool`, `ctx.*` helpers, route middleware, CLI commands, and every lifecycle event automatically hydrated from `@repo/contracts`).
-- Updated `/docs/hooks` and the internal hooks handbook with `ctx.notify(...)`, organisation API key (`Bearer org_live_…`) authentication on `/api/app/*`, `meterUsage("apiCalls")`, and `requireFlag(key)` / `isFlagEnabled(c, key)`.
-- Try it: open `/docs/hooks` and hover any dotted-underlined symbol inside a code block.
-
-### Unified notification center & B2B Stripe Tax / VAT ID collection (PRD 168) · New
-- Added an app-wide **Notification Center** (`user_notifications` and `notification_preferences`)
-  with a bell inbox popover in the app shell (desktop sidebar and mobile header), unread count
-  badge, All/Unread filters, click-to-mark-read navigation, **Mark all read**, and live SSE updates
-  over `/api/notifications/stream`.
-- Added a **Notifications** tab under **Account** (`/account?tab=notifications`) with per-category
-  `In-app` and `Email` switches (`Billing`, `Team`, `Security`, `Product`, `System`), plus
-  `ctx.notify(...)` and `notify(c, ...)` helpers for buyer hooks, jobs and `/api/app/*` routes.
-- Added **B2B Stripe Tax & VAT/GST ID collection** (`STRIPE_AUTOMATIC_TAX` defaulting to `false`,
-  `STRIPE_TAX_ID_COLLECTION` defaulting to `true`, and `customer_update: { name, address }`) on
-  subscription Checkout, alongside a workspace **Tax & VAT details** card on Organisation → Billing
-  (`billing_tax_profiles`, `GET/PUT /api/organizations/{id}/billing/tax-profile`) with best-effort
-  Stripe customer sync.
-- Try it: the **Notifications** bell in the app shell, Account → **Notifications**, and
-  Organisation → Billing → **Tax & VAT details**.
-
-### Public roadmap & MRR-weighted feature voting board (PRD 167) · New
-- Added a public **Product Roadmap** at `/roadmap` where visitors can filter by status (`All`,
-  `Under review`, `Planned`, `In progress`, `Shipped`), search, filter by category, sort by votes
-  or recency, and inspect item discussions.
-- Signed-in members can upvote items atomically, submit new feature requests (auto-upvoted with
-  their verified organisation recorded), and post comments (with **Official** badges on admin
-  replies).
-- Added **Admin → Roadmap** (`/admin/roadmap`) with KPI summary tiles, a searchable 10/page
-  `DataTable` displaying **Voter MRR** (automatically weighted by distinct voting organisations'
-  active/trialing Pro and per-seat Team plans), quick inline status changes with best-effort email
-  notifications to verified voters, Create/Edit/Delete controls, full audit logging, and read-only
-  viewer protection.
+### Public product roadmap & revenue-weighted feature voting · New
+- **Let customers tell you what to build next:** Share `/roadmap` so visitors and customers can browse what's Under review, Planned, In progress, and Shipped, submit feature ideas, upvote requests, and join discussions with official replies from your team.
+- **Prioritise by real revenue, not just loudest voices:** **Admin → Roadmap** automatically sums the monthly subscription value of every paying workspace behind each request, so you can see at a glance which features matter most to paying customers — and automatically notify voters when you ship their request.
 - Try it: `/roadmap` and **Admin → Roadmap**.
 
-### Organisation-scoped customer API keys & self-serve org webhooks (PRD 164) · New
-- Added **Organisation-scoped API keys** (`org_live_…` / `org_test_…`) stored as SHA-256 hashes with
-  `read` and `write` scopes, optional expiry, one-time plaintext reveal, and instant revocation.
-- Updated `/api/app/*` routes behind `requireEntitlement` to accept `Authorization: Bearer org_…`
-  alongside session cookies, enforcing scopes and the `apiAccess` entitlement, updating `lastUsedAt`,
-  and metering `apiCalls` automatically.
-- Added **self-serve organisation outbound webhooks** (`member.joined`, `member.removed`,
-  `billing.plan_changed`, `api_key.created`, `api_key.revoked`, `test.ping`) with SSRF address
-  protection, HMAC-SHA256 signing (`X-Webhook-Signature`), secret rotation, test pings, exponential
-  retry backoff on the background scheduler, delivery logs, and manual retry.
-- Added the **API & Webhooks** tab to **Organisation settings** (`/organisation/api`) with a plan
-  upgrade nudge when `apiAccess` isn't included and 10/page `@repo/ui` `DataTable` views for keys
-  and deliveries.
+### Customer API keys & real-time workspace webhooks · New
+- **Let customers plug your product into their own workflows:** Workspaces can generate and revoke their own API keys and subscribe to live event notifications (like teammates joining or plan changes) straight from **Organisation → API & Webhooks**.
+- **Reliable delivery with built-in visibility:** Outbound webhooks automatically sign every message, retry on temporary failures, and let workspace owners inspect delivery history, send test pings, or retry any failed event themselves.
+- Try it: **Organisation → API & Webhooks**.
 
-### Runtime feature flags & gradual rollouts (PRD 166) · New
-- Added a database-backed **runtime feature-flag system** (`feature_flags`) with instant kill
-  switches, deterministic percentage rollouts (`0–100%`), plan-tier targeting (`free`, `pro`,
-  `team`), and explicit organisation/user allow and deny lists evaluated in strict precedence
-  order (`evaluateFlag` in `@repo/contracts`).
-- Added `GET /api/flags` (public/session-aware with active organisation and live billing plan
-  resolution) and audited admin CRUD endpoints (`/api/admin/flags`, `/api/admin/flags/{key}`) with
-  an in-memory TTL cache invalidated immediately on writes.
-- Added `useFlag()` and `useFlags()` React hooks (`apps/web/src/features/flags/queries.ts`) plus
-  `requireFlag()` and `isFlagEnabled()` server helpers for buyer `/api/app/*` routes.
-- Added the **Admin → Flags** (`/admin/flags`) console with a searchable 10/page `DataTable`,
-  inline quick-toggle kill switches, rollout sliders, targeting rule editor, delete confirmation,
-  ⌘K command-bar indexing, and read-only viewer protection.
-- Try it: Admin → **Flags**.
+### Feature flags & gradual rollouts without redeploying · New
+- **Release new features safely on your own schedule:** Turn features on or off in seconds from **Admin → Flags**, roll them out gradually to a percentage of users, limit early access to specific plan tiers (such as Pro or Team), or grant early access to specific beta customers.
+- **Instant emergency rollback:** If something misbehaves after a launch, flip a single switch in the admin panel to turn it off immediately without waiting for a new build.
+- Try it: **Admin → Flags**.
 
-### Failed-payment dunning, 1-click card updates & cancel-save pause flow (PRD 165) · New
-- Automated **failed-payment dunning emails** now schedule Day 0, Day 3 and Day 7 reminders to
-  workspace owners and admins whenever a renewal payment fails, and cancel pending reminders the
-  moment payment succeeds or the subscription ends.
-- Upgraded the app-wide **payment-failure banner** and Billing page with a direct **Update payment
-  method** button that opens Stripe's card-update step in one click.
-- Added a two-step **Cancel or pause** flow on Organisation → Billing that captures why a workspace
-  is considering leaving and offers a 1-month billing pause before opening Stripe's cancel flow.
-- Added a **Retention & dunning** tab to **Admin → Subscriptions** showing exit surveys, save rate,
-  saved monthly revenue, and active/recent dunning reminders.
-- Try it: Organisation → Billing → **Cancel or pause**, and Admin → Subscriptions → **Retention & dunning**.
+### Automated failed-payment recovery & cancel-save flow · New
+- **Recover revenue lost to expired or declined cards:** Whenever a renewal payment fails, the platform automatically sends friendly reminder emails on Day 0, Day 3, and Day 7 — and stops the sequence the instant their payment succeeds.
+- **One-click card updates:** A clear warning banner lets workspace owners fix their card in a single click instead of hunting through settings.
+- **Save cancelling customers before they leave:** When a customer clicks **Cancel or pause**, a short two-step flow asks why they are leaving and offers a one-month billing pause before cancelling — with save rates, saved monthly revenue, and exit feedback tracked in **Admin → Subscriptions → Retention & dunning**.
+- Try it: **Organisation → Billing → Cancel or pause** and **Admin → Subscriptions → Retention & dunning**.
 
-### Live background workers monitor & cleaner server architecture (PRD 163, part A) · Improved
-- Added a **Workers** tab to **Admin → Developers** showing live health for every periodic server
-  sweep, queue and pruner (status, interval, run count, errors, last duration and admin-only error
-  details), refreshing every 15 seconds.
-- Consolidated all periodic server tasks onto one overlap-guarded scheduler with leak-free graceful
-  shutdown, fixing eight background timers that previously stayed active during shutdown.
-- Unified billing webhook hook wiring so paid newsletter welcome emails now fire reliably in
-  production alongside tests, and eliminated redundant startup logger allocations.
-- Try it: Admin → Developers → **Workers**.
+### Live background worker health monitor · Improved
+- **See your behind-the-scenes jobs at a glance:** **Admin → Developers → Workers** now shows live health, run counts, speed, and any errors for every background task (like scheduled emails, health-score updates, and webhook deliveries), refreshing automatically so you can spot issues early.
+- **Cleaner, more reliable server shutdowns:** Background jobs now run on one coordinated schedule that prevents duplicate runs and shuts down cleanly during deploys.
+- Try it: **Admin → Developers → Workers**.
 
 ## 2026-12-11
 
-### First-party tracking reverse proxy (`/api/t/*`) & Admin Events upgrade (PRD 162, part C) · New
-- Added an allowlisted, SSRF-proof **first-party tracking reverse proxy** mounted at `/api/t/*` on
-  the app's own origin:
-  - `POST /api/t/collect`: first-party, non-adblockable server conversion collector wired to Meta
-    CAPI, Pinterest CAPI, TikTok Events API, GA4 Measurement Protocol, and Server-Side GTM.
-  - `ALL /api/t/ph/*`: strict allowlisted PostHog reverse proxy (routes `posthog-js` capture and
-    flags first-party by default, strips session cookies and `Authorization` headers, and enforces
-    cookie consent server-side).
-  - `GET /api/t/gtm.js`, `GET /api/t/gtag.js`, and `GET /api/t/config`: first-party GTM (or sGTM)
-    and GA4 script proxies with automatic browser tag bootstrapping once consent is granted.
-- Upgraded **Admin → Store → Feeds → Events** with a **First-party tracking & proxy** status card
-  (`window.dataLayer`, Consent Mode v2, `/api/t/collect`, PostHog proxy, GTM/GA4 script proxy) and
-  converted the recent server events log to a sortable, searchable, platform-filterable 10/page
-  `DataTable`.
+### Ad-blocker-resilient tracking & multi-platform conversion reporting · New
+- **Measure real marketing ROI even when ad blockers are on:** Tracking scripts and conversion events now run through your own domain with built-in Google Consent Mode v2, so consented conversions reach your ad and analytics tools reliably without leaking private cookies.
+- **Full funnel visibility across every ad platform:** Send all 11 key customer milestones — from page views and sign-ups to subscriptions, store orders, course enrolments, bookings, and event tickets — automatically from your server to **Google Analytics 4**, **Server-Side GTM**, **PostHog**, **Meta**, **Pinterest**, and **TikTok**, with automatic deduplication so sales are never double-counted.
+- **Track everything in one place:** Check the live status of every connected tracking channel and search recent server conversion events in **Admin → Store → Feeds → Events**.
+- Try it: **Admin → Store → Feeds → Events**.
 
-### Multi-platform server conversion dispatcher: GA4 Measurement Protocol, Server-Side GTM & full revenue/soft events (PRD 162, part B) · New
-- Added **Google Analytics 4 Measurement Protocol** (`GA4_MEASUREMENT_ID`, `GA4_API_SECRET`) and
-  **Server-Side GTM** (`SGTM_ENDPOINT`, `SGTM_PREVIEW_HEADER`) alongside Meta CAPI, Pinterest CAPI,
-  and TikTok Events API on the durable server event queue — all configurable and inspectable in
-  **Admin → Store → Feeds → Events**.
-- Expanded ad-platform and server conversion coverage from 4 store-only events to **all 11
-  canonical revenue & soft funnel events**: `PageView`, `ViewContent`, `AddToCart`,
-  `InitiateCheckout`, `Purchase`, `Subscribe`, `StartTrial`, `Lead`, `CompleteRegistration`,
-  `Schedule`, and `Search`.
-- Server-authoritative SaaS subscriptions (`billing.subscribed`, `paywall_converted`), paid
-  bookings & packages, event tickets & registrations, form submissions, sign-ups, course
-  enrolments, community joins, and gift purchases now automatically fan out to all configured
-  server platforms with hashed user data and shared `event_id` deduplication across `window.dataLayer`,
-  Meta Pixel, CAPI, Pinterest, TikTok, GA4 MP, and sGTM.
-- Added first-party `_gclid` click-ID cookie capture (cleared on consent revocation) and `_ga`
-  client-ID parsing alongside `_fbp`, `_fbc`, `_epik`, and `_ttclid`.
+### Smoother A/B test previews & automatic recovery after updates · Fixed
+- **Reliable mobile and desktop A/B comparisons:** Fixed a bug where switching between desktop and mobile viewports in A/B Comparison could crash the preview frame, and added quick **Swap sides** and **Reload preview** buttons so comparing variants side by side feels effortless.
+- **Cleaner previews with no clutter:** Preview frames across the editor and experiments now hide pop-up support bubbles, install prompts, and analytics tracking automatically.
+- **No more broken screens after a deploy:** When you ship an update while someone has your app open in an old tab, the app now refreshes cleanly onto the latest version instead of stranding them on an error screen.
 
-### Complete analytics event registry, PostHog server parity & GTM `window.dataLayer` (PRD 162, part A) · New
-- Expanded the canonical `analyticsEvents` registry across all modules with first-party revenue and
-  soft events for **Bookings** (`booking.booked`, `booking.cancelled`, `booking.rescheduled`,
-  `booking.package_purchased`), **Events & Tickets** (`event_viewed`, `event.registered`,
-  `event.ticket_purchased`, `event.checked_in`), **Newsletter** (`newsletter_post_viewed`,
-  `newsletter_poll_voted`, `newsletter_podcast_played`, `newsletter.referral_converted`),
-  **Community** (`community.joined`, `community.post_created`, `community.reply_created`),
-  **Site Search** (`site_searched`), **Support** (`support_started`, `support_rated`), and
-  **Gifts** (`gift.purchased`, `gift.redeemed`) — all selectable in Admin → Analytics and A/B test
-  goals.
-- Fixed server-side PostHog parity by forwarding every stored server event via `eventStore.onRecorded`
-  so `store.*`, `form.submitted`, `course.*`, `booking.*`, `event.*`, `community.*`, and `gift.*`
-  reach PostHog automatically without duplicates.
-- Added a first-class **`window.dataLayer`** plugin (`analytics-datalayer.ts`) and **Google Consent
-  Mode v2** (`default` on boot, `update` on cookie banner accept/reject), pushing GA4/GTM-standard
-  event names, `{ ecommerce: null }` resets before ecommerce events, and shared `event_id`s for
-  browser ↔ server deduplication while staying suppressed in preview frames.
+### Visual newsletter paywalls & faster access to page design · New
+- **Design paid newsletter issues visually:** Drop a **Paywall break** block straight onto the newsletter canvas so you can style both the public teaser and the members-only article visually, while keeping locked content safely hidden from free readers.
+- **Jump straight to designing any section:** **Admin → Newsletter** and **Admin → Bookings** now feature a **Design page** button right in the toolbar (matching Answers, Glossary, Courses, Events, and Store) to open their templates in one click.
+- Try it: **Admin → Newsletter** → open a post → **Design it on the canvas** → Insert → **Paywall break**.
 
-### Resilient A/B comparison viewports, preview-frame isolation & chunk-load recovery (PRD 161) · Fixed
-- Fixed a crash in **A/B Comparison** (`/admin/experiments/$experimentId/compare`) where switching
-  from desktop to mobile (`390px`) could trigger a lazy `install-prompt` chunk load inside the
-  preview iframe and drop the frame to a `"Something went wrong"` error screen.
-- Preview iframes (Experiment comparison, Design screen previews, and embedded variant/overlay
-  previews) now share one unified isolation layer (`embed-frame.ts`), suppressing top-level PWA
-  install prompts, support bubbles, tours and analytics tracking cleanly across all viewport sizes.
-- Dynamic chunk-load errors across browsers (`Failed to fetch dynamically imported module`,
-  `Importing a module script failed`, `ChunkLoadError`) are now recognized as stale-build errors:
-  optional ambient hosts degrade cleanly without crashing the page, and route/feature chunk errors
-  automatically reload onto the latest build once instead of stranding users on a broken retry
-  button.
-- Refactored A/B Comparison onto a reusable `<ScaledPreviewFrame />` component and modular
-  `compare-state.ts` / `compare-pane.tsx` architecture with deterministic scroll-listener cleanup,
-  a quick **Swap sides** button, and per-pane **Reload preview** controls.
+### Visually design your Answers and Glossary pages · New
+- **Make your help and SEO pages match your brand:** Design how every Answer page (`/answers/...`) and Glossary term (`/glossary/...`) looks directly in the visual page editor using dynamic fields for questions, definitions, authors, reading time, and sources.
+- **Modular content blocks & live previews:** Drag in blocks for explanations, related terms, topics, and next steps, and preview your layout with any real article or term before publishing — keeping SEO structured data, translations, and paywalls intact.
+- Try it: **Admin → Answers** or **Admin → Glossary → Design page**.
 
-### Newsletter canvas paywall break and consistent Design page buttons (PRD 159, part B) · New
-- The Framer-style newsletter post canvas now includes a **Paywall break** block (`Insert → Content`),
-  so paid newsletter issues can be designed visually on the canvas without dropping back to raw Markdown.
-- Blocks below the paywall break are sealed strictly server-side for locked web readers and free
-  subscriber emails (showing the site's paywall card or email upgrade panel in their place), while
-  switching a paid Markdown post onto the canvas preserves both parts and the break automatically.
-- **Admin → Newsletter** and **Admin → Bookings** now surface a consistent **Design page** button in
-  their toolbars (matching Answers, Glossary, Courses, Events and Store) to open their page template
-  directly in the Framer page designer.
-- Try it: Admin → Newsletter → open any post → **Design it on the canvas** → Insert → **Paywall break**,
-  or click **Design page** from Admin → Newsletter / Bookings.
+### Faster filtering across Audit logs, Integrations & Automations · Improved
+- **Find any audit event in seconds:** **Admin → Audit** now uses a searchable, grouped picker instead of a long scrolling menu so you can filter actions in a couple of keystrokes.
+- **Easier-to-scan logs:** Webhook delivery logs in **Admin → Integrations** and automation run histories in **Admin → Automations** now show 10 searchable, sortable rows per page by default.
+- Try it: **Admin → Audit**, **Admin → Integrations**, or **Admin → Automations**.
 
-### Design your Answers and Glossary pages in the Framer page designer (PRD 159, part A) · New
-- Answer pages (`/answers/<slug>`) and Glossary term pages (`/glossary/<slug>`) can now be designed
-  visually in the page editor via the **Answer** (`answers/answer`) and **Glossary term**
-  (`glossary/term`) system pages, with typed `{answer.*}` and `{term.*}` fields for questions,
-  short answers, definitions, aliases, topics, reading time, updated dates and authors.
-- **Insert → Answers** adds modular blocks (**Answer body** with glossary auto-linking and paywall
-  support, **Sources**, **Topics**, **Author**, **Next step**, **Related answers**), and
-  **Insert → Glossary** adds **Term explanation**, **Sources**, **Topics**, **Author**,
-  **Related terms & answers**, and **Next step** (with A–Z pager).
-- A **Previewing** bar over the canvas lets you preview any answer or term (admins see published
-  and drafts, content editors see published items only, and the demo viewer gets a sample), while
-  preserving SEO structured data, translations, glossary auto-linking and paywall locks on the live
-  site, falling back cleanly when unpublished.
-- **Admin → Answers** and **Admin → Glossary** now include a **Design page** button that opens the
-  Answer or Glossary term template straight in the page designer.
-- Try it: Admin → Answers or Admin → Glossary → **Design page**.
+### Faster access to A/B variant comparisons & restored homepage story section · Improved
+- **One-click A/B comparisons:** **Compare variants** now sits right in the top bar of every experiment instead of being tucked inside a menu.
+- **Restored scroll-reveal homepage intro:** Brought back the scroll-animated intro statement right below the homepage hero so visitors immediately see what the starter helps them ship faster.
+- Try it: visit the homepage (`/`) or open any experiment in **Admin → Experiments**.
 
-### Paginated logs and searchable action filter across Audit, Integrations and Automations (PRD 158, part B) · Improved
-- **Admin → Audit** now filters actions through a searchable, grouped combobox instead of a long
-  scroll menu, so you can find any audit action by name or code in a couple of keystrokes.
-- **Admin → Integrations** webhook deliveries and **Admin → Automations** run logs now render in
-  paginated, sortable, searchable tables showing **10 rows per page** by default.
-- Try it: Admin → Audit, Admin → Integrations → Deliveries, or Admin → Automations.
+### Faster A/B test creation with searchable page pickers & multi-page drafts · Improved
+- **Set up experiments in half the time:** Pick target pages with a fast searchable dropdown instead of scrolling long lists, choose from visual experiment template cards, and jump straight into editing Variant B with **Create & edit variant**.
+- **Test multiple pages at once:** Blank experiments now let you pick several pages together and automatically create one clean draft test per page so every page keeps accurate conversion numbers.
+- **Cleaner Experiments dashboard:** **Admin → Experiments** now lets you search, sort, and page through tests 10 at a time.
+- Try it: **Admin → Experiments → New experiment**.
 
-### Top-bar Compare variants, homepage scroll-reveal Intro statement, and sample experiment refresh · Improved
-- **Compare variants** now sits directly in the top bar of every experiment detail page (no longer
-  tucked inside the overflow `⋯` menu), so you can jump straight into the side-by-side comparison
-  with one click.
-- Added the scroll-reveal **Intro statement** section (*"We help teams launch a real product sooner
-  by handing them the accounts, billing and admin work every SaaS needs."*) back onto the main
-  homepage template right under the hero, with the scroll-linked letter fill and two-column story
-  layout.
-- Added `--refresh-experiment` to `demo-sample-data` (and bundled it for production runs) so the
-  demo site's sample headline test can be rebuilt cleanly from the current live homepage without
-  affecting other demo data.
-- Try it: visit the homepage (`/`) and open any experiment in Admin → Experiments.
-
-### Better Experiments workflow, searchable page pickers and multi-page drafts (PRD 158, part A) · Improved
-- **New experiment** replaces the long unsearchable page dropdown with a searchable, grouped
-  **Combobox** showing every page's title and `/slug` path across Marketing, page folders and
-  System & templates.
-- Blank experiments can now target **Multiple pages** with a multi-select combobox, creating one
-  clean draft experiment per selected page (`"<Name> — <Page title>"`) so each page keeps honest
-  conversion metrics.
-- Templates are now visual selectable cards instead of a bare dropdown, and single-page whole-page
-  tests offer **Create & edit variant** to jump straight into editing Variant B in the page editor.
-- **Goal builder** and **Compare variants** now use the UI kit's searchable `Combobox` and
-  `Select` pickers, and Compare previews product and header/footer tests on their real page paths.
-- **Admin → Experiments** upgrades the tests table to the paginated, sortable and searchable
-  **DataTable** (10 rows per page by default).
-- Try it: Admin → Experiments → New experiment.
-
-### Tabbed Admin → Developers and paginated Job runs tables (PRD 157, part B) · Improved
-- **Admin → Developers** is now organized into tabs (**Hooks**, **Jobs**, **Delivery log**,
-  **Guards**, and **Tools & blocks**) with live counts so you don't have to scroll past every
-  section to reach what you need; deep links open the right tab automatically.
-- **Job runs**, **Hook runs**, **Delivery log**, and **Admin → Agents → Jobs** now render in
-  paginated, sortable, searchable tables showing **10 rows per page** by default with Previous /
-  Next controls and a rows-per-page selector (10 / 25 / 50).
-- Try it: Admin → Developers → Jobs, or Admin → Agents → Jobs.
+### Organised tabs in Admin → Developers & cleaner job logs · Improved
+- **Less scrolling, faster troubleshooting:** **Admin → Developers** is now organised into clear tabs with live counts so you can jump straight to Hooks, Jobs, Delivery log, Guards, or Tools.
+- **Searchable, paginated run logs:** Hook runs, scheduled job runs, and delivery logs now show 10 rows per page with search and sorting so recent failures stand out immediately.
+- Try it: **Admin → Developers**.
 
 ### Design pages' search, password and sitemap settings apply to their items · Fixed
-- An event on its own published design is now listed in the sitemap and found by site search even
-  while the default Event page is unpublished, matching products, categories and courses.
-- A design page's own **noindex**, **leave out of site search** and **password** settings now
-  carry over to every event, product, category, course and `/shop` page drawn with it: locked
-  design pages stay sealed until unlocked from the item's address, and leave-out-of-search or
-  noindex designs keep their items out of site search or the sitemap.
-- In the page editor, a block pinned to a draft event now tells the read-only demo and content
-  editors it can't be shown here instead of saying the event is gone.
-- On a course's **Page design** card, choosing a draft design while a split test is running or
-  paused now shows both the draft-design hint and the split-test note together.
+- An event on its own published design is now listed in the sitemap and found by site search even while the default Event page is unpublished, matching products, categories, and courses.
+- A design page's own **noindex**, **leave out of site search**, and **password** settings now carry over to every event, product, category, course, and `/shop` page drawn with it.
+- In the page editor, a block pinned to a draft event now clearly explains it cannot be shown to demo or editor accounts instead of saying the event is gone.
+- On a course's **Page design** card, choosing a draft design during a live split test now displays both the draft hint and split-test notice together.
 
-### Paginated data tables and searchable comboboxes in the UI kit (PRD 157, part A) · New
-- The shared UI kit now includes a paginated, sortable and searchable **DataTable** (showing 10
-  rows per page by default with page controls and row-count switching) and searchable single- and
-  multi-select **Combobox** pickers with grouped options.
-- Both appear with live interactive states in the public component showcase and Admin → Design.
-- Try it: `/ui-kit` or Admin → Design → Components.
+### Reusable tables and searchable pickers added to the design system · New
+- **Smoother searching and browsing across the app:** Added modern paginated, sortable tables and searchable single- and multi-select pickers to the core design system so every screen built on top of it feels fast and consistent.
+- Try it: `/ui-kit` or **Admin → Design → Components**.
 
 ### A design per course (PRD 156, part C2) · New
 - Your courses can have several course page designs, and each course picks one: a big cover

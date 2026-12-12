@@ -31,7 +31,7 @@ import type { Field } from "../../kit/fields";
 import { useMediaImage } from "../../kit/media";
 import { prefersReducedMotion, useStill } from "../../kit/motion";
 import { Block, defineBlock } from "../../kit/ui";
-import { clipOf, linkField, stackMarks } from "./shared";
+import { clipOf, linkField, StackMarkSvg, stackMarks } from "./shared";
 // An inner page's fold and breadcrumb (PRD 133).
 import "./catalogue.css";
 
@@ -131,11 +131,7 @@ function StackSet({
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: logos sit by position
           <li key={i}>
-            {mark && (
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                <path d={mark.path} />
-              </svg>
-            )}
+            {mark && <StackMarkSvg mark={mark} />}
             {item.name}
           </li>
         );
@@ -343,7 +339,7 @@ const fields: Field[] = [
       },
     ],
     make: () => ({ name: "React" }),
-    max: 10,
+    max: 14,
   },
 ];
 

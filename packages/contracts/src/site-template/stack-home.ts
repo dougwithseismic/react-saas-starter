@@ -234,6 +234,9 @@ export const stackHomeSections: BlockSpec[] = [
         "PostgreSQL",
         "Drizzle",
         "Stripe",
+        "Paddle",
+        "Lemon Squeezy",
+        "Whop",
         "Tailwind CSS",
         "Vite",
       ].map((name) => ({ name })),
@@ -489,8 +492,8 @@ export const stackHomeSections: BlockSpec[] = [
       anchor: "pricing",
       eyebrow: "Pricing",
       title:
-        "Plans live in one file, and only Stripe's webhook writes a subscription.",
-      text: "These are the demo's sample plans: what your own product can sell with the billing that's built in. In your copy they are whatever you put in the plans file.",
+        "Plans live in one file, and your payment provider's webhook writes every subscription.",
+      text: "Take payments with direct Stripe, Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop. These are the demo's sample plans: in your copy they are whatever you put in the plans file.",
       primary: { label: "See pricing", href: sitemap.pricing },
       secondary: { label: "How billing works", href: sitemap.feature.billing },
       rows: planIds.map((id) => ({

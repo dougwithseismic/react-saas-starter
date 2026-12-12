@@ -19,6 +19,8 @@ import {
   siDocker,
   siDrizzle,
   siHono,
+  siLemonsqueezy,
+  siPaddle,
   siPostgresql,
   siReact,
   siStripe,
@@ -246,21 +248,82 @@ export function Rows({
   );
 }
 
-/** The stack's marks (simple-icons, CC0), by the name a strip item takes. */
-export const stackMarks: Record<string, SimpleIcon> = Object.fromEntries(
+export type StackMark = {
+  title: string;
+  viewBox?: string;
+  path?: string;
+  paths?: readonly string[];
+  hex: string;
+};
+
+const whopMark: StackMark = {
+  title: "Whop",
+  viewBox: "4.5 10 23 12",
+  hex: "FA4616",
+  paths: [
+    "M8.15426 10C6.64363 10 5.60228 10.6756 4.81422 11.4395C4.81422 11.4395 4.49602 11.7468 4.50004 11.7562L7.80963 15.1293L11.1186 11.7562C10.492 10.8769 9.3105 10 8.15426 10Z",
+    "M16.3264 10C14.8158 10 13.7744 10.6756 12.9863 11.4395C12.9863 11.4395 12.6957 11.7386 12.6825 11.7562L8.59177 15.926L11.8962 19.2938L19.2908 11.7562C18.6641 10.8769 17.4832 10 16.3264 10Z",
+    "M24.521 10C23.0103 10 21.969 10.6756 21.181 11.4395C21.181 11.4395 20.8782 11.741 20.8668 11.7562L12.6835 20.0976L13.5497 20.9804C14.8898 22.3461 17.0833 22.3461 18.4234 20.9804L27.475 11.7562H27.4854C26.8587 10.8769 25.6778 10 24.521 10Z",
+  ],
+};
+
+function fromSimpleIcon(icon: SimpleIcon): StackMark {
+  return { title: icon.title, path: icon.path, hex: icon.hex };
+}
+
+/** The stack's marks (simple-icons CC0 + Whop brandmark), by strip item name. */
+export const stackMarks: Record<string, StackMark> = Object.fromEntries(
   [
-    siReact,
-    siTanstack,
-    siHono,
-    siPostgresql,
-    siDrizzle,
-    siStripe,
-    siTailwindcss,
-    siVite,
-    siTypescript,
-    siDocker,
+    fromSimpleIcon(siReact),
+    fromSimpleIcon(siTanstack),
+    fromSimpleIcon(siHono),
+    fromSimpleIcon(siPostgresql),
+    fromSimpleIcon(siDrizzle),
+    fromSimpleIcon(siStripe),
+    fromSimpleIcon(siPaddle),
+    fromSimpleIcon(siLemonsqueezy),
+    whopMark,
+    fromSimpleIcon(siTailwindcss),
+    fromSimpleIcon(siVite),
+    fromSimpleIcon(siTypescript),
+    fromSimpleIcon(siDocker),
   ].map((icon) => [icon.title, icon]),
 );
+
+/** Supported payment provider marks for the homepage & billing showcase. */
+export const paymentProviderMarks: readonly (StackMark & {
+  brandColor: string;
+})[] = [
+  { ...fromSimpleIcon(siStripe), brandColor: "#635BFF" },
+  { ...fromSimpleIcon(siPaddle), brandColor: "#141B33" },
+  { ...fromSimpleIcon(siLemonsqueezy), brandColor: "#D99B00" },
+  { ...whopMark, brandColor: "#FA4616" },
+];
+
+export function StackMarkSvg({
+  mark,
+  color,
+}: {
+  mark: StackMark;
+  color?: string;
+}) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox={mark.viewBox ?? "0 0 24 24"}
+      fill={color ?? "currentColor"}
+    >
+      {mark.paths ? (
+        mark.paths.map((d, idx) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: static brandmark paths
+          <path key={idx} d={d} />
+        ))
+      ) : (
+        <path d={mark.path} />
+      )}
+    </svg>
+  );
+}
 
 export const linkField = (key: string, label: string): Field => ({
   type: "link",

@@ -29,6 +29,7 @@ Settled choices. Add the user's new calls here with the date; don't relitigate t
   column); its credentials are not kept in the repo. Local servers on other ports share
   localhost cookies, so a side session's sign-in can sign the pane out.
 - **Third-party services:** Stripe test mode only; tests never call Stripe (signed fixtures).
+- **Changelog voice (2026-12-12):** Write every `CHANGELOG.md` entry for non-technical readers, leading with the feature and its concrete value (no SQL table names, migration numbers, internal component/file names, or raw HTTP/crypto jargon).
 
 ## Product
 
