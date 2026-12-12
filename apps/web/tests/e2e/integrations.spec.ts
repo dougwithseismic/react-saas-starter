@@ -274,7 +274,9 @@ test("an admin adds a webhook, copies its secret once and sends a test", async (
     "experiment.finished",
   );
 
-  const row = page.getByRole("listitem", { name: "Zapier: new customers" });
+  const row = page
+    .getByRole("table", { name: "Webhooks" })
+    .getByRole("row", { name: /Zapier: new customers/ });
   await expect(row).toContainText("No deliveries yet");
   await row.getByRole("button", { name: "Send a test" }).click();
   await expect(page.getByText("Test delivered (200)")).toBeVisible();
@@ -301,7 +303,9 @@ test("the deliveries log shows each attempt and redelivers", async ({
     }),
   ]);
   await page.goto("/admin/integrations");
-  const row = page.getByRole("listitem", { name: "Zapier: new customers" });
+  const row = page
+    .getByRole("table", { name: "Webhooks" })
+    .getByRole("row", { name: /Zapier: new customers/ });
   await expect(row).toContainText(
     "Failed · 500 · A customer paid for the first time",
   );
@@ -345,7 +349,9 @@ test("an admin turns a webhook off, rolls its secret and deletes it", async ({
 }) => {
   const stub = await admin(page, [endpoint({ id: "wh_1" })]);
   await page.goto("/admin/integrations");
-  const row = page.getByRole("listitem", { name: "Zapier: new customers" });
+  const row = page
+    .getByRole("table", { name: "Webhooks" })
+    .getByRole("row", { name: /Zapier: new customers/ });
   await row.getByRole("switch", { name: /Send to/ }).click();
   await expect(row).toContainText("Off");
   expect(stub.bodies.at(-1)).toEqual({ enabled: false });
@@ -387,7 +393,9 @@ test("a viewer sees masked addresses and the log, but changes nothing", async ({
     "viewer",
   );
   await page.goto("/admin/integrations");
-  const row = page.getByRole("listitem", { name: "Zapier: new customers" });
+  const row = page
+    .getByRole("table", { name: "Webhooks" })
+    .getByRole("row", { name: /Zapier: new customers/ });
   await expect(row).toContainText("https://hooks.zapier.com/…abc/");
   await expect(row.getByRole("switch")).toHaveCount(0);
   await expect(row.getByRole("button", { name: /More for/ })).toHaveCount(0);

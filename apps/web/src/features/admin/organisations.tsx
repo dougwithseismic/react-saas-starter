@@ -1,128 +1,167 @@
-import { isSampleData, plans } from "@repo/contracts";
+import { type AdminOrganisation, isSampleData, plans } from "@repo/contracts";
 import {
+  Badge,
+  createDataTableColumnHelper,
+  DataTable,
+  EmptyState,
   PanelSection,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Building2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { formatDate } from "../billing/copy";
 import { FirstTouchSection } from "./first-touch";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  Pager,
-  SelectableRow,
-} from "./list";
+import { Fact, Inspector, ListToolbar } from "./list";
 import { organisationsOptions } from "./queries";
 import { SubscriptionStatus } from "./subscriptions";
+
+const orgCol = createDataTableColumnHelper<AdminOrganisation>();
 
 export default function AdminOrganisationsPage() {
   const search = useSearch({ from: "/admin/organisations" });
   const navigate = useNavigate({ from: "/admin/organisations" });
   const list = useQuery(organisationsOptions(search));
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
+
+  const columns = useMemo(
+    () => [
+      orgCol.accessor("name", {
+        header: "Name",
+        cell: ({ row }) => {
+          const organisation = row.original;
+          return (
+            <span className="inline-flex items-center font-[550] text-foreground">
+              {organisation.name}
+              {isSampleData(organisation.id) && (
+                <SampleDataBadge className="ml-2" />
+              )}
+            </span>
+          );
+        },
+      }),
+      orgCol.accessor("slug", {
+        header: "Address",
+        cell: (info) => (
+          <span className="font-mono text-(--fr-text-muted) text-[12px]">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      orgCol.accessor("members", {
+        header: "Members",
+        cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
+      }),
+      orgCol.accessor((row) => row.plan ?? "free", {
+        id: "plan",
+        header: "Plan",
+        cell: ({ row }) => {
+          const organisation = row.original;
+          return (
+            <span className="flex items-center gap-2">
+              <Badge variant="outline">
+                {organisation.plan ? plans[organisation.plan].name : "Free"}
+              </Badge>
+              {organisation.subscriptionStatus && (
+                <SubscriptionStatus status={organisation.subscriptionStatus} />
+              )}
+            </span>
+          );
+        },
+      }),
+      orgCol.accessor("createdAt", {
+        header: "Created",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatDate(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   const selected = list.data?.organisations.find(
     (organisation) => organisation.id === search.selected,
   );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <ListToolbar
-          title="Organisations"
-          total={list.data?.total}
-          search={search.q}
-          onSearch={(q) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                q: q || undefined,
-                page: undefined,
-              }),
-            })
-          }
-        />
-        <div className="min-h-0 flex-1 overflow-auto">
-          {list.isError ? (
-            <div className="p-5">
+        <ListToolbar title="Organisations" total={list.data?.total} />
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          <div className="grid gap-4">
+            {list.isError ? (
               <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="max-md:hidden">Address</TableHead>
-                  <TableHead>Members</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead className="max-md:hidden">Created</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data?.organisations.length === 0 && (
-                  <EmptyRow columns={5}>No organisations match.</EmptyRow>
-                )}
-                {list.data?.organisations.map((organisation) => (
-                  <SelectableRow
-                    key={organisation.id}
-                    selected={search.selected === organisation.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({
-                          ...prev,
-                          selected: organisation.id,
-                        }),
-                      })
+            ) : (
+              <DataTable
+                data={list.data?.organisations ?? []}
+                columns={columns}
+                getRowId={(organisation) => organisation.id}
+                ariaLabel="Organisations"
+                searchPlaceholder="Search organisations…"
+                searchLabel="Search organisations"
+                searchValue={queryInput}
+                onSearchChange={setQueryInput}
+                loading={list.isPending || list.isFetching}
+                manualPagination={
+                  list.data
+                    ? {
+                        page: list.data.page,
+                        total: list.data.total,
+                        pageSize: list.data.pageSize,
+                        onPageChange: (page) =>
+                          void navigate({
+                            search: (prev) => ({ ...prev, page }),
+                          }),
+                      }
+                    : undefined
+                }
+                onRowClick={(organisation) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, selected: organisation.id }),
+                  })
+                }
+                isRowSelected={(organisation) =>
+                  search.selected === organisation.id
+                }
+                emptyState={
+                  <EmptyState
+                    icon={<Building2 className="size-5" />}
+                    title="No organisations match."
+                    description={
+                      search.q
+                        ? `No organisations matched “${search.q}”.`
+                        : "Organisations appear here as teams create workspaces."
                     }
-                  >
-                    <TableCell>
-                      {organisation.name}
-                      {isSampleData(organisation.id) && (
-                        <SampleDataBadge className="ml-2" />
-                      )}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {organisation.slug}
-                    </TableCell>
-                    <TableCell>{organisation.members}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-2">
-                        {organisation.plan
-                          ? plans[organisation.plan].name
-                          : "Free"}
-                        {organisation.subscriptionStatus && (
-                          <SubscriptionStatus
-                            status={organisation.subscriptionStatus}
-                          />
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {formatDate(organisation.createdAt)}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                  />
+                }
+              />
+            )}
+          </div>
         </div>
-        {list.data && (
-          <Pager
-            page={list.data.page}
-            pageSize={list.data.pageSize}
-            total={list.data.total}
-            onPage={(page) =>
-              void navigate({ search: (prev) => ({ ...prev, page }) })
-            }
-          />
-        )}
       </div>
       {selected && (
         <Inspector

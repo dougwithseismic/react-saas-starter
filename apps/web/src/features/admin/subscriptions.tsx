@@ -1,4 +1,5 @@
 import {
+  type AdminSubscription,
   type CancellationFeedbackItem,
   cancelReasonLabels,
   type DunningNoticeItem,
@@ -9,24 +10,20 @@ import {
   createDataTableColumnHelper,
   DataTable,
   EmptyState,
+  KpiCard,
+  KpiGrid,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tabs,
   TabsList,
   TabsTrigger,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { MailWarning, ShieldCheck } from "lucide-react";
-import { useMemo } from "react";
+import { CreditCard, MailWarning, ShieldCheck } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { formatDate, formatMoney } from "../billing/copy";
-import { EmptyRow, ListToolbar, Pager } from "./list";
+import { ListToolbar } from "./list";
 import { retentionReportOptions, subscriptionsOptions } from "./queries";
 
 const statusLabels: Record<string, string> = {
@@ -69,6 +66,7 @@ export function SubscriptionStatus({ status }: { status: string }) {
   return <Badge variant={variant}>{statusLabels[status] ?? status}</Badge>;
 }
 
+const subscriptionCol = createDataTableColumnHelper<AdminSubscription>();
 const feedbackCol = createDataTableColumnHelper<CancellationFeedbackItem>();
 const dunningCol = createDataTableColumnHelper<DunningNoticeItem>();
 
@@ -205,38 +203,26 @@ function RetentionPanel() {
   const data = report.data;
 
   return (
-    <div className="grid gap-5 p-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-(--fr-card-border) bg-card p-3.5">
-          <p className="text-[12px] text-(--fr-text-muted)">Exit surveys</p>
-          <p className="mt-1 font-semibold text-[22px] text-foreground tabular-nums">
-            {data.surveys}
-          </p>
-        </div>
-        <div className="rounded-xl border border-(--fr-card-border) bg-card p-3.5">
-          <p className="text-[12px] text-(--fr-text-muted)">Save rate</p>
-          <p className="mt-1 font-semibold text-[22px] text-foreground tabular-nums">
-            {data.saveRate}%
-          </p>
-          <p className="text-[11px] text-(--fr-text-muted)">
-            {data.paused} paused · {data.kept} kept
-          </p>
-        </div>
-        <div className="rounded-xl border border-(--fr-card-border) bg-card p-3.5">
-          <p className="text-[12px] text-(--fr-text-muted)">Saved MRR</p>
-          <p className="mt-1 font-semibold text-[22px] text-foreground tabular-nums">
-            {formatMoney(data.savedMonthlyMinor, data.currency)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-(--fr-card-border) bg-card p-3.5">
-          <p className="text-[12px] text-(--fr-text-muted)">
-            Active dunning invoices
-          </p>
-          <p className="mt-1 font-semibold text-[22px] text-foreground tabular-nums">
-            {data.activeDunning}
-          </p>
-        </div>
-      </div>
+    <div className="grid gap-5 p-5 max-sm:p-3">
+      <KpiGrid columns={4}>
+        <KpiCard label="Exit surveys" value={data.surveys} />
+        <KpiCard
+          label="Save rate"
+          value={`${data.saveRate}%`}
+          hint={`${data.paused} paused · ${data.kept} kept`}
+          tone={data.saveRate > 0 ? "success" : "default"}
+        />
+        <KpiCard
+          label="Saved MRR"
+          value={formatMoney(data.savedMonthlyMinor, data.currency)}
+          tone={data.savedMonthlyMinor > 0 ? "tint" : "default"}
+        />
+        <KpiCard
+          label="Active dunning invoices"
+          value={data.activeDunning}
+          tone={data.activeDunning > 0 ? "warning" : "default"}
+        />
+      </KpiGrid>
 
       <SettingsCard
         title="Cancellation feedback & save offers"
@@ -287,29 +273,94 @@ export default function AdminSubscriptionsPage() {
     ...subscriptionsOptions(search),
     enabled: tab === "subscriptions",
   });
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    if (tab !== "subscriptions") return;
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate, tab]);
+
+  const subscriptionColumns = useMemo(
+    () => [
+      subscriptionCol.accessor("organisationName", {
+        header: "Organisation",
+        cell: (info) => (
+          <span className="font-[550] text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      subscriptionCol.accessor((row) => row.plan ?? "unknown", {
+        id: "plan",
+        header: "Plan",
+        cell: ({ row }) => {
+          const subscription = row.original;
+          return (
+            <Badge variant="outline">
+              {subscription.plan
+                ? plans[subscription.plan].name
+                : "Unknown price"}
+            </Badge>
+          );
+        },
+      }),
+      subscriptionCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const subscription = row.original;
+          return (
+            <span className="flex items-center gap-2">
+              <SubscriptionStatus status={subscription.status} />
+              {subscription.cancelAtPeriodEnd && (
+                <Badge variant="neutral">Cancels</Badge>
+              )}
+            </span>
+          );
+        },
+      }),
+      subscriptionCol.accessor("currentPeriodEnd", {
+        header: "Period ends",
+        cell: (info) => {
+          const end = info.getValue();
+          return (
+            <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+              {end ? formatDate(end) : "—"}
+            </span>
+          );
+        },
+      }),
+      subscriptionCol.accessor("createdAt", {
+        header: "Started",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatDate(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <ListToolbar
         title="Subscriptions"
         total={tab === "subscriptions" ? list.data?.total : undefined}
-        search={tab === "subscriptions" ? search.q : undefined}
-        searchLabel={
-          tab === "subscriptions"
-            ? "Search by organisation, plan or status"
-            : undefined
-        }
-        onSearch={
-          tab === "subscriptions"
-            ? (q) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    q: q || undefined,
-                    page: undefined,
-                  }),
-                })
-            : undefined
-        }
       />
       <div className="border-(--fr-card-border) border-b px-5 pt-2 pb-2">
         <Tabs
@@ -334,68 +385,53 @@ export default function AdminSubscriptionsPage() {
           <RetentionPanel />
         </div>
       ) : (
-        <>
-          <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          <div className="grid gap-4">
             {list.isError ? (
-              <div className="p-5">
-                <QueryError error={list.error} retry={() => list.refetch()} />
-              </div>
+              <QueryError error={list.error} retry={() => list.refetch()} />
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Organisation</TableHead>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="max-md:hidden">Period ends</TableHead>
-                    <TableHead className="max-md:hidden">Started</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.data?.subscriptions.length === 0 && (
-                    <EmptyRow columns={5}>No subscriptions yet.</EmptyRow>
-                  )}
-                  {list.data?.subscriptions.map((subscription) => (
-                    <TableRow key={subscription.id}>
-                      <TableCell>{subscription.organisationName}</TableCell>
-                      <TableCell>
-                        {subscription.plan
-                          ? plans[subscription.plan].name
-                          : "Unknown price"}
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex items-center gap-2">
-                          <SubscriptionStatus status={subscription.status} />
-                          {subscription.cancelAtPeriodEnd && (
-                            <Badge variant="neutral">Cancels</Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell className="max-md:hidden">
-                        {subscription.currentPeriodEnd
-                          ? formatDate(subscription.currentPeriodEnd)
-                          : "—"}
-                      </TableCell>
-                      <TableCell className="max-md:hidden">
-                        {formatDate(subscription.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                data={list.data?.subscriptions ?? []}
+                columns={subscriptionColumns}
+                getRowId={(subscription) => subscription.id}
+                ariaLabel="Subscriptions"
+                searchPlaceholder="Search by organisation, plan or status…"
+                searchLabel="Search by organisation, plan or status"
+                searchValue={queryInput}
+                onSearchChange={setQueryInput}
+                loading={list.isPending || list.isFetching}
+                manualPagination={
+                  list.data
+                    ? {
+                        page: list.data.page,
+                        total: list.data.total,
+                        pageSize: list.data.pageSize,
+                        onPageChange: (page) =>
+                          void navigate({
+                            search: (prev) => ({ ...prev, page }),
+                          }),
+                      }
+                    : undefined
+                }
+                emptyState={
+                  <EmptyState
+                    icon={<CreditCard className="size-5" />}
+                    title={
+                      search.q
+                        ? "No subscriptions match."
+                        : "No subscriptions yet."
+                    }
+                    description={
+                      search.q
+                        ? `No subscriptions matched “${search.q}”.`
+                        : "Workspace subscriptions appear here automatically via Stripe webhooks."
+                    }
+                  />
+                }
+              />
             )}
           </div>
-          {list.data && (
-            <Pager
-              page={list.data.page}
-              pageSize={list.data.pageSize}
-              total={list.data.total}
-              onPage={(page) =>
-                void navigate({ search: (prev) => ({ ...prev, page }) })
-              }
-            />
-          )}
-        </>
+        </div>
       )}
     </div>
   );

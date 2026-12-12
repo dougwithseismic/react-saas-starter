@@ -20,15 +20,10 @@ import {
   Badge,
   Button,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Skeleton,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   tabTriggerClass,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -49,14 +44,16 @@ import {
 import {
   type ComponentProps,
   type ReactNode,
+  useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
 import { useReadOnly } from "../../admin/export-link";
-import { ClickableRow, EmptyRow, ListToolbar, withIds } from "../../admin/list";
+import { ListToolbar, withIds } from "../../admin/list";
 import { GridCard, GridSection } from "../../admin/pages-grid";
 import { plural } from "../../experiments/queries";
 import { count, SendingAlert, when } from "../../newsletter/admin/shared";
@@ -215,6 +212,149 @@ const emptyStreams: Record<
   },
 };
 
+const emailCol = createDataTableColumnHelper<EmailListItem>();
+
+function buildEmailColumns({
+  isTemplatesView,
+  quiet,
+  actions,
+}: {
+  isTemplatesView: boolean;
+  quiet: boolean;
+  actions: (email: EmailListItem) => ReactNode;
+}) {
+  return [
+    emailCol.accessor("name", {
+      header: "Email",
+      cell: ({ row }) => {
+        const email = row.original;
+        return (
+          <div data-email={email.id} className="grid min-w-0 max-w-88 gap-0.5">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-[550] text-foreground">
+                {email.name}
+              </span>
+              {email.edited && (
+                <Badge variant="tint" className="shrink-0">
+                  Your words
+                </Badge>
+              )}
+            </span>
+            {/* Two lines before it cuts off: a phone has no hover to read the rest. */}
+            <span
+              className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px]"
+              title={secondLine(email)}
+            >
+              {secondLine(email)}
+            </span>
+            {/* On a phone, who it goes to sits under its name. */}
+            {email.stream !== "templates" && (
+              <span
+                className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px] md:hidden"
+                title={email.to}
+              >
+                To: {email.to}
+              </span>
+            )}
+          </div>
+        );
+      },
+    }),
+    emailCol.accessor("to", {
+      header: "Goes to",
+      cell: ({ row }) => {
+        const email = row.original;
+        return (
+          <span
+            className="line-clamp-2 max-w-64 whitespace-normal text-(--fr-text-muted)"
+            title={email.to}
+          >
+            {email.to}
+          </span>
+        );
+      },
+    }),
+    emailCol.accessor("state", {
+      header: "Status",
+      cell: ({ row }) => {
+        const email = row.original;
+        return (
+          <span className="grid min-w-0 justify-items-start gap-0.5">
+            <StateBadge email={email} />
+            {email.state === "scheduled" && email.scheduledAt ? (
+              <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
+                {when(email.scheduledAt)}
+              </span>
+            ) : email.note && !quiet ? (
+              <span
+                className={cn(
+                  "max-w-52 truncate text-[11px]",
+                  email.state === "paused"
+                    ? "text-(--fr-warning)"
+                    : "text-(--fr-text-muted)",
+                )}
+                title={email.note}
+              >
+                {email.note}
+              </span>
+            ) : null}
+            {/* On a phone, when it last went sits under its state. */}
+            {email.logged && email.lastSentAt && (
+              <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] sm:hidden">
+                Sent {relativeTime(email.lastSentAt)}
+              </span>
+            )}
+          </span>
+        );
+      },
+    }),
+    emailCol.accessor((row) => row.lastSentAt ?? row.updatedAt ?? "", {
+      id: "lastSent",
+      header: isTemplatesView ? "Edited" : "Last sent",
+      cell: ({ row }) => {
+        const email = row.original;
+        const sent = lastSent(email);
+        return (
+          <span className="grid gap-0.5">
+            <span
+              className={cn(
+                "whitespace-normal lg:whitespace-nowrap",
+                (sent === "Never" || sent === "Not tracked") &&
+                  "text-(--fr-text-muted)",
+              )}
+              title={sent === "Not tracked" ? notTracked : undefined}
+            >
+              {sent}
+            </span>
+            {email.results && (
+              <span className="whitespace-normal text-(--fr-text-muted) text-[11px] tabular-nums lg:whitespace-nowrap">
+                {count(email.results.recipients)} people ·{" "}
+                {count(email.results.opens)} opened ·{" "}
+                {count(email.results.clicks)} clicked
+              </span>
+            )}
+          </span>
+        );
+      },
+    }),
+    emailCol.display({
+      id: "actions",
+      header: () => <span className="sr-only">Actions</span>,
+      enableSorting: false,
+      cell: ({ row }) => (
+        // biome-ignore lint/a11y/noStaticElementInteractions: prevents row navigation when using the action menu
+        // biome-ignore lint/a11y/useKeyWithClickEvents: buttons inside handle keyboard interaction
+        <div
+          className="flex justify-end"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {actions(row.original)}
+        </div>
+      ),
+    }),
+  ];
+}
+
 // Folded groups outlast a visit to an email, so Back finds the list as it
 // was left and its scroll lands on the same rows.
 let keptClosed: ReadonlySet<string> = new Set();
@@ -265,23 +405,62 @@ export default function AdminEmailsPage() {
       setClosed((current) => withIds(current, [stream], !current.has(stream)));
   };
   const openLabel = (email: EmailListItem) => `Open ${email.name}`;
-  const open = (email: EmailListItem) => {
-    left = { id: email.id, label: openLabel(email) };
-    void router.navigate({ href: emailHref(email.ref) });
-  };
+  const open = useCallback(
+    (email: EmailListItem) => {
+      left = { id: email.id, label: `Open ${email.name}` };
+      void router.navigate({ href: emailHref(email.ref) });
+    },
+    [router],
+  );
   // Back from an email: the focus is on its row or card again, not the page.
   useEffect(() => {
     if (!left || !list.data) return;
     const { id, label } = left;
     left = null;
-    const mark = document.querySelector<HTMLElement>(
-      `tr[data-email="${CSS.escape(id)}"], [data-grid-section] button[aria-label="${CSS.escape(label)}"]`,
-    );
+    const mark =
+      document
+        .querySelector<HTMLElement>(`[data-email="${CSS.escape(id)}"]`)
+        ?.closest<HTMLElement>("tr") ??
+      document.querySelector<HTMLElement>(
+        `[data-grid-section] button[aria-label="${CSS.escape(label)}"]`,
+      );
     if (mark && document.activeElement === document.body)
       mark.focus({ preventScroll: true });
   }, [list.data]);
-  const actions = (email: EmailListItem) =>
-    !readOnly && hasEmailActions(email) ? <EmailRowMenu email={email} /> : null;
+  const actions = useCallback(
+    (email: EmailListItem) =>
+      !readOnly && hasEmailActions(email) ? (
+        <EmailRowMenu email={email} />
+      ) : null,
+    [readOnly],
+  );
+  const activeColumns = useMemo(
+    () =>
+      buildEmailColumns({
+        isTemplatesView: search.view === "templates",
+        quiet: Boolean(search.view && streams[0]?.off),
+        actions,
+      }),
+    [search.view, streams, actions],
+  );
+  const groupedColumns = useMemo(
+    () =>
+      buildEmailColumns({
+        isTemplatesView: false,
+        quiet: false,
+        actions,
+      }),
+    [actions],
+  );
+  const quietGroupedColumns = useMemo(
+    () =>
+      buildEmailColumns({
+        isTemplatesView: false,
+        quiet: true,
+        actions,
+      }),
+    [actions],
+  );
   const morePosts = list.data?.morePosts ?? 0;
   const more =
     morePosts > 0 ? (
@@ -451,56 +630,100 @@ export default function AdminEmailsPage() {
             </div>
           )
         ) : (
-          <div className="pt-2 pb-10">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="sm:w-[40%]">Email</TableHead>
-                  <TableHead className="w-[22%] max-md:hidden">
-                    Goes to
-                  </TableHead>
-                  <TableHead className="w-[18%] max-sm:w-24">Status</TableHead>
-                  <TableHead className="max-sm:hidden">
-                    {search.view === "templates" ? "Edited" : "Last sent"}
-                  </TableHead>
-                  <TableHead className="w-10">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {!list.data ? (
-                  <LoadingRows />
-                ) : shown.length === 0 ? (
-                  <EmptyRow columns={5}>
-                    {empty(search.view ?? "account")}
-                  </EmptyRow>
-                ) : (
-                  streams.map(({ stream, emails, off }) => (
-                    <StreamRows
-                      key={stream}
+          <div className="grid gap-5 p-5 pb-10 max-sm:p-3">
+            {!list.data ? (
+              <DataTable
+                data={[]}
+                columns={activeColumns}
+                loading
+                loadingRows={6}
+                ariaLabel="Emails"
+              />
+            ) : search.view ? (
+              <div className="grid gap-3">
+                <DataTable
+                  data={shown}
+                  columns={activeColumns}
+                  getRowId={(email) => email.id}
+                  pageSize={10}
+                  ariaLabel={emailListStreamLabels[search.view].label}
+                  onRowClick={open}
+                  emptyState={empty(search.view)}
+                />
+                {search.view === "newsletter" && more}
+              </div>
+            ) : shown.length === 0 ? (
+              <DataTable
+                data={[]}
+                columns={groupedColumns}
+                ariaLabel="Emails"
+                emptyState={empty("account")}
+              />
+            ) : (
+              streams.map(({ stream, emails, off }) => {
+                const { label } = emailListStreamLabels[stream];
+                const expanded = isOpen(stream);
+                const heading = (
+                  <>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <ChevronRight
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+                          expanded && "rotate-90",
+                          !folds && "invisible",
+                        )}
+                      />
+                      <span className="shrink-0 font-[550] text-[13px] text-foreground">
+                        {label}
+                      </span>
+                      <Badge variant="count">{count(emails.length)}</Badge>
+                    </span>
+                    <StreamLine
                       stream={stream}
-                      emails={emails}
                       off={off}
-                      grouped={!search.view}
-                      open={isOpen(stream)}
-                      onToggle={folds ? () => toggle(stream) : undefined}
-                      onOpen={open}
-                      actions={actions}
-                      after={
-                        stream === "newsletter" && more ? (
-                          <TableRow>
-                            <TableCell colSpan={5} className="py-2.5">
-                              {more}
-                            </TableCell>
-                          </TableRow>
-                        ) : null
-                      }
+                      className="mt-0.5 pl-5"
                     />
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  </>
+                );
+                return (
+                  <section key={stream} className="grid gap-2.5">
+                    {folds ? (
+                      <button
+                        type="button"
+                        data-stream={stream}
+                        aria-expanded={expanded}
+                        onClick={() => toggle(stream)}
+                        className="flex w-full flex-col items-start rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-(--fr-input)/50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-(--fr-input-border-active)"
+                      >
+                        {heading}
+                      </button>
+                    ) : (
+                      <div
+                        data-stream={stream}
+                        className="flex flex-col items-start px-2 py-1"
+                      >
+                        {heading}
+                      </div>
+                    )}
+                    {expanded && (
+                      <>
+                        <DataTable
+                          data={emails}
+                          columns={off ? quietGroupedColumns : groupedColumns}
+                          getRowId={(email) => email.id}
+                          pageSize={10}
+                          hideFooterWhenSinglePage
+                          ariaLabel={label}
+                          onRowClick={open}
+                        />
+                        {stream === "newsletter" && more}
+                      </>
+                    )}
+                  </section>
+                );
+              })
+            )}
           </div>
         )}
       </div>
@@ -582,219 +805,4 @@ function ViewTabs({
       ))}
     </nav>
   );
-}
-
-/** One stream's rows, under a heading row that opens and closes them. */
-function StreamRows({
-  stream,
-  emails,
-  off,
-  grouped,
-  open,
-  onToggle,
-  onOpen,
-  actions,
-  after,
-}: {
-  stream: EmailListStream;
-  emails: EmailListItem[];
-  /** The reason they're all off, said under the heading; or null. */
-  off: string | null;
-  /** Under a heading row; not when the stream is shown alone. */
-  grouped: boolean;
-  open: boolean;
-  /** None while searching: the heading is only a heading, held open. */
-  onToggle?: () => void;
-  onOpen: (email: EmailListItem) => void;
-  actions: (email: EmailListItem) => ReactNode;
-  after?: ReactNode;
-}) {
-  const { label } = emailListStreamLabels[stream];
-  const heading = (
-    <TableCell colSpan={5} className="max-w-0">
-      <span className="flex min-w-0 items-center gap-1.5">
-        <ChevronRight
-          aria-hidden="true"
-          className={cn(
-            "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-            open && "rotate-90",
-            !onToggle && "invisible",
-          )}
-        />
-        <span className="shrink-0 font-[550] text-foreground">{label}</span>
-        <Badge variant="count">{count(emails.length)}</Badge>
-      </span>
-      {/* What it is goes under its name, whole at every width. */}
-      <StreamLine stream={stream} off={off} className="mt-0.5 pl-5" />
-    </TableCell>
-  );
-  return (
-    <>
-      {grouped &&
-        (onToggle ? (
-          <ClickableRow
-            aria-expanded={open}
-            data-stream={stream}
-            onActivate={onToggle}
-          >
-            {heading}
-          </ClickableRow>
-        ) : (
-          <TableRow data-stream={stream}>{heading}</TableRow>
-        ))}
-      {(!grouped || open) &&
-        emails.map((email) => (
-          <EmailRow
-            key={email.id}
-            email={email}
-            grouped={grouped}
-            quiet={!!off}
-            onOpen={() => onOpen(email)}
-            actions={actions(email)}
-          />
-        ))}
-      {(!grouped || open) && after}
-    </>
-  );
-}
-
-function EmailRow({
-  email,
-  grouped,
-  quiet,
-  onOpen,
-  actions,
-}: {
-  email: EmailListItem;
-  grouped: boolean;
-  /** Its note is said over the stream already. */
-  quiet: boolean;
-  onOpen: () => void;
-  actions: ReactNode;
-}) {
-  const sent = lastSent(email);
-  return (
-    <ClickableRow
-      data-email={email.id}
-      onActivate={onOpen}
-      className="group/row"
-    >
-      <TableCell className="max-w-0">
-        <span
-          className={cn("grid min-w-0 gap-0.5", grouped && "pl-5 max-sm:pl-0")}
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-[550] text-foreground">
-              {email.name}
-            </span>
-            {email.edited && (
-              <Badge variant="tint" className="shrink-0">
-                Your words
-              </Badge>
-            )}
-          </span>
-          {/* Two lines before it cuts off: a phone has no hover to read the rest. */}
-          <span
-            className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px]"
-            title={secondLine(email)}
-          >
-            {secondLine(email)}
-          </span>
-          {/* On a phone, who it goes to sits under its name. */}
-          {email.stream !== "templates" && (
-            <span
-              className="line-clamp-2 whitespace-normal text-(--fr-text-muted) text-[12px] md:hidden"
-              title={email.to}
-            >
-              To: {email.to}
-            </span>
-          )}
-        </span>
-      </TableCell>
-      <TableCell className="max-w-0 max-md:hidden">
-        <span className="line-clamp-2 whitespace-normal" title={email.to}>
-          {email.to}
-        </span>
-      </TableCell>
-      <TableCell className="max-w-0">
-        <span className="grid min-w-0 justify-items-start gap-0.5">
-          <StateBadge email={email} />
-          {email.state === "scheduled" && email.scheduledAt ? (
-            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
-              {when(email.scheduledAt)}
-            </span>
-          ) : email.note && !quiet ? (
-            <span
-              className={cn(
-                "w-full truncate text-[11px]",
-                email.state === "paused"
-                  ? "text-(--fr-warning)"
-                  : "text-(--fr-text-muted)",
-              )}
-              title={email.note}
-            >
-              {email.note}
-            </span>
-          ) : null}
-          {/* On a phone, when it last went sits under its state. */}
-          {email.logged && email.lastSentAt && (
-            <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px] sm:hidden">
-              Sent {relativeTime(email.lastSentAt)}
-            </span>
-          )}
-        </span>
-      </TableCell>
-      <TableCell className="max-sm:hidden">
-        <span className="grid gap-0.5">
-          <span
-            className={cn(
-              // Below a laptop it wraps rather than squeeze "Goes to".
-              "whitespace-normal lg:whitespace-nowrap",
-              (sent === "Never" || sent === "Not tracked") &&
-                "text-(--fr-text-muted)",
-            )}
-            title={sent === "Not tracked" ? notTracked : undefined}
-          >
-            {sent}
-          </span>
-          {email.results && (
-            <span className="whitespace-normal text-(--fr-text-muted) text-[11px] tabular-nums lg:whitespace-nowrap">
-              {count(email.results.recipients)} people ·{" "}
-              {count(email.results.opens)} opened ·{" "}
-              {count(email.results.clicks)} clicked
-            </span>
-          )}
-        </span>
-      </TableCell>
-      <TableCell className="w-10 pr-2 pl-0 text-right">
-        {/* At rest too, as Pages' rows and the grid show it. */}
-        <span className="inline-flex">{actions}</span>
-      </TableCell>
-    </ClickableRow>
-  );
-}
-
-/** The rows' shape while the list loads. */
-function LoadingRows() {
-  return Array.from({ length: 6 }, (_, at) => (
-    // biome-ignore lint/suspicious/noArrayIndexKey: placeholders in a fixed order
-    <TableRow key={at} aria-hidden="true">
-      <TableCell>
-        <div className="grid gap-1.5">
-          <Skeleton className="h-3 w-2/5 rounded-sm" />
-          <Skeleton className="h-2.5 w-3/5 rounded-sm" />
-        </div>
-      </TableCell>
-      <TableCell className="max-md:hidden">
-        <Skeleton className="h-2.5 w-3/4 rounded-sm" />
-      </TableCell>
-      <TableCell>
-        <Skeleton className="h-4 w-10 rounded-sm" />
-      </TableCell>
-      <TableCell className="max-sm:hidden">
-        <Skeleton className="h-2.5 w-1/3 rounded-sm" />
-      </TableCell>
-      <TableCell />
-    </TableRow>
-  ));
 }
