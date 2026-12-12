@@ -20,6 +20,7 @@ import {
   GraduationCap,
   Handshake,
   Headset,
+  HeartPulse,
   Images,
   Inbox,
   LayoutGrid,
@@ -196,6 +197,13 @@ export const adminGroups = [
         label: "Support",
         icon: Headset,
         count: "supportOpen",
+      },
+      // Customer health churn radar & in-app NPS (PRD 170)
+      {
+        to: "/admin/health",
+        label: "Health",
+        icon: HeartPulse,
+        count: null,
       },
       { to: "/admin/users", label: "Users", icon: Users, count: "users" },
       {

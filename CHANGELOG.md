@@ -2,6 +2,13 @@
 
 ## 2026-12-12
 
+### Activation checklist, customer health radar & in-app NPS (PRD 170) · New
+- Added a persistent **Get started** activation checklist (`org_activation_state`) on `/dashboard` that merges live auto-detected signals (verified email, >1 workspace member, active/trialing paid plan, non-revoked API key, and roadmap vote/submission) with manual step completion and workspace dismissal.
+- Added a pure deterministic **Customer Health Score** (`computeHealthScore` in `@repo/contracts`) and snapshot engine (`org_health_snapshots`, scheduled every 15 minutes on `health.refresh` plus on-demand refresh) combining 7d/30d session recency, activation %, subscription/dunning health, open support chats, latest NPS, and ≥80% seat/API expansion signals.
+- Added an unobtrusive **in-app pulse NPS** prompt (`nps_responses`) in `AppShell` with a 0–10 scale, optional comment, 90-day cooldown after response or dismissal, promoter link to `/roadmap`, and automatic best-effort admin notifications on detractor scores (0–6).
+- Added **Admin → Health** (`/admin/health`) with 4 summary KPI tiles, a **Refresh scores** action, and tabbed searchable 10/page `DataTable` views for **Churn radar** (band & expansion filters, score bars, factor badges) and **NPS feedback** (category filters, scores, comments).
+- Try it: `/dashboard` (**Get started**), the in-app pulse prompt, and **Admin → Health**.
+
 ### Light syntax highlighting, interactive API hover cards & updated Hooks docs · Improved
 - Added a lightweight, zero-dependency syntax highlighter and light-first code block frame (`CodeBlock`) with filename headers, line numbers, one-click copy, and automatic dark-mode adaptation across `/docs/*`, `/answers/*`, `/glossary/*`, **Admin → Docs**, and **Admin → Developers**.
 - Added IDE-style **API reference hover cards** on dotted-underlined symbols (`defineApp`, `Hook`, `Guard`, `Job`, `appRoute`, `defineTool`, `ctx.*` helpers, route middleware, CLI commands, and every lifecycle event automatically hydrated from `@repo/contracts`).

@@ -1776,4 +1776,12 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.roadmapComments, ["body"]],
     ],
   },
+  {
+    why: "Activation checklist, customer health snapshots and in-app NPS feedback (PRD 170): structured status codes, factor JSON and short plain-text survey comments, never rendered as Markdown or library media.",
+    tables: [
+      [schema.orgActivationState, ["completed_steps"]],
+      [schema.npsResponses, ["category", "comment"]],
+      [schema.orgHealthSnapshots, ["band", "factors", "metrics"]],
+    ],
+  },
 ];

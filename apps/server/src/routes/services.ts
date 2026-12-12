@@ -74,6 +74,7 @@ import { createForms } from "../modules/forms/service.js";
 import { glossarySource } from "../modules/glossary/seo.js";
 import { createGlossary } from "../modules/glossary/service.js";
 import { glossaryLinkSources } from "../modules/glossary/sources.js";
+import { createHealth } from "../modules/health/service.js";
 import { createAppEvents } from "../modules/hooks/service.js";
 import { createLicenses } from "../modules/licenses/service.js";
 import { createQrCodes, siteQrBrand } from "../modules/links/codes.js";
@@ -368,6 +369,7 @@ export function resolveApiContext(
     }),
     orgWebhooks: givenOrgWebhooks,
     orgApiKeys: givenOrgApiKeys,
+    health: givenHealth,
   } = options;
 
   const gate =
@@ -386,6 +388,7 @@ export function resolveApiContext(
   const mailReady = async () =>
     !!newsletter.provider.transport && !(await newsletter.sending.block());
   const orgWebhooks = givenOrgWebhooks ?? createOrgWebhooks(db, { logger });
+  const health = givenHealth ?? createHealth(db, { notifications, logger });
   const orgApiKeys =
     givenOrgApiKeys ??
     createOrgApiKeys(db, {
@@ -802,6 +805,7 @@ export function resolveApiContext(
     campaigns,
     orgWebhooks,
     orgApiKeys,
+    health,
     eventRoom,
     publicEvents,
     automationFlows,

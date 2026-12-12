@@ -157,6 +157,7 @@ import { glossaryLinkSources } from "./modules/glossary/sources.js";
 import { referenceMarkdown } from "./modules/handbook/reference.js";
 import { handbookRoutes } from "./modules/handbook/routes.js";
 import { createHandbook } from "./modules/handbook/service.js";
+import { createHealth, type HealthService } from "./modules/health/service.js";
 import { appRoutes } from "./modules/hooks/app-routes.js";
 import { type AppEvents, createAppEvents } from "./modules/hooks/service.js";
 import { createLicenses } from "./modules/licenses/service.js";
@@ -284,6 +285,7 @@ export type AppOptions = {
   orgApiKeys?: OrgApiKeys;
   orgWebhooks?: OrgWebhooks;
   notifications?: Notifications;
+  health?: HealthService;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -561,6 +563,8 @@ function buildApp(
       appUrl: env.APP_ORIGIN,
       logger,
     });
+  // Activation checklist, customer health radar & in-app NPS (PRD 170).
+  const health = options.health ?? createHealth(db, { notifications, logger });
   // Automations for people (PRD 123, part A). The server's is ticked every
   // minute; without one, the routes make their own, which nothing ticks.
   const givenAutomationFlows = options.automationFlows;
@@ -1174,6 +1178,7 @@ function buildApp(
       flags,
       orgWebhooks,
       orgApiKeys,
+      health,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.

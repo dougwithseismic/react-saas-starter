@@ -33,6 +33,7 @@ import type { Forms } from "../modules/forms/service.js";
 import type { Glossary } from "../modules/glossary/service.js";
 import type { OpenApiLike } from "../modules/handbook/reference.js";
 import type { Handbook } from "../modules/handbook/service.js";
+import type { HealthService } from "../modules/health/service.js";
 import type { AppEvents } from "../modules/hooks/service.js";
 import type { QrCodes } from "../modules/links/codes.js";
 import type { ShortDomainService } from "../modules/links/domain.js";
@@ -211,6 +212,8 @@ export type ApiRoutesOptions = {
   // Organisation-scoped API keys and self-serve org webhooks (PRD 164).
   orgWebhooks?: OrgWebhooks;
   orgApiKeys?: OrgApiKeys;
+  // Activation checklist, customer health radar & in-app NPS (PRD 170).
+  health?: HealthService;
 };
 
 /** A cohesive domain registrar mounting a subset of routes onto the shared OpenAPIHono app. */

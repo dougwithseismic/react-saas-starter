@@ -61,6 +61,20 @@ export const screens: Record<string, Info> = {
     label: "Organisations",
     words: ["organizations", "teams", "companies", "workspaces", "orgs"],
   },
+  "/admin/health": {
+    label: "Health",
+    words: [
+      "customer health",
+      "churn",
+      "churn radar",
+      "at risk",
+      "expansion",
+      "nps",
+      "net promoter score",
+      "retention",
+      "activation",
+    ],
+  },
   "/admin/subscriptions": {
     label: "Subscriptions",
     words: ["billing", "plans", "stripe", "mrr", "recurring", "paying"],
@@ -620,6 +634,12 @@ export const tabs: readonly TabInfo[] = [
     search: "view=all",
     label: "All comments",
     words: ["every comment"],
+  },
+  {
+    screen: "/admin/health",
+    search: "tab=nps",
+    label: "NPS feedback",
+    words: ["nps", "net promoter score", "promoters", "detractors", "survey"],
   },
 ];
 

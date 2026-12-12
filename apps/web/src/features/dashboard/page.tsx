@@ -35,6 +35,7 @@ import {
   sessionOptions,
 } from "../auth/queries";
 import { billingOptions, useBillingPlans } from "../billing/queries";
+import { ActivationChecklist } from "../health/activation-checklist";
 import { InvitationsCard } from "../organisations/invitations";
 import { organisationOptions } from "../organisations/queries";
 import { AppPage } from "../shell/app-shell";
@@ -204,22 +205,29 @@ export default function DashboardPage() {
         <VerifyEmail email={user.email} />
       )}
       <InvitationsCard />
-      {showChecklist && (
-        <Checklist
-          title="Get started"
-          description="A few steps to get the most out of your workspace."
-          items={items}
-          action={
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Hide the getting started list"
-              onClick={() => hide(user.id)}
-            >
-              <X />
-            </Button>
-          }
+      {activeId ? (
+        <ActivationChecklist
+          organizationId={activeId}
+          readOnly={isReadOnly(user.role)}
         />
+      ) : (
+        showChecklist && (
+          <Checklist
+            title="Get started"
+            description="A few steps to get the most out of your workspace."
+            items={items}
+            action={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Hide the getting started list"
+                onClick={() => hide(user.id)}
+              >
+                <X />
+              </Button>
+            }
+          />
+        )
       )}
       <WhatYouCanDo demo={samples} />
       <div className="grid gap-4 md:grid-cols-3">

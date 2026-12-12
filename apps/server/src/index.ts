@@ -78,6 +78,7 @@ import {
   signFileLinks,
   signHookFileLinks,
 } from "./modules/forms/files.js";
+import { createHealth } from "./modules/health/service.js";
 import { type Job, withStarterJobs } from "./modules/hooks/define.js";
 import { createAppEvents } from "./modules/hooks/service.js";
 import { createLicenses } from "./modules/licenses/service.js";
@@ -299,6 +300,8 @@ const notifications = createNotifications(db, {
   appUrl: env.APP_ORIGIN,
   logger,
 });
+// Activation checklist, customer health radar & in-app NPS (PRD 170).
+const health = createHealth(db, { notifications, logger });
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
@@ -437,6 +440,7 @@ const app = createApp(db, auth, env, {
   ads,
   realtime,
   notifications,
+  health,
   automationFlows,
   support,
   publicEvents,
@@ -1013,6 +1017,19 @@ scheduler.every(
   },
   {
     errorMessage: "Deleting expired data exports failed; the next run retries",
+  },
+);
+scheduler.every(
+  "health.refresh",
+  15 * MINUTE,
+  async () => {
+    const result = await health.refreshAllHealthSnapshots();
+    if (result.refreshed > 0)
+      logger.info(result, "Refreshed customer health snapshots");
+  },
+  {
+    errorMessage:
+      "Refreshing customer health snapshots failed; the next run retries",
   },
 );
 

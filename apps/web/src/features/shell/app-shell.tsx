@@ -31,6 +31,7 @@ import { PaymentBanner } from "../billing/banner";
 import { billingOptions } from "../billing/queries";
 import { useChangelogNews } from "../changelog/queries";
 import { isMac } from "../editor/shortcuts";
+import { NpsPrompt } from "../health/nps-prompt";
 import { NotificationBell } from "../notifications/bell";
 import { useNotificationsStream } from "../notifications/queries";
 import { useAppChat } from "../support/queries";
@@ -270,6 +271,11 @@ export function AppShell() {
         <Outlet />
       </div>
       <CommandMenu />
+      <NpsPrompt
+        userId={session.data?.user.id}
+        role={role}
+        organizationId={activeId}
+      />
     </div>
   );
 }
