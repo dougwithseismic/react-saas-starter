@@ -15,6 +15,8 @@ import type { Logger } from "../../../lib/logger.js";
 import { missingBillingSettings } from "../config.js";
 import type { BillingHooks } from "../hooks.js";
 import { applyNormalizedBillingEvent } from "./apply.js";
+import { createLemonSqueezyAdapter } from "./lemonsqueezy.js";
+import { createPaddleAdapter } from "./paddle.js";
 import { isStripeManagedPaymentsEnabled } from "./stripe-managed.js";
 import type { PaymentProviderAdapter } from "./types.js";
 
@@ -104,10 +106,9 @@ export function createPaymentProviderRegistry(
       : env.PAYMENT_PROVIDER;
 
   const adapters: Record<MorWebhookProviderId, PaymentProviderAdapter> = {
-    paddle: options.adapters?.paddle ?? unconfiguredAdapter("paddle", env),
+    paddle: options.adapters?.paddle ?? createPaddleAdapter(env, { now }),
     lemonsqueezy:
-      options.adapters?.lemonsqueezy ??
-      unconfiguredAdapter("lemonsqueezy", env),
+      options.adapters?.lemonsqueezy ?? createLemonSqueezyAdapter(env, { now }),
     whop: options.adapters?.whop ?? unconfiguredAdapter("whop", env),
   };
 
