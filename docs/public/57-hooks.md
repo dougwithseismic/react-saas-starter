@@ -57,6 +57,7 @@ The payload is the event's, and the second argument has what most hooks need:
 | `ctx.logger` | A logger tagged with the hook and the event |
 | `ctx.email.send(template, to, data)` | One of the app's emails, by its template's name (`"notice"`, `"order"` and the rest, checked as you type), with the fields it shows: `subject`, `body`, `url`, `name` and so on. Sent once even if the hook is retried. Throws while email isn't set up, so the run is retried |
 | `ctx.notify(input)` | Sends an in-app bell notification (pushed live over SSE) and an optional email fallback, respecting the recipient's per-category preferences at `/account?tab=notifications` |
+| `ctx.credits` | Atomic prepaid credit wallet client (`balance`, `spend`, `grant`, `refund`) backed by row-locked Postgres transactions and idempotency keys |
 | `ctx.track(event, properties, userId)` | An event in the app's own analytics |
 | `ctx.entitlements(organizationId)` | An organisation's plan's features and limits |
 | `ctx.event` | `id`, `name`, `occurredAt`, `attempt`, `test` for a test event, and `replay` for a replayed one |
@@ -163,7 +164,7 @@ export const nightlyCleanup: Job = {
 export default defineApp({ jobs: { nightlyCleanup } });
 ```
 
-The schedule has five fields (minute, hour, day of month, month, day of week) and runs in UTC unless you set `timeZone: "Europe/London"` or another time zone. A job gets the same `ctx.db`, `ctx.logger`, `ctx.email.send`, `ctx.notify`, `ctx.track`, `ctx.entitlements` and `ctx.signal` as a hook, and `ctx.job` with its `name`, `runId`, `dueAt` (the time it was due) and `manual`.
+The schedule has five fields (minute, hour, day of month, month, day of week) and runs in UTC unless you set `timeZone: "Europe/London"` or another time zone. A job gets the same `ctx.db`, `ctx.logger`, `ctx.email.send`, `ctx.notify`, `ctx.credits`, `ctx.track`, `ctx.entitlements` and `ctx.signal` as a hook, and `ctx.job` with its `name`, `runId`, `dueAt` (the time it was due) and `manual`.
 
 - **Once, however many servers.** With more than one server running, each due time runs on one of them only.
 - **Failures wait for the next time.** A job that throws or runs past its time limit (30 seconds unless you set `timeoutMs`, up to 5 minutes) is logged with its error and runs again at its next due time, not sooner.
@@ -226,9 +227,10 @@ Five helpers decide who may call a route, meter usage, and gate rollouts — all
 | `requireAdmin` | Someone who opens the admin panel, by their role; viewers only for reads. Changes follow the admin panel's rules: they need a passkey sign-in in the last 15 minutes (unless `ADMIN_PASSKEY_STEP_UP=off`), and each one is in the audit log |
 | `requireEntitlement(feature)` | A member of their active organisation (or a valid organisation API key), whose plan includes the feature (`apiAccess`, `prioritySupport`, `auditLog`). `c.var.organizationId` and `c.var.entitlements` say which and what |
 | `meterUsage("apiCalls")` | Counts each request against the organisation's monthly API allowance shown on Billing, answering 402 past the cap on fixed plans or metering overage to Stripe on Team |
+| `requireCredits(amount, reason)` | Atomically deducts `amount` credits from the active organisation's wallet before the handler runs, answering `402 INSUFFICIENT_CREDITS` when balance is too low. Use `spendCredits(c, input)` for dynamic amounts |
 | `requireFlag(key)` | Evaluates a runtime feature flag from **Admin → Flags** for the active user, organisation and plan tier, answering 404 when disabled. Use `isFlagEnabled(c, key)` to branch inline |
 
-Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan, `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` for an admin's change without a recent passkey). Every route can use `c.var.db`, `c.var.logger`, and `notify(c, input)` to send in-app notifications.
+Someone signed out gets 401; someone without the role, the organisation or the plan gets 403 (`UPGRADE_REQUIRED` for the plan, `PASSKEY_REQUIRED` or `PASSKEY_SETUP_REQUIRED` for an admin's change without a recent passkey). Every route can use `c.var.db`, `c.var.logger`, `notify(c, input)` for in-app notifications, and `spendCredits(c, input)` for prepaid credit deductions.
 
 For a route anyone can call, `rateLimit({ limit: 20, windowMs: 60_000 })` in `middleware` caps how often one address may call it, and answers 429 past that. Each server keeps its own count.
 

@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
-import type { Invoice, PaidPlanId, TaxIdType } from "@repo/contracts";
+import type {
+  CreditTopUpPackId,
+  Invoice,
+  PaidPlanId,
+  TaxIdType,
+} from "@repo/contracts";
 import Stripe from "stripe";
 
 // The Stripe calls billing makes, behind one interface so tests can replace
@@ -184,6 +189,19 @@ export interface BillingGateway {
     successUrl: string;
     cancelUrl: string;
     locale?: string;
+  }): Promise<{ id: string; url: string }>;
+  // A Checkout Session in payment mode for a prepaid credit top-up pack (PRD 169).
+  createCreditTopUpCheckout?(input: {
+    organizationId: string;
+    customerId: string;
+    userId: string;
+    packId: CreditTopUpPackId;
+    packName: string;
+    credits: number;
+    amount: number;
+    currency: string;
+    successUrl: string;
+    cancelUrl: string;
   }): Promise<{ id: string; url: string }>;
 }
 
@@ -438,6 +456,36 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         // A retry of the same gift reuses the session it made.
         { idempotencyKey: `gift-checkout-${input.giftId}` },
       );
+      if (!session.url) throw new Error("Checkout session has no URL");
+      return { id: session.id, url: session.url };
+    },
+    async createCreditTopUpCheckout(input) {
+      const metadata = {
+        kind: "credit_topup",
+        organizationId: input.organizationId,
+        packId: input.packId,
+        credits: String(input.credits),
+        userId: input.userId,
+      };
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        customer: input.customerId,
+        client_reference_id: input.organizationId,
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: input.currency.toLowerCase(),
+              unit_amount: input.amount,
+              product_data: { name: input.packName },
+            },
+          },
+        ],
+        metadata,
+        payment_intent_data: { metadata, description: input.packName },
+        success_url: input.successUrl,
+        cancel_url: input.cancelUrl,
+      });
       if (!session.url) throw new Error("Checkout session has no URL");
       return { id: session.id, url: session.url };
     },

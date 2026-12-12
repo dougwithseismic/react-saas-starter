@@ -24,15 +24,24 @@ import {
   type AppEventName,
   type AppEventPayload,
   type CreateNotificationInput,
+  type CreditLedgerEntry,
+  type CreditLedgerKind,
   type EmailKind,
   entitlementsFor,
+  insufficientCreditsCode,
   parseAppEventPayload,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
+import { HTTPException } from "hono/http-exception";
 import pino from "pino";
 import type { Session } from "../../lib/context.js";
 import { asAgentTool } from "../agent-tools/app-tools.js";
 import { AgentToolFailure, admit } from "../agent-tools/registry.js";
+import {
+  type CreditMutationResult,
+  type CreditsClient,
+  createCredits,
+} from "../credits/service.js";
 import type {
   App,
   HookContext,
@@ -57,6 +66,98 @@ export type FiredEvent = {
   notifications: CreateNotificationInput[];
 };
 
+/** In-memory credit wallet fallback for unit tests that omit `{ db }`. */
+function createInMemoryCredits(): CreditsClient {
+  const balances = new Map<string, number>();
+  const idempotent = new Map<string, CreditMutationResult>();
+
+  const makeEntry = (
+    organizationId: string,
+    kind: CreditLedgerKind,
+    delta: number,
+    balanceAfter: number,
+    reason: string,
+    idempotencyKey?: string,
+    actorUserId?: string | null,
+    metadata?: Record<string, unknown>,
+  ): CreditLedgerEntry => ({
+    id: `crd_${randomUUID().replaceAll("-", "")}`,
+    organizationId,
+    kind,
+    delta,
+    balanceAfter,
+    reason,
+    idempotencyKey: idempotencyKey ?? null,
+    actorUserId: actorUserId ?? null,
+    metadata: metadata ?? null,
+    createdAt: new Date().toISOString(),
+  });
+
+  const apply = (
+    kind: CreditLedgerKind,
+    delta: number,
+    input: {
+      organizationId: string;
+      reason: string;
+      idempotencyKey?: string;
+      actorUserId?: string | null;
+      metadata?: Record<string, unknown>;
+    },
+  ): CreditMutationResult => {
+    const key = input.idempotencyKey
+      ? `${input.organizationId}:${input.idempotencyKey}`
+      : null;
+    if (key) {
+      const seen = idempotent.get(key);
+      if (seen) return { ...seen, deduplicated: true };
+    }
+    const current = balances.get(input.organizationId) ?? 0;
+    const next = current + delta;
+    if (next < 0) {
+      throw new HTTPException(402, {
+        message: `Insufficient credits: ${current} available, ${Math.abs(delta)} required`,
+        cause: {
+          code: insufficientCreditsCode,
+          balance: current,
+          required: Math.abs(delta),
+        },
+      });
+    }
+    balances.set(input.organizationId, next);
+    const result: CreditMutationResult = {
+      balance: next,
+      entry: makeEntry(
+        input.organizationId,
+        kind,
+        delta,
+        next,
+        input.reason,
+        input.idempotencyKey,
+        input.actorUserId,
+        input.metadata,
+      ),
+      deduplicated: false,
+    };
+    if (key) idempotent.set(key, result);
+    return result;
+  };
+
+  return {
+    async balance(organizationId) {
+      return balances.get(organizationId) ?? 0;
+    },
+    async spend(input) {
+      return apply("debit", -input.amount, input);
+    },
+    async grant(input) {
+      return apply(input.kind ?? "grant", input.amount, input);
+    },
+    async refund(input) {
+      return apply("refund", input.amount, input);
+    },
+  };
+}
+
 export async function fireAppEvent<N extends AppEventName>(
   app: App,
   name: N,
@@ -64,12 +165,14 @@ export async function fireAppEvent<N extends AppEventName>(
   {
     db,
     entitlements = async () => entitlementsFor("free"),
+    credits,
     attempt = 1,
     test = true,
   }: {
     /** Your test database, for hooks that read or write it. */
     db?: Database;
     entitlements?: HookContext["entitlements"];
+    credits?: CreditsClient;
     attempt?: number;
     test?: boolean;
   } = {},
@@ -87,6 +190,8 @@ export async function fireAppEvent<N extends AppEventName>(
     tracked: [],
     notifications: [],
   };
+  const creditsClient =
+    credits ?? (db ? createCredits(db).client : createInMemoryCredits());
   const event = { id: `aev_${randomUUID()}`, name, occurredAt: new Date() };
   for (const hook of app.forEvent(name)) {
     const result = await attemptTask(
@@ -106,6 +211,7 @@ export async function fireAppEvent<N extends AppEventName>(
             fired.notifications.push(input);
             return { notification: null, emailed: false };
           },
+          credits: creditsClient,
           entitlements,
           event: { ...event, attempt, test, replay: false },
           signal,
@@ -167,6 +273,7 @@ export async function callAppTool(
     organizationId = null,
     db,
     entitlements = async () => entitlementsFor("free"),
+    credits,
   }: {
     user?: Partial<ToolUser> | null;
     /**
@@ -178,6 +285,7 @@ export async function callAppTool(
     /** Your test database, for tools that read or write it. */
     db?: Database;
     entitlements?: ToolContext["entitlements"];
+    credits?: CreditsClient;
   } = {},
 ): Promise<ToolCall> {
   const registered = app.tool(name);
@@ -185,9 +293,12 @@ export async function callAppTool(
     throw new Error(
       `No tool is called "${name}" in this app: list it under \`tools\` in defineApp`,
     );
+  const creditsClient =
+    credits ?? (db ? createCredits(db).client : createInMemoryCredits());
   const tool = asAgentTool(registered, {
     db: db ?? (missingDb as unknown as Database),
     entitlements,
+    credits: creditsClient,
     organization: db ? undefined : async () => organizationId,
   });
   const session = user === null ? null : testSession(user, organizationId);

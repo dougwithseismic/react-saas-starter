@@ -20,6 +20,7 @@ import { createEmailSender, emailConfigured } from "../auth/email.js";
 import type { Automations } from "../automations/service.js";
 import type { Bookings } from "../bookings/service.js";
 import { courseOrderGrants } from "../courses/service.js";
+import type { Credits } from "../credits/service.js";
 import { createTickets } from "../events/tickets.js";
 import type { Experiments } from "../experiments/service.js";
 import type { MetaEventsService } from "../feeds/events.js";
@@ -50,6 +51,8 @@ export type BillingWiringDeps = {
   welcome: () => Pick<Welcome, "hooks"> | undefined;
   /** Organisation-level self-serve webhooks (PRD 164). */
   orgWebhooks?: Pick<OrgWebhooks, "hooks">;
+  /** Credit / token wallet & prepaid top-up packs (PRD 169). */
+  credits?: Pick<Credits, "hooks">;
   /** Optional extra listeners appended before the affiliate lock boundary. */
   extraHooks?: readonly BillingHooks[];
 };
@@ -86,6 +89,7 @@ export function buildBillingHooks(
     affiliates,
     welcome,
     orgWebhooks,
+    credits,
     extraHooks = [],
   } = deps;
   const sendEmail = createEmailSender(env);
@@ -149,6 +153,8 @@ export function buildBillingHooks(
     paidWelcomeHooks(welcome),
     // Organisation-level self-serve webhooks (PRD 164).
     ...(orgWebhooks ? [orgWebhooks.hooks] : []),
+    // Credit wallet monthly allowances & top-up pack fulfilment (PRD 169).
+    ...(credits ? [credits.hooks] : []),
     ...extraHooks,
     // Affiliates stay last (PRD 138 lock-ordering invariant).
     affiliates.hooks,

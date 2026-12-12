@@ -674,6 +674,8 @@ export const auditActions = {
   "roadmap.created": "Created a roadmap item",
   "roadmap.updated": "Updated a roadmap item",
   "roadmap.deleted": "Deleted a roadmap item",
+  // Credit / token wallet & prepaid top-up packs (PRD 169).
+  "credits.adjusted": "Adjusted a workspace's credit balance",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",

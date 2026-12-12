@@ -6,6 +6,7 @@ import {
   type BillingSummary,
   type BillingTaxProfile,
   type BillingTaxProfileInput,
+  type CreditTopUpPack,
   deferredBillingStart,
   entitlementsFor,
   isPaymentFailing,
@@ -747,6 +748,53 @@ export function createBilling(
         plan,
       });
       return url;
+    },
+    /**
+     * One-off Stripe Checkout session for a prepaid credit top-up pack (PRD 169).
+     * Fulfilled exclusively via Stripe's `checkout.session.completed` webhook.
+     */
+    topUpCheckoutEnabled: () => Boolean(gateway?.createCreditTopUpCheckout),
+    async startCreditTopUpCheckout(input: {
+      organizationId: string;
+      user: { id: string; email: string };
+      pack: CreditTopUpPack;
+      returnPath?: string;
+    }) {
+      const stripeGateway = live();
+      const createTopUp =
+        stripeGateway.createCreditTopUpCheckout?.bind(stripeGateway);
+      if (!createTopUp) {
+        throw new HTTPException(503, {
+          message:
+            "Credit top-up checkout isn't available on this billing gateway.",
+        });
+      }
+      const member = await manager(input.organizationId, input.user.id);
+      const customer = await ensureCustomer(
+        stripeGateway,
+        input.organizationId,
+        member.name,
+        input.user.email,
+      );
+      const baseReturn = input.returnPath
+        ? `${env.APP_ORIGIN}${input.returnPath}`
+        : billingUrl(input.organizationId);
+      const sep = baseReturn.includes("?") ? "&" : "?";
+      const session = await stripeCall(() =>
+        createTopUp({
+          organizationId: input.organizationId,
+          customerId: customer,
+          userId: input.user.id,
+          packId: input.pack.id,
+          packName: `${input.pack.name} top-up`,
+          credits: input.pack.credits,
+          amount: input.pack.pricePence,
+          currency: input.pack.currency,
+          successUrl: `${baseReturn}${sep}topup=success`,
+          cancelUrl: `${baseReturn}${sep}topup=cancelled`,
+        }),
+      );
+      return session;
     },
     /**
      * What a store bundle that starts a plan's subscription (PRD 93, part

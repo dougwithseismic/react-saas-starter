@@ -8,6 +8,7 @@ import { communityRoutes } from "../modules/community/routes.js";
 import { courseImportRoutes } from "../modules/courses/import-routes.js";
 import { courseRoutes } from "../modules/courses/routes.js";
 import { courseTranslationRoutes } from "../modules/courses/translation-routes.js";
+import { creditsRoutes } from "../modules/credits/routes.js";
 import { emailHistory } from "../modules/email/versions.js";
 import { doorRoutes } from "../modules/events/door-routes.js";
 import { eventMessageRoutes } from "../modules/events/message-routes.js";
@@ -80,6 +81,7 @@ export const mountCommerceCommunityRoutes: RouteRegistrar<
     recovery,
     audience,
     billing,
+    credits,
     newsletter,
     emailVersions,
     paywalls,
@@ -241,5 +243,6 @@ export const mountCommerceCommunityRoutes: RouteRegistrar<
     .route("/api", podcastRoutes(auth, podcast))
     .route("/", newsletterTrackingRoutes(newsletter.sending))
     .route("/api", commentsRoutes(auth, memberComments))
-    .route("/api", reviewsRoutes(auth, reviews, env.BETTER_AUTH_SECRET));
+    .route("/api", reviewsRoutes(auth, reviews, env.BETTER_AUTH_SECRET))
+    .route("/api", creditsRoutes(auth, credits));
 };

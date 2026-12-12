@@ -40,6 +40,11 @@ import { rateLimit as limitPerAddress } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import type { Usage } from "../billing/usage.js";
 import {
+  type CreditMutationResult,
+  type CreditsClient,
+  createCredits,
+} from "../credits/service.js";
+import {
   isFlagEnabled as evaluateRequestFlag,
   type RequireFlagOptions,
 } from "../flags/middleware.js";
@@ -52,13 +57,14 @@ import {
 import type { AuthenticatedOrgApiKey } from "../org-api/keys.js";
 import type { App, HookLogger } from "./define.js";
 
-/** What every route under /api/app can read: `c.var.db`, `c.var.logger`, `c.var.notify`. */
+/** What every route under /api/app can read: `c.var.db`, `c.var.logger`, `c.var.notify`, `c.var.credits`. */
 export type AppRouteEnv = {
   Variables: {
     requestId: string;
     db: Database;
     logger: HookLogger;
     notify: Notifications["notify"];
+    credits: CreditsClient;
   };
 };
 export type AppUser = Session["user"];
@@ -79,6 +85,8 @@ type Kit = {
   ) => Promise<AuthenticatedOrgApiKey | null>;
   // Unified notification center (PRD 168): push in-app & optional email notifications.
   notify?: Notifications["notify"];
+  // Credit wallet operations (PRD 169): deduct or grant credits atomically.
+  credits?: CreditsClient;
 };
 type KitEnv = {
   Variables: { appKit: Kit; apiCallsMetered?: boolean };
@@ -136,6 +144,7 @@ function guard<M extends MiddlewareHandler>(middleware: M) {
 }
 const limited = new WeakSet<MiddlewareHandler>();
 const metered = new WeakSet<MiddlewareHandler>();
+const credited = new WeakSet<MiddlewareHandler>();
 const flagged = new WeakMap<MiddlewareHandler, 403 | 404>();
 
 function kitOf(c: Context) {
@@ -401,6 +410,160 @@ export async function notify(
   return createNotifications(kit.db).notify(input);
 }
 
+function creditsOf(c: Context): CreditsClient {
+  const kit = kitOf(c);
+  if (kit.credits) return kit.credits;
+  return createCredits(kit.db, { notify: kit.notify }).client;
+}
+
+async function resolveCreditCaller(c: Context): Promise<{
+  organizationId: string;
+  actorUserId: string | null;
+}> {
+  const existingOrgId = (
+    c as unknown as Context<{ Variables: { organizationId?: string } }>
+  ).get("organizationId");
+  const existingUser = (
+    c as unknown as Context<{ Variables: { user?: AppUser } }>
+  ).get("user");
+  if (existingOrgId) {
+    return {
+      organizationId: existingOrgId,
+      actorUserId: existingUser?.id ?? null,
+    };
+  }
+  const kit = kitOf(c);
+  const bearer = orgBearerToken(c);
+  if (bearer) {
+    const apiKey = kit.authenticateApiKey
+      ? await kit.authenticateApiKey(bearer)
+      : null;
+    if (!apiKey) {
+      throw new HTTPException(401, {
+        message: "Invalid, expired, or revoked API key",
+      });
+    }
+    const synthetic = apiKeySession(apiKey);
+    (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+      "user",
+      synthetic.user,
+    );
+    (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+      "session",
+      synthetic,
+    );
+    (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+      "organizationId",
+      apiKey.organizationId,
+    );
+    return {
+      organizationId: apiKey.organizationId,
+      actorUserId: synthetic.user.id,
+    };
+  }
+  const session = await sessionOf(c);
+  const organizationId = session.session.activeOrganizationId;
+  if (!organizationId) {
+    throw new HTTPException(403, { message: "Choose an organisation first" });
+  }
+  const [member] = await kit.db
+    .select({ id: schema.member.id })
+    .from(schema.member)
+    .where(
+      and(
+        eq(schema.member.organizationId, organizationId),
+        eq(schema.member.userId, session.user.id),
+      ),
+    )
+    .limit(1);
+  if (!member) {
+    throw new HTTPException(403, {
+      message: "You're not a member of this organisation",
+    });
+  }
+  (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+    "user",
+    session.user,
+  );
+  (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+    "session",
+    session,
+  );
+  (c as unknown as Context<{ Variables: Record<string, unknown> }>).set(
+    "organizationId",
+    organizationId,
+  );
+  return { organizationId, actorUserId: session.user.id };
+}
+
+/**
+ * Deducts credits from the active organisation's wallet inside any `/api/app/*`
+ * handler (PRD 169). Throws 402 (`INSUFFICIENT_CREDITS`) if the balance is too low.
+ */
+export async function spendCredits(
+  c: Context,
+  input: {
+    amount: number;
+    reason: string;
+    organizationId?: string;
+    idempotencyKey?: string;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<CreditMutationResult> {
+  const caller = input.organizationId
+    ? {
+        organizationId: input.organizationId,
+        actorUserId:
+          (c as unknown as Context<{ Variables: { user?: AppUser } }>).get(
+            "user",
+          )?.id ?? null,
+      }
+    : await resolveCreditCaller(c);
+  return creditsOf(c).spend({
+    organizationId: caller.organizationId,
+    amount: input.amount,
+    reason: input.reason,
+    idempotencyKey: input.idempotencyKey,
+    actorUserId: caller.actorUserId,
+    metadata: input.metadata,
+  });
+}
+
+/**
+ * Middleware that atomically deducts `amount` credits from the caller's active
+ * organisation before running the route handler (PRD 169). Answers 402
+ * (`INSUFFICIENT_CREDITS`) when the workspace's balance is below `amount`.
+ */
+export function requireCredits(amount: number, reason: string) {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw new Error("requireCredits: amount must be a positive whole number");
+  }
+  const trimmedReason = reason.trim();
+  if (!trimmedReason) {
+    throw new Error("requireCredits: reason is required");
+  }
+  const middleware = guard(
+    createMiddleware<{
+      Variables: SignedIn["Variables"] & {
+        organizationId: string;
+        creditSpend: CreditMutationResult;
+      };
+    }>(async (c, next) => {
+      const caller = await resolveCreditCaller(c);
+      const spent = await creditsOf(c).spend({
+        organizationId: caller.organizationId,
+        amount,
+        reason: trimmedReason,
+        actorUserId: caller.actorUserId,
+      });
+      c.set("creditSpend", spent);
+      await next();
+    }),
+  );
+  credited.add(middleware);
+  return middleware;
+}
+
 /**
  * Checks whether a runtime feature flag is enabled for the current caller's
  * session, active organisation, and billing plan (PRD 166).
@@ -450,6 +613,7 @@ export function appRoute<R extends RouteConfig>(config: R): R {
   const guarded = middleware.some((each) => guards.has(each));
   const throttled = middleware.some((each) => limited.has(each));
   const counted = middleware.some((each) => metered.has(each));
+  const usesCredits = middleware.some((each) => credited.has(each));
   const flagStatuses = new Set(
     middleware
       .map((each) => flagged.get(each))
@@ -474,10 +638,12 @@ export function appRoute<R extends RouteConfig>(config: R): R {
       ...(flagStatuses.has(404)
         ? { 404: errorResponse("This feature flag is not enabled") }
         : {}),
-      ...(counted
+      ...(counted || usesCredits
         ? {
             402: errorResponse(
-              "The plan's allowance for this meter is used up this billing period",
+              usesCredits
+                ? "Insufficient credits for this operation"
+                : "The plan's allowance for this meter is used up this billing period",
             ),
           }
         : {}),
@@ -504,13 +670,18 @@ export function appRoutes(
   const { logger, ...shared } = kit;
   const sendNotification: Notifications["notify"] =
     kit.notify ?? createNotifications(kit.db, { logger }).notify;
+  const creditsClient: CreditsClient =
+    kit.credits ??
+    createCredits(kit.db, { logger, notify: sendNotification }).client;
   routes.use("*", async (c, next) => {
     (c as unknown as Context<KitEnv>).set("appKit", {
       ...shared,
       notify: sendNotification,
+      credits: creditsClient,
     });
     c.set("db", kit.db);
     c.set("notify", sendNotification);
+    c.set("credits", creditsClient);
     c.set(
       "logger",
       logger.child({ appRoute: c.req.path, requestId: c.get("requestId") }),

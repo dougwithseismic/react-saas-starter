@@ -392,4 +392,11 @@ export const commerceAuditRules: AuditRule[] = [
     target: { type: "booking_credit", param: "creditId" },
     routeDetails: true,
   },
+  // Credit / token wallet (PRD 169): manual admin balance adjustments.
+  {
+    method: "POST",
+    path: "/api/admin/credits/adjust",
+    action: "credits.adjusted",
+    target: { type: "organization", response: "organizationId" },
+  },
 ];

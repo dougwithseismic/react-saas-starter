@@ -79,6 +79,19 @@ export const screens: Record<string, Info> = {
     label: "Subscriptions",
     words: ["billing", "plans", "stripe", "mrr", "recurring", "paying"],
   },
+  "/admin/credits": {
+    label: "Credits",
+    words: [
+      "credit wallet",
+      "tokens",
+      "top-ups",
+      "top ups",
+      "prepaid",
+      "balance",
+      "ledger",
+      "allowance",
+    ],
+  },
   "/admin/gifts": {
     label: "Gifts",
     words: ["gift memberships", "gift cards", "presents"],

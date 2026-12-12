@@ -11,6 +11,7 @@ import {
   ChartLine,
   ClipboardList,
   CodeXml,
+  Coins,
   CreditCard,
   FileText,
   Flag,
@@ -218,6 +219,8 @@ export const adminGroups = [
         icon: CreditCard,
         count: "activeSubscriptions",
       },
+      // Credit / token wallet & prepaid top-up packs (PRD 169)
+      { to: "/admin/credits", label: "Credits", icon: Coins, count: null },
       // Gift memberships (PRD 121)
       { to: "/admin/gifts", label: "Gifts", icon: Gift, count: null },
     ],

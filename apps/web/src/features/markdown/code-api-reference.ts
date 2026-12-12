@@ -253,6 +253,23 @@ const staticApiRefs: Record<string, CodeApiRef> = {
       "Delivers an in-app bell notification (pushed live over SSE) and optional email fallback while respecting the recipient's per-category notification preferences.",
     href: "/docs/hooks#what-a-hook-gets",
   },
+  "ctx.credits": {
+    title: "ctx.credits",
+    kind: "property",
+    signature: "{ balance, spend, grant, refund }",
+    summary:
+      "Atomic prepaid credit wallet client backed by row-locked Postgres transactions (`credit_balances` & `credit_ledger`). Available on hooks, jobs, and agent tools.",
+    href: "/docs/hooks#what-a-hook-gets",
+  },
+  "ctx.credits.spend": {
+    title: "ctx.credits.spend",
+    kind: "method",
+    signature:
+      "({ organizationId, amount, reason, idempotencyKey? }) => Promise<{ balance, entry, deduplicated }>",
+    summary:
+      "Atomically deducts `amount` credits from an organisation's wallet with `SELECT ... FOR UPDATE`. Deduplicates repeated idempotency keys and throws 402 `INSUFFICIENT_CREDITS` when balance is too low.",
+    href: "/docs/hooks#what-a-hook-gets",
+  },
   "ctx.entitlements": {
     title: "ctx.entitlements",
     kind: "method",
@@ -347,6 +364,23 @@ const staticApiRefs: Record<string, CodeApiRef> = {
     signature: "(metric: 'apiCalls') => MiddlewareHandler",
     summary:
       "Counts each call against the organisation's monthly allowance (shown on Billing), returning 402 past the hard cap on fixed tiers or reporting overage to Stripe on Team.",
+    href: "/docs/hooks#routes-your-own-api",
+  },
+  requireCredits: {
+    title: "requireCredits",
+    kind: "middleware",
+    signature: "(amount: number, reason: string) => MiddlewareHandler",
+    summary:
+      "Atomically deducts `amount` credits from the caller's active organisation before running the route handler, answering `402 INSUFFICIENT_CREDITS` when balance is too low.",
+    href: "/docs/hooks#routes-your-own-api",
+  },
+  spendCredits: {
+    title: "spendCredits",
+    kind: "function",
+    signature:
+      "(c: Context, { amount, reason, organizationId?, idempotencyKey? }) => Promise<CreditMutationResult>",
+    summary:
+      "Deducts a dynamic number of credits inside any `/api/app/*` handler with row-locked Postgres atomicity and optional idempotency deduplication.",
     href: "/docs/hooks#routes-your-own-api",
   },
   requireFlag: {

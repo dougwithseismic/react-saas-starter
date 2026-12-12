@@ -13,7 +13,17 @@ function codeOf(cause: unknown) {
 export function errorHandler(logger: Logger): ErrorHandler<AppEnv> {
   return (error, c) => {
     const requestId = c.get("requestId");
-    if (error instanceof HTTPException)
+    if (error instanceof HTTPException) {
+      const cause =
+        typeof error.cause === "object" && error.cause !== null
+          ? (error.cause as Record<string, unknown>)
+          : null;
+      const creditDetails =
+        cause &&
+        typeof cause.balance === "number" &&
+        typeof cause.required === "number"
+          ? { balance: cause.balance, required: cause.required }
+          : {};
       return c.json(
         {
           error: {
@@ -23,10 +33,12 @@ export function errorHandler(logger: Logger): ErrorHandler<AppEnv> {
                 : (codeOf(error.cause) ?? "REQUEST_ERROR"),
             message: error.message,
             requestId,
+            ...creditDetails,
           },
         },
         error.status,
       );
+    }
     // Two saves each held a row the other wanted, and Postgres undid this
     // one. Nothing was changed, so it says to try again rather than that it
     // failed. Not a 409: editors read that as "changed elsewhere, reload",

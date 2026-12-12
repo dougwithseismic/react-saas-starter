@@ -45,6 +45,7 @@ import { analytics } from "../../lib/analytics";
 import { post } from "../../lib/api";
 import { useUiStore } from "../../stores/ui-store";
 import { sessionOptions } from "../auth/queries";
+import { CreditsBillingCard } from "../credits/billing-card";
 import { WorkspaceLicensePanel } from "../licenses/workspace-key";
 import { useOrganisation } from "../organisations/context";
 import { CancelSaveDialog } from "./cancel-save-dialog";
@@ -252,6 +253,17 @@ export default function BillingPage() {
           Checkout was cancelled. Nothing was charged.
         </p>
       )}
+      {search.topup === "cancelled" && (
+        <p className="feedback" role="status">
+          Credit top-up checkout was cancelled. Nothing was charged.
+        </p>
+      )}
+      {search.topup === "success" && (
+        <p className="feedback success" role="status">
+          Thank you. Your prepaid credit top-up will appear in your balance
+          within a few seconds.
+        </p>
+      )}
       {checkout === "success" && data && (
         <p className="feedback success" role="status">
           {data.plan !== "free"
@@ -344,6 +356,12 @@ export default function BillingPage() {
                 />
               ) : null
             }
+            creditsPanel={
+              <CreditsBillingCard
+                organizationId={organisationId}
+                readOnly={readOnly}
+              />
+            }
           />
         )
       )}
@@ -367,6 +385,7 @@ export function BillingDetails({
   cancelAction = null,
   license = null,
   taxProfile = null,
+  creditsPanel = null,
 }: {
   summary: BillingSummary;
   invoices: { data?: Invoice[]; error?: Error | null; retry: () => void };
@@ -389,6 +408,8 @@ export function BillingDetails({
   license?: ReactNode;
   /** Organisation B2B tax & VAT/GST profile panel (PRD 168, Part B). */
   taxProfile?: ReactNode;
+  /** Organisation prepaid credit wallet & top-up packs panel (PRD 169). */
+  creditsPanel?: ReactNode;
 }) {
   const { plan, subscription, canManage, enabled } = summary;
   const open = subscription !== null && isOpen(subscription.status);
@@ -494,6 +515,7 @@ export function BillingDetails({
       )}
       {license}
       {taxProfile}
+      {creditsPanel}
       {canManage && (
         <Panel title="Invoices">
           {!enabled ? (

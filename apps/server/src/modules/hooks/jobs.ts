@@ -46,6 +46,7 @@ import { HTTPException } from "hono/http-exception";
 import type { Logger } from "../../lib/logger.js";
 import type {
   App,
+  CreditsClient,
   HookEmailData,
   JobContext,
   RegisteredJob,
@@ -72,12 +73,22 @@ export type AppJobsOptions = {
   ) => Promise<void>;
   track: JobContext["track"];
   notify: JobContext["notify"];
+  credits: CreditsClient;
   entitlements: (organizationId: string) => Promise<Entitlements>;
 };
 
 export function createAppJobs(
   db: Database,
-  { app, logger, now, sendEmail, track, notify, entitlements }: AppJobsOptions,
+  {
+    app,
+    logger,
+    now,
+    sendEmail,
+    track,
+    notify,
+    credits,
+    entitlements,
+  }: AppJobsOptions,
 ) {
   const jobs = app.jobs;
   const names = jobs.map((job) => job.name);
@@ -314,6 +325,7 @@ export function createAppJobs(
       },
       track,
       notify,
+      credits,
       entitlements,
       job: {
         name: job.name,

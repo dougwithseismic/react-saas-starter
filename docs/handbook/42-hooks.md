@@ -20,9 +20,11 @@ and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools, analytics }
   another, once per due time across every server.
 - **Routes** are functions that add OpenAPI routes to a Hono app mounted at `/api/app`
   (`routes: [notes]`), guarded on the server with `requireUser`, `requireAdmin`,
-  `requireEntitlement(feature)`, `meterUsage("apiCalls")`, or `requireFlag(key)`. Routes accept
-  signed-in session cookies or organisation API keys (`Authorization: Bearer org_live_…`), and
-  hooks, jobs, and routes can send in-app notifications via `ctx.notify(...)` / `notify(c, ...)`.
+  `requireEntitlement(feature)`, `meterUsage("apiCalls")`, `requireCredits(amount, reason)`, or
+  `requireFlag(key)`. Routes accept signed-in session cookies or organisation API keys
+  (`Authorization: Bearer org_live_…`). Hooks, jobs, tools, and routes can send in-app
+  notifications via `ctx.notify(...)` / `notify(c, ...)` and inspect or deduct prepaid credits via
+  `ctx.credits` (`balance`, `spend`, `grant`, `refund`) and `spendCredits(c, input)`.
 - **Tools** are agent tools made with `defineTool` (`tools: [recentSignUps]`), named `app_` and
   then snake_case. They're listed and called over MCP (`POST /api/mcp`, with a personal access
   token) and WebMCP beside the starter's tools, through the same registry and checks (see

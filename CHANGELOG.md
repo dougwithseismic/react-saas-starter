@@ -2,6 +2,13 @@
 
 ## 2026-12-12
 
+### Credit wallet & prepaid top-up packs (PRD 169) · New
+- Added an atomic **organisation credit wallet** (`credit_balances` and append-only `credit_ledger`) with monthly plan allowances (`Free`: 100/mo, `Pro`: 2,500/mo, `Team`: 10,000/mo with rollover), row-locked `SELECT ... FOR UPDATE` spending that never allows negative balances, per-organisation idempotency deduplication, `402 INSUFFICIENT_CREDITS` responses, and once-per-drop low-balance in-app notifications to workspace owners.
+- Added **one-click GBP prepaid top-up packs** (`500 credits` / £10, `2,500 credits` / £40, `10,000 credits` / £120) powered by Stripe Checkout (`mode: "payment"`) and fulfilled exclusively via verified Stripe webhooks (`checkout.session.completed`), alongside automatic monthly allowance grants on `invoice.paid`.
+- Added a **Credits & Top-Ups** card on **Organisation → Billing** showing available balance, allowance progress, top-up packs, and a searchable credit ledger `DataTable`, plus **Admin → Credits** (`/admin/credits`) with circulating KPI tiles, workspace balances, audited manual adjustments (`credits.adjusted`), and the global ledger.
+- Added `ctx.credits` (`balance`, `spend`, `grant`, `refund`) to `defineApp` hooks, jobs, and agent tools, plus `requireCredits(amount, reason)` middleware and `spendCredits(c, input)` for `/api/app/*` routes.
+- Try it: Organisation → **Billing** → **Credits & Top-Ups**, and **Admin → Credits**.
+
 ### Activation checklist, customer health radar & in-app NPS (PRD 170) · New
 - Added a persistent **Get started** activation checklist (`org_activation_state`) on `/dashboard` that merges live auto-detected signals (verified email, >1 workspace member, active/trialing paid plan, non-revoked API key, and roadmap vote/submission) with manual step completion and workspace dismissal.
 - Added a pure deterministic **Customer Health Score** (`computeHealthScore` in `@repo/contracts`) and snapshot engine (`org_health_snapshots`, scheduled every 15 minutes on `health.refresh` plus on-demand refresh) combining 7d/30d session recency, activation %, subscription/dunning health, open support chats, latest NPS, and ≥80% seat/API expansion signals.

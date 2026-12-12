@@ -928,3 +928,33 @@ In test mode first:
 - Against Stripe test mode: `stripe listen --forward-to localhost:4301/api/billing/webhook`,
   set the printed `whsec_` as `STRIPE_WEBHOOK_SECRET`, subscribe with a test card and watch the
   plan turn active.
+
+## Credit wallet & prepaid top-up packs (PRD 169)
+
+Organisations also have an atomic **credit wallet** (`credit_balances` and append-only `credit_ledger`)
+defined in `packages/contracts/src/credits.ts` and served by `apps/server/src/modules/credits/`:
+
+- **Plan allowances (`creditPlanAllowances`)**: Free includes 100 credits/month (granted idempotently
+  on `monthly:free:YYYY-MM` when viewing summary), Pro includes 2,500 credits/month, and Team includes
+  10,000 credits/month with rollover enabled. Paid renewals grant automatically inside Stripe's
+  `invoice.paid` webhook listener (`invoice:<invoiceId>`).
+- **Prepaid top-up packs (`creditTopUpPacks`)**: Three GBP packs (`pack_500`: 500 credits / £10,
+  `pack_2500`: 2,500 credits / £40, `pack_10000`: 10,000 credits / £120) purchased via one-off
+  Stripe Checkout (`mode: "payment"`, `metadata.kind = "credit_topup"`). Only Stripe's verified
+  webhook (`checkout.session.completed` / `checkout.session.async_payment_succeeded` with
+  `payment_status === "paid"`) fulfils the top-up idempotently on `stripe-topup:<session.id>`.
+- **Concurrency & low-balance alerts**: All balance writes acquire a `SELECT ... FOR UPDATE` lock
+  on `credit_balances` (backed by a SQL `CHECK (balance >= 0)` constraint) and deduplicate
+  `idempotency_key` per organisation. Spending past the balance throws `402` with code
+  `INSUFFICIENT_CREDITS` (plus `balance` and `required`). Dropping to or below `low_balance_threshold`
+  sends a once-per-drop in-app notification to organisation owners until topped up again.
+- **Surfaces**: **Organisation → Billing** renders the **Credits & Top-Ups** card (`CreditsBillingCard`
+  passed through `BillingDetails`'s `creditsPanel` slot), and **Admin → Credits** (`/admin/credits`)
+  lists circulating KPIs, workspace balances with audited manual adjustments (`credits.adjusted`),
+  and the global ledger.
+- **Buyer code**: Hooks, jobs, and agent tools get `ctx.credits` (`balance`, `spend`, `grant`, `refund`),
+  and `/api/app/*` routes can use `requireCredits(amount, reason)` or `spendCredits(c, input)`.
+- **Verification**: `tests/unit/credits.test.ts` covers contracts & formatting;
+  `tests/integration/credits.test.ts` covers concurrent `spendCredits` races, idempotency, refunds,
+  admin adjustments & audit logging (including read-only 403), signed Stripe top-up webhooks, and
+  `/api/app/*` `requireCredits`.

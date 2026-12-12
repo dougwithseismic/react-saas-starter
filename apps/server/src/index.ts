@@ -38,6 +38,7 @@ import { createAutomationFlows } from "./modules/automations/flows.js";
 import { createLinkProbe } from "./modules/automations/links.js";
 import { createAutomations } from "./modules/automations/service.js";
 import { missingBillingSettings } from "./modules/billing/config.js";
+import type { Billing } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
 import { createWiredBilling } from "./modules/billing/wiring.js";
 import { createSiteBookings } from "./modules/bookings/site.js";
@@ -53,6 +54,7 @@ import { createCommunity } from "./modules/community/service.js";
 import { createComponents } from "./modules/components/service.js";
 import { createCourseImports } from "./modules/courses/imports.js";
 import { createCourseMail, pruneCourseEmails } from "./modules/courses/mail.js";
+import { type Credits, createCredits } from "./modules/credits/service.js";
 import { dataExportsFromEnv } from "./modules/data-export/service.js";
 import { createSampleProposalRefresh } from "./modules/demo/sample-data.js";
 import { createDesignTasks } from "./modules/design-tasks/service.js";
@@ -302,6 +304,13 @@ const notifications = createNotifications(db, {
 });
 // Activation checklist, customer health radar & in-app NPS (PRD 170).
 const health = createHealth(db, { notifications, logger });
+// Credit / token wallet & prepaid top-up packs (PRD 169).
+const credits: Credits = createCredits(db, {
+  logger,
+  notify: notifications.notify,
+  topUpConfigured: (): boolean => billing.topUpCheckoutEnabled(),
+  startTopUpCheckout: (input) => billing.startCreditTopUpCheckout(input),
+});
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
@@ -315,6 +324,7 @@ const appEvents = createAppEvents(db, {
   beforeRun: signHookFileLinks(env),
   entitlements: (organizationId) => billing.entitlements(organizationId),
   notify: notifications.notify,
+  credits: credits.client,
   country: (headers) =>
     visitorCountry(headers, () =>
       siteSettings.current().then((saved) => saved.countryHeader),
@@ -333,7 +343,7 @@ const siteBookings = createSiteBookings(db, env, {
   analytics: events.sink,
 });
 // Billing wired through the canonical hook builder (shared with app.ts).
-const billing = createWiredBilling(db, env, {
+const billing: Billing = createWiredBilling(db, env, {
   analytics,
   logger,
   experiments,
@@ -349,6 +359,7 @@ const billing = createWiredBilling(db, env, {
   affiliates,
   welcome: () => newsletter.welcome,
   orgWebhooks,
+  credits,
 });
 // Product feeds (PRD 103): one for the schedule below and the admin's
 // routes, so a save's rebuild and the schedule's share one queue.
@@ -441,6 +452,7 @@ const app = createApp(db, auth, env, {
   realtime,
   notifications,
   health,
+  credits,
   automationFlows,
   support,
   publicEvents,

@@ -1711,6 +1711,8 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "billing_address",
         ],
       ],
+      [schema.creditBalances, []],
+      [schema.creditLedger, ["kind", "reason", "idempotency_key", "metadata"]],
     ],
   },
   {

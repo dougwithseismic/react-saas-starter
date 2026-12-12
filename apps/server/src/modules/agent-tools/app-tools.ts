@@ -14,6 +14,7 @@ import { asc, type Database, eq, schema } from "@repo/db";
 import pino from "pino";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
+import { type CreditsClient, createCredits } from "../credits/service.js";
 import { activeEntitlement, checkFeature } from "../hooks/app-routes.js";
 import type { App, RegisteredTool, ToolContext } from "../hooks/define.js";
 import { attemptTask, describeError, trimStack } from "../hooks/run.js";
@@ -23,6 +24,7 @@ export type AppToolKit = {
   db: Database;
   logger?: Logger;
   entitlements?: (organizationId: string) => Promise<Entitlements>;
+  credits?: CreditsClient;
   // The organisation the caller acts in; callerOrganization by default.
   organization?: (session: Session) => Promise<string | null>;
 };
@@ -97,6 +99,7 @@ async function runTool(
   const logger = (kit.logger ?? silent).child({ appTool: tool.name });
   const entitlements =
     kit.entitlements ?? (async () => entitlementsFor("free"));
+  const credits = kit.credits ?? createCredits(kit.db, { logger }).client;
   const resolve =
     kit.organization ??
     ((caller: Session) => callerOrganization(kit.db, caller));
@@ -117,6 +120,7 @@ async function runTool(
       user: session?.user ?? null,
       organizationId,
       entitlements,
+      credits,
       async requireEntitlement(feature) {
         checkFeature(feature, "requireEntitlement");
         if (!session)
