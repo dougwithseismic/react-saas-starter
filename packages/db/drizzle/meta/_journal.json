@@ -1317,6 +1317,13 @@
       "when": 1797074500000,
       "tag": "0187_admin-api-keys",
       "breakpoints": true
+    },
+    {
+      "idx": 188,
+      "version": "7",
+      "when": 1797075000000,
+      "tag": "0188_customer-api-v1",
+      "breakpoints": true
     }
   ]
 }

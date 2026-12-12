@@ -6,16 +6,17 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { organization } from "./organizations.js";
 
 const at = (name: string) => timestamp(name, { withTimezone: true });
 
-// Organisation-scoped customer API keys (PRD 164): scoped Bearer tokens
-// (`org_live_...` / `org_test_...`) that authenticate `/api/app/*` requests on
-// behalf of an organisation. Only the 12-character prefix and SHA-256 hash are
-// stored; the plaintext token is returned once on creation.
+// Organisation-scoped customer API keys (PRD 164 + PRD 173): scoped Bearer tokens
+// (`org_live_...` / `org_test_...`) that authenticate `/api/app/*` and `/api/v1/*`
+// requests on behalf of an organisation. Only the 12-character prefix and SHA-256
+// hash are stored; the plaintext token is returned once on creation.
 export const orgApiKeys = pgTable(
   "org_api_keys",
   {
@@ -27,6 +28,9 @@ export const orgApiKeys = pgTable(
     prefix: text("prefix").notNull(),
     keyHash: text("key_hash").notNull().unique(),
     scopes: text("scopes").array().default(["read"]).notNull(),
+    allowedIps: text("allowed_ips").array().default([]).notNull(),
+    rateLimitPerMinute: integer("rate_limit_per_minute").default(120).notNull(),
+    lastUsedIp: text("last_used_ip"),
     createdBy: text("created_by").references(() => user.id, {
       onDelete: "set null",
     }),
@@ -36,6 +40,36 @@ export const orgApiKeys = pgTable(
     createdAt: at("created_at").defaultNow().notNull(),
   },
   (t) => [index("org_api_keys_org_idx").on(t.organizationId, t.createdAt)],
+);
+
+// Idempotency replay store for mutating Customer API v1 requests (PRD 173).
+// Caches the canonical request hash + response body per (org, key, method, path)
+// until `expires_at` so safe client retries replay without duplicating side effects.
+export const apiIdempotencyKeys = pgTable(
+  "api_idempotency_keys",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    idempotencyKey: text("idempotency_key").notNull(),
+    method: text("method").notNull(),
+    path: text("path").notNull(),
+    requestHash: text("request_hash").notNull(),
+    statusCode: integer("status_code").notNull(),
+    responseBody: jsonb("response_body").notNull(),
+    expiresAt: at("expires_at").notNull(),
+    createdAt: at("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("api_idempotency_keys_org_key_idx").on(
+      t.organizationId,
+      t.idempotencyKey,
+      t.method,
+      t.path,
+    ),
+    index("api_idempotency_keys_expires_idx").on(t.expiresAt),
+  ],
 );
 
 // Self-serve organisation outbound webhook endpoints (PRD 164): owners and

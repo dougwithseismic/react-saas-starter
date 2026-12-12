@@ -1,18 +1,23 @@
 /*
- * Organisation API keys panel (PRD 164): lets owners and admins create scoped
- * Bearer API keys (`org_live_...` / `org_test_...`), copy the plaintext token
- * once on creation, inspect keys in a DataTable, and revoke keys.
+ * Organisation API keys panel (PRD 164 + PRD 173): lets owners and admins
+ * create scoped Bearer API keys (`org_live_...` / `org_test_...`) with
+ * fine-grained Customer API v1 scopes, one-click presets, optional IP/CIDR
+ * allowlists, and per-key rate limits, inspect keys in a DataTable, and
+ * revoke keys.
  */
 import {
+  customerApiV1DocsPath,
   type OrgApiKey,
   type OrgApiKeyCreated,
+  type OrgApiKeyPresetId,
   type OrgApiKeyScope,
   orgApiKeyCreatedSchema,
   orgApiKeyCreateSchema,
+  orgApiKeyGranularScopes,
   orgApiKeyLimits,
+  orgApiKeyPresets,
   orgApiKeyRevokeSchema,
   orgApiKeyScopeInfo,
-  orgApiKeyScopes,
 } from "@repo/contracts";
 import {
   Alert,
@@ -35,10 +40,24 @@ import {
   Field,
   Input,
   Panel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Plus, Trash2 } from "lucide-react";
+import {
+  BookOpen,
+  ExternalLink,
+  Gauge,
+  KeyRound,
+  Plus,
+  Shield,
+  Trash2,
+} from "lucide-react";
 import { type FormEvent, useId, useMemo, useState } from "react";
 import { post, remove } from "../../lib/api";
 import { relativeTime } from "../account/shared";
@@ -54,12 +73,69 @@ const statusBadge = {
 } as const;
 
 const expiryChoices = [
-  { value: "", label: "Never expires" },
+  { value: "never", label: "Never expires" },
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
   { value: "180", label: "180 days" },
   { value: "365", label: "1 year" },
 ] as const;
+
+const legacyScopes = [
+  "read",
+  "write",
+] as const satisfies readonly OrgApiKeyScope[];
+
+const presetOrder: readonly OrgApiKeyPresetId[] = [
+  "read_only",
+  "credits_billing",
+  "webhooks_ops",
+  "full_api_mcp",
+];
+
+function parseIpEntries(raw: string): string[] {
+  return raw
+    .split(/[\n,]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+}
+
+export function CustomerApiQuickstartCard() {
+  const origin =
+    typeof window !== "undefined"
+      ? window.location.origin
+      : "https://your-site.example";
+  const curlSnippet = `curl -H "Authorization: Bearer org_live_..." \\\n  ${origin}/api/v1/me`;
+
+  return (
+    <Panel title="Customer API v1 Quickstart">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <p className="max-w-2xl text-[13px] text-muted-foreground leading-[1.55]">
+            Authenticate programmatic requests to <code>/api/v1/*</code> with
+            any active organisation API key. Every key supports fine-grained
+            resource scopes, optional IP/CIDR allowlists, per-key rate limits,
+            and <code>Idempotency-Key</code> retries on mutating calls.
+          </p>
+          <a
+            href={customerApiV1DocsPath}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-background px-3 font-[550] text-[12px] text-foreground no-underline transition-colors hover:bg-muted"
+          >
+            <BookOpen className="size-3.5" />
+            API v1 Reference
+            <ExternalLink className="size-3 text-muted-foreground" />
+          </a>
+        </div>
+        <CopyBlock
+          value={curlSnippet}
+          label="Copy Customer API v1 cURL quickstart"
+          multiline
+        />
+      </div>
+    </Panel>
+  );
+}
 
 export function ApiKeysPanel({
   organizationId,
@@ -122,24 +198,64 @@ export function ApiKeysPanel({
       columnHelper.accessor("scopes", {
         header: "Scopes",
         enableSorting: false,
-        cell: ({ getValue }) => (
-          <div className="flex flex-wrap gap-1">
-            {getValue().map((scope) => (
-              <Badge key={scope} variant="neutral">
-                {scope}
+        cell: ({ getValue }) => {
+          const all = getValue();
+          const shown = all.slice(0, 4);
+          const extra = all.length - shown.length;
+          return (
+            <div className="flex flex-wrap gap-1">
+              {shown.map((scope) => (
+                <Badge key={scope} variant="neutral">
+                  {scope}
+                </Badge>
+              ))}
+              {extra > 0 && (
+                <Badge variant="neutral" title={all.join(", ")}>
+                  +{extra} more
+                </Badge>
+              )}
+            </div>
+          );
+        },
+      }),
+      columnHelper.display({
+        id: "controls",
+        header: "Access controls",
+        cell: ({ row }) => {
+          const ips = row.original.allowedIps ?? [];
+          const rpm =
+            row.original.rateLimitPerMinute ?? orgApiKeyLimits.rateLimitDefault;
+          return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge
+                variant={ips.length > 0 ? "tint" : "neutral"}
+                title={ips.length > 0 ? ips.join(", ") : "Any IP address"}
+              >
+                <Shield className="mr-1 inline size-3" />
+                {ips.length > 0
+                  ? `${ips.length} IP ${ips.length === 1 ? "rule" : "rules"}`
+                  : "Any IP"}
               </Badge>
-            ))}
-          </div>
-        ),
+              <Badge variant="neutral">
+                <Gauge className="mr-1 inline size-3" />
+                {rpm}/min
+              </Badge>
+            </div>
+          );
+        },
       }),
       columnHelper.accessor("lastUsedAt", {
         header: "Last used",
-        cell: ({ getValue }) => {
-          const value = getValue();
+        cell: ({ row }) => {
+          const value = row.original.lastUsedAt;
+          const ip = row.original.lastUsedIp;
           return (
-            <span className="whitespace-nowrap text-muted-foreground">
-              {value ? relativeTime(value) : "Never"}
-            </span>
+            <div className="grid gap-0.5 whitespace-nowrap text-muted-foreground">
+              <span>{value ? relativeTime(value) : "Never"}</span>
+              {ip && (
+                <span className="font-mono text-[11px] opacity-80">{ip}</span>
+              )}
+            </div>
           );
         },
       }),
@@ -179,8 +295,8 @@ export function ApiKeysPanel({
     <Panel title="API keys">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted-foreground">
-          Create scoped Bearer tokens for calling <code>/api/app/*</code>{" "}
-          endpoints on behalf of this organisation.
+          Create scoped Bearer tokens for calling <code>/api/v1/*</code> and{" "}
+          <code>/api/app/*</code> endpoints on behalf of this organisation.
         </p>
         {entitled && (
           <Button
@@ -202,7 +318,8 @@ export function ApiKeysPanel({
           <p className="font-[550] text-foreground">No API keys yet</p>
           <p className="max-w-md text-[13px] text-muted-foreground">
             Generate an organisation-scoped API key to authenticate scripts and
-            backend services against <code>/api/app/*</code>.
+            backend services against <code>/api/v1/*</code> and{" "}
+            <code>/api/app/*</code>.
           </p>
           {entitled && (
             <Button
@@ -232,7 +349,10 @@ export function ApiKeysPanel({
             return (
               row.name.toLowerCase().includes(needle) ||
               row.prefix.toLowerCase().includes(needle) ||
-              row.scopes.some((s) => s.includes(needle))
+              row.scopes.some((s) => s.toLowerCase().includes(needle)) ||
+              (row.allowedIps ?? []).some((ip) =>
+                ip.toLowerCase().includes(needle),
+              )
             );
           }}
         />
@@ -245,7 +365,7 @@ export function ApiKeysPanel({
           if (!open) setCreatedKey(null);
         }}
       >
-        <DialogContent>
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-2xl">
           {createdKey ? (
             <>
               <DialogTitle>Copy your API key now</DialogTitle>
@@ -263,7 +383,7 @@ export function ApiKeysPanel({
                   label="Copy API key token"
                 />
                 <CopyBlock
-                  value={`curl -H "Authorization: Bearer ${createdKey.token}" ${window.location.origin}/api/app/hello`}
+                  value={`curl -H "Authorization: Bearer ${createdKey.token}" ${window.location.origin}/api/v1/me`}
                   label="Copy cURL example"
                   multiline
                 />
@@ -332,16 +452,31 @@ function CreateKeyForm({
   onCancel: () => void;
 }) {
   const nameId = useId();
+  const ipAllowlistId = useId();
+  const rateLimitId = useId();
   const expiryId = useId();
   const [name, setName] = useState("");
-  const [scopes, setScopes] = useState<OrgApiKeyScope[]>(["read"]);
-  const [expiry, setExpiry] = useState("");
-  const [errors, setErrors] = useState<{ name?: string; scopes?: string }>({});
+  const [scopes, setScopes] = useState<OrgApiKeyScope[]>([
+    ...orgApiKeyPresets.read_only.scopes,
+  ]);
+  const [allowedIpsText, setAllowedIpsText] = useState("");
+  const [rateLimitText, setRateLimitText] = useState(
+    String(orgApiKeyLimits.rateLimitDefault),
+  );
+  const [expiry, setExpiry] = useState("never");
+  const [errors, setErrors] = useState<{
+    name?: string;
+    scopes?: string;
+    allowedIps?: string;
+    rateLimitPerMinute?: string;
+  }>({});
 
   const createMutation = useMutation({
     mutationFn: (input: {
       name: string;
       scopes: OrgApiKeyScope[];
+      allowedIps: string[];
+      rateLimitPerMinute: number;
       expiresInDays: number | null;
     }) =>
       post(
@@ -356,18 +491,42 @@ function CreateKeyForm({
     onError: (error) => setErrors({ name: error.message }),
   });
 
+  const toggleScope = (scope: OrgApiKeyScope, checked: boolean) => {
+    setScopes((current) =>
+      checked
+        ? [...new Set([...current, scope])]
+        : current.filter((entry) => entry !== scope),
+    );
+    if (errors.scopes) setErrors((prev) => ({ ...prev, scopes: undefined }));
+  };
+
+  const applyPreset = (presetId: OrgApiKeyPresetId) => {
+    setScopes([...orgApiKeyPresets[presetId].scopes]);
+    if (errors.scopes) setErrors((prev) => ({ ...prev, scopes: undefined }));
+  };
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const expiresInDays = expiry ? Number(expiry) : null;
+    const expiresInDays = expiry !== "never" ? Number(expiry) : null;
+    const allowedIps = parseIpEntries(allowedIpsText);
+    const rateLimitPerMinute = Number(rateLimitText);
     const parsed = orgApiKeyCreateSchema.safeParse({
       name,
       scopes,
+      allowedIps,
+      rateLimitPerMinute,
       expiresInDays,
     });
     if (!parsed.success) {
       const next: typeof errors = {};
-      for (const issue of parsed.error.issues)
-        next[issue.path[0] === "scopes" ? "scopes" : "name"] ??= issue.message;
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (key === "scopes") next.scopes ??= issue.message;
+        else if (key === "allowedIps") next.allowedIps ??= issue.message;
+        else if (key === "rateLimitPerMinute")
+          next.rateLimitPerMinute ??= issue.message;
+        else next.name ??= issue.message;
+      }
       setErrors(next);
       return;
     }
@@ -375,6 +534,8 @@ function CreateKeyForm({
     createMutation.mutate({
       name: parsed.data.name,
       scopes: parsed.data.scopes,
+      allowedIps: parsed.data.allowedIps,
+      rateLimitPerMinute: parsed.data.rateLimitPerMinute,
       expiresInDays: parsed.data.expiresInDays ?? null,
     });
   };
@@ -388,8 +549,8 @@ function CreateKeyForm({
     >
       <DialogTitle>Create API key</DialogTitle>
       <DialogDescription>
-        Keys authenticate programmatic requests to <code>/api/app/*</code> for
-        this organisation.
+        Keys authenticate programmatic requests to <code>/api/v1/*</code> and{" "}
+        <code>/api/app/*</code> for this organisation.
       </DialogDescription>
       <Field label="Key name" htmlFor={nameId} error={errors.name}>
         <Input
@@ -404,48 +565,135 @@ function CreateKeyForm({
           }}
         />
       </Field>
+
+      <div className="grid gap-2">
+        <span className="font-[550] text-[12px] text-muted-foreground">
+          Quick presets
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {presetOrder.map((presetId) => {
+            const preset = orgApiKeyPresets[presetId];
+            return (
+              <Button
+                key={presetId}
+                type="button"
+                size="sm"
+                variant="secondary"
+                title={preset.description}
+                onClick={() => applyPreset(presetId)}
+              >
+                {preset.label}
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+
       <fieldset className="grid gap-2">
-        <legend className="mb-1 font-[550] text-foreground">Scopes</legend>
-        {orgApiKeyScopes.map((scope) => (
-          <CheckboxField
-            key={scope}
-            label={orgApiKeyScopeInfo[scope].label}
-            description={orgApiKeyScopeInfo[scope].description}
-            checked={scopes.includes(scope)}
-            onCheckedChange={(checked) => {
-              setScopes(
-                checked === true
-                  ? [...scopes, scope]
-                  : scopes.filter((entry) => entry !== scope),
-              );
-              if (errors.scopes) setErrors({ ...errors, scopes: undefined });
-            }}
-          />
-        ))}
+        <legend className="mb-1 font-[550] text-foreground">
+          Granular scopes
+        </legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {orgApiKeyGranularScopes.map((scope) => (
+            <CheckboxField
+              key={scope}
+              label={orgApiKeyScopeInfo[scope].label}
+              description={orgApiKeyScopeInfo[scope].description}
+              checked={scopes.includes(scope)}
+              onCheckedChange={(checked) =>
+                toggleScope(scope, checked === true)
+              }
+            />
+          ))}
+        </div>
+        <div className="mt-2 grid gap-2 border-border border-t pt-2.5">
+          <span className="font-[550] text-[12px] text-muted-foreground">
+            Legacy broad scopes (<code>/api/app/*</code> &amp; wildcard)
+          </span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {legacyScopes.map((scope) => (
+              <CheckboxField
+                key={scope}
+                label={orgApiKeyScopeInfo[scope].label}
+                description={orgApiKeyScopeInfo[scope].description}
+                checked={scopes.includes(scope)}
+                onCheckedChange={(checked) =>
+                  toggleScope(scope, checked === true)
+                }
+              />
+            ))}
+          </div>
+        </div>
         {errors.scopes && (
           <p role="alert" className="text-[13px] text-destructive">
             {errors.scopes}
           </p>
         )}
       </fieldset>
-      <Field
-        label="Expiration"
-        htmlFor={expiryId}
-        hint="Optional. Expired keys automatically stop working."
-      >
-        <select
-          id={expiryId}
-          value={expiry}
-          onChange={(event) => setExpiry(event.target.value)}
-          className="h-9 w-full rounded-md border border-input bg-background px-3 text-[13px] text-foreground"
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Rate limit (requests / minute)"
+          htmlFor={rateLimitId}
+          hint={`Between ${orgApiKeyLimits.rateLimitMin} and ${orgApiKeyLimits.rateLimitMax} req/min.`}
+          error={errors.rateLimitPerMinute}
         >
-          {expiryChoices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </select>
+          <Input
+            id={rateLimitId}
+            type="number"
+            min={orgApiKeyLimits.rateLimitMin}
+            max={orgApiKeyLimits.rateLimitMax}
+            value={rateLimitText}
+            onChange={(event) => {
+              setRateLimitText(event.target.value);
+              if (errors.rateLimitPerMinute) {
+                setErrors({ ...errors, rateLimitPerMinute: undefined });
+              }
+            }}
+          />
+        </Field>
+
+        <Field
+          label="Expiration"
+          htmlFor={expiryId}
+          hint="Optional. Expired keys automatically stop working."
+        >
+          <Select value={expiry} onValueChange={setExpiry}>
+            <SelectTrigger id={expiryId}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {expiryChoices.map((choice) => (
+                <SelectItem key={choice.value} value={choice.value}>
+                  {choice.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+      </div>
+
+      <Field
+        label="IP allowlist"
+        htmlFor={ipAllowlistId}
+        optional
+        hint="Comma- or newline-separated IPv4, IPv6, or CIDR ranges (e.g. 203.0.113.0/24). Leave blank to allow any IP."
+        error={errors.allowedIps}
+      >
+        <Textarea
+          id={ipAllowlistId}
+          rows={2}
+          value={allowedIpsText}
+          placeholder={"203.0.113.10\n198.51.100.0/24"}
+          onChange={(event) => {
+            setAllowedIpsText(event.target.value);
+            if (errors.allowedIps) {
+              setErrors({ ...errors, allowedIps: undefined });
+            }
+          }}
+        />
       </Field>
+
       <DialogFooter>
         <Button type="button" variant="secondary" onClick={onCancel}>
           Cancel

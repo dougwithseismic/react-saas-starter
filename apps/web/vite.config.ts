@@ -41,6 +41,7 @@ export default defineConfig(({ mode }) => {
         },
         // The API reference; the rest of /docs is the site's.
         "^/docs/api/?$": { target: env.API_URL || "http://localhost:4301" },
+        "^/docs/api-v1/?$": { target: env.API_URL || "http://localhost:4301" },
         // Affiliate short links redirect from the API, cookie and all.
         "/r/": { target: env.API_URL || "http://localhost:4301" },
         // Short links and QR codes (PRD 148).
