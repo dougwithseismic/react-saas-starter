@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Paddle Billing & Lemon Squeezy Merchant of Record adapters (PRD 177) · New
+- Implemented the **Paddle Billing** MoR adapter (`PAYMENT_PROVIDER=paddle`) supporting sandbox/production environments, hosted checkout (`POST /transactions`), Customer Portal sessions (`POST /customers/{id}/portal-sessions`), and cryptographically verified `Paddle-Signature` (`ts=...;h1=...`) HMAC-SHA256 webhooks with a 5-minute replay guard and full normalization into subscriptions, payments, failures, and refunds.
+- Implemented the **Lemon Squeezy** MoR adapter (`PAYMENT_PROVIDER=lemonsqueezy`) supporting JSON:API hosted checkouts (`POST /v1/checkouts`), customer portal links, and timing-safe `X-Signature` HMAC-SHA256 webhooks with deterministic event deduplication and full subscription/order/refund normalization.
+- Wired both adapters into the `PaymentProviderRegistry` so `POST /api/billing/webhooks/paddle` and `POST /api/billing/webhooks/lemonsqueezy` feed the unified subscription, credit, dunning, and affiliate pipelines.
+
 ### Pluggable Payment Providers & Stripe Managed Payments (MoR) foundation (PRD 176, PRD 154 part A) · New
 - Added a pluggable `PaymentProviderAdapter` architecture (`PAYMENT_PROVIDER=stripe|stripe_managed|paddle|lemonsqueezy|whop`) with provider-agnostic normalized billing events, idempotent webhook ingestion (`payment_provider_events`, migration `0190_payment-providers.sql`), and unified `POST /api/billing/webhooks/:provider` routing.
 - Added **Stripe Managed Payments (Merchant of Record)** support (`STRIPE_MANAGED_PAYMENTS=on` or `PAYMENT_PROVIDER=stripe_managed`) on SaaS plan checkouts and eligible digital store carts, with pure mixed-cart eligibility checks that automatically fall back to standard Stripe Checkout for physical goods, event tickets, coaching/bookings, or instalment payment plans.

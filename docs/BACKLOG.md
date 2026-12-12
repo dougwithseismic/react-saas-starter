@@ -736,7 +736,7 @@ Lanes:
 - **Lane 3 (Parallel after Lane 1 — no migration):** PRD 178 + PRD 154 Part B (`apps/server/src/modules/billing/providers/whop.ts`, unified checkout/portal routing, `/docs/payment-providers`, `/docs/leaving-lemon-squeezy`, and 6 comparison page updates).
 
 - [x] (shipping 2026-12-12, PR #397, migration `0190_payment-providers.sql`) PRD 176 — Pluggable Payment Provider Architecture & Unified MoR Webhook Engine (+ PRD 154 Part A: Stripe Managed Payments eligibility, product tax codes, mixed-cart fallback, and `Admin → Subscriptions → Providers` console). Spec in `docs/prds/176-pluggable-payment-providers-and-mor.md`. L.
-- [ ] (queued after PRD 176, no migration) PRD 177 — Paddle Billing & Lemon Squeezy Merchant of Record Adapters (HMAC-SHA256 verified webhooks, hosted checkout & customer portal REST adapters, normalized event mapping, and signed-fixture unit tests). Spec in `docs/prds/177-paddle-and-lemon-squeezy-adapters.md`. L.
+- [x] (shipping 2026-12-12, PR #398, no migration) PRD 177 — Paddle Billing & Lemon Squeezy Merchant of Record Adapters (HMAC-SHA256 verified webhooks, hosted checkout & customer portal REST adapters, normalized event mapping, and signed-fixture unit tests). Spec in `docs/prds/177-paddle-and-lemon-squeezy-adapters.md`. L.
 - [ ] (queued after PRD 176, no migration) PRD 178 — Whop Payments Adapter, Unified Multi-Provider Checkout Routing, Payment Providers Docs & PRD 154 Part B (comparison page updates + "Leaving Lemon Squeezy" guide). Spec in `docs/prds/178-whop-payments-and-mor-docs.md`. L.
 
 ## UX
