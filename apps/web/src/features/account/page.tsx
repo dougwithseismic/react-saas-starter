@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  Bell,
   FileArchive,
   KeyRound,
   Laptop,
@@ -14,6 +15,7 @@ import { PageLoading } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import type { AccountTab } from "../auth/search";
 import { AppPage } from "../shell/app-shell";
+import { NotificationsTab } from "./notifications";
 import { OrdersTab } from "./orders";
 import { PrivacyTab } from "./privacy";
 import { ProfileTab } from "./profile";
@@ -23,6 +25,7 @@ import { TokensTab } from "./tokens";
 
 const tabs: { id: AccountTab; label: string; icon: typeof UserRound }[] = [
   { id: "profile", label: "Profile", icon: UserRound },
+  { id: "notifications", label: "Notifications", icon: Bell },
   { id: "orders", label: "Orders", icon: Receipt },
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "sessions", label: "Sessions", icon: Laptop },
@@ -67,6 +70,9 @@ export default function AccountPage() {
         </TabsList>
         <TabsContent value="profile">
           <ProfileTab user={user} />
+        </TabsContent>
+        <TabsContent value="notifications">
+          <NotificationsTab readOnly={isReadOnly(user.role)} />
         </TabsContent>
         <TabsContent value="orders">
           <OrdersTab order={order} />

@@ -51,7 +51,10 @@ others.
    (`isUpload` in `modules/media/routes.ts`) skip the 1 MB limit for their own 100 MB one, and
    files under `/media/` may be embedded by other sites (`Cross-Origin-Resource-Policy: cross-origin`).
 5. `apiRoutes` mounts each module's routes: `/api/auth` (Better Auth), account, billing,
-   affiliates, admin, pages, experiments and health.
+   affiliates, admin, pages, experiments, notifications (`/api/notifications/*`, including live
+   SSE updates over the shared `realtime` hub, PRD 168) and health. Buyer routes under `/api/app`,
+   hooks and scheduled jobs receive `notify` (`c.var.notify` / `notify(c, ...)` and `ctx.notify`)
+   to push preference-aware in-app and optional email notifications with one call.
 6. A module's routes check access with middleware (`authenticated` or `requireAdmin` in
    `apps/server/src/middleware/`), validate input with Zod, and call the module's service.
 7. Services query Postgres through the Drizzle `Database` from `@repo/db`.

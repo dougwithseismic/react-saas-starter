@@ -781,3 +781,65 @@ export const adminRetentionReportSchema = z.object({
   recentDunning: z.array(dunningNoticeItemSchema),
 });
 export type AdminRetentionReport = z.infer<typeof adminRetentionReportSchema>;
+
+// B2B Stripe Tax & VAT/GST ID collection (PRD 168, Part B).
+export const taxIdTypes = [
+  "eu_vat",
+  "gb_vat",
+  "us_ein",
+  "au_abn",
+  "ca_gst_hst",
+  "other",
+] as const;
+export type TaxIdType = (typeof taxIdTypes)[number];
+export const taxIdTypeSchema = z.enum(taxIdTypes);
+
+export const taxIdTypeLabels: Record<TaxIdType, string> = {
+  eu_vat: "EU VAT",
+  gb_vat: "UK VAT",
+  us_ein: "US EIN",
+  au_abn: "Australian ABN",
+  ca_gst_hst: "Canadian GST / HST",
+  other: "Other tax ID",
+};
+
+export const billingTaxProfileSchema = z.object({
+  legalName: z.string().nullable(),
+  taxId: z.string().nullable(),
+  taxIdType: taxIdTypeSchema.nullable(),
+  billingCountry: z.string().nullable(),
+  billingAddress: z.string().nullable(),
+  automaticTaxEnabled: z.boolean(),
+  taxIdCollectionEnabled: z.boolean(),
+  updatedAt: z.string().nullable(),
+});
+export type BillingTaxProfile = z.infer<typeof billingTaxProfileSchema>;
+
+export const billingTaxProfileInputSchema = z.object({
+  legalName: z.string().trim().max(200).nullable().optional(),
+  taxId: z
+    .string()
+    .trim()
+    .max(64)
+    .regex(
+      /^[A-Za-z0-9.\-/\s]*$/,
+      "Tax ID may only include letters, numbers, spaces, dots, slashes or hyphens",
+    )
+    .nullable()
+    .optional(),
+  taxIdType: taxIdTypeSchema.nullable().optional(),
+  billingCountry: z
+    .string()
+    .trim()
+    .transform((value) => value.toUpperCase())
+    .refine(
+      (value) => value === "" || /^[A-Z]{2}$/.test(value),
+      "Use a two-letter ISO country code (for example GB, DE or US)",
+    )
+    .nullable()
+    .optional(),
+  billingAddress: z.string().trim().max(500).nullable().optional(),
+});
+export type BillingTaxProfileInput = z.infer<
+  typeof billingTaxProfileInputSchema
+>;

@@ -71,12 +71,13 @@ export type AppJobsOptions = {
     options?: { signal?: AbortSignal; idempotencyKey?: string },
   ) => Promise<void>;
   track: JobContext["track"];
+  notify: JobContext["notify"];
   entitlements: (organizationId: string) => Promise<Entitlements>;
 };
 
 export function createAppJobs(
   db: Database,
-  { app, logger, now, sendEmail, track, entitlements }: AppJobsOptions,
+  { app, logger, now, sendEmail, track, notify, entitlements }: AppJobsOptions,
 ) {
   const jobs = app.jobs;
   const names = jobs.map((job) => job.name);
@@ -312,6 +313,7 @@ export function createAppJobs(
           }),
       },
       track,
+      notify,
       entitlements,
       job: {
         name: job.name,

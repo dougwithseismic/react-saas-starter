@@ -2,6 +2,22 @@
 
 ## 2026-12-12
 
+### Unified notification center & B2B Stripe Tax / VAT ID collection (PRD 168) · New
+- Added an app-wide **Notification Center** (`user_notifications` and `notification_preferences`)
+  with a bell inbox popover in the app shell (desktop sidebar and mobile header), unread count
+  badge, All/Unread filters, click-to-mark-read navigation, **Mark all read**, and live SSE updates
+  over `/api/notifications/stream`.
+- Added a **Notifications** tab under **Account** (`/account?tab=notifications`) with per-category
+  `In-app` and `Email` switches (`Billing`, `Team`, `Security`, `Product`, `System`), plus
+  `ctx.notify(...)` and `notify(c, ...)` helpers for buyer hooks, jobs and `/api/app/*` routes.
+- Added **B2B Stripe Tax & VAT/GST ID collection** (`STRIPE_AUTOMATIC_TAX` defaulting to `false`,
+  `STRIPE_TAX_ID_COLLECTION` defaulting to `true`, and `customer_update: { name, address }`) on
+  subscription Checkout, alongside a workspace **Tax & VAT details** card on Organisation → Billing
+  (`billing_tax_profiles`, `GET/PUT /api/organizations/{id}/billing/tax-profile`) with best-effort
+  Stripe customer sync.
+- Try it: the **Notifications** bell in the app shell, Account → **Notifications**, and
+  Organisation → Billing → **Tax & VAT details**.
+
 ### Public roadmap & MRR-weighted feature voting board (PRD 167) · New
 - Added a public **Product Roadmap** at `/roadmap` where visitors can filter by status (`All`,
   `Under review`, `Planned`, `In progress`, `Shipped`), search, filter by category, sort by votes

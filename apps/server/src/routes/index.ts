@@ -54,6 +54,7 @@ import { workspaceAuditRoutes } from "../modules/audit/workspace.js";
 import type { Auth } from "../modules/auth/auth.js";
 import {
   createEmailSender,
+  createTemplateEmail,
   emailConfigured,
   emailSetupHint,
 } from "../modules/auth/email.js";
@@ -280,6 +281,11 @@ import {
   createPostTranslations,
   type PostTranslations,
 } from "../modules/newsletter/translations.js";
+import { notificationRoutes } from "../modules/notifications/routes.js";
+import {
+  createNotifications,
+  type Notifications,
+} from "../modules/notifications/service.js";
 import { createOrgApiKeys, type OrgApiKeys } from "../modules/org-api/keys.js";
 import { orgApiRoutes } from "../modules/org-api/routes.js";
 import {
@@ -624,6 +630,13 @@ export function apiRoutes(
     }),
     // Direct messages (PRD 118, part A), live on the real-time channel.
     messages = createMessages(db, { community, profiles, realtime }),
+    // Unified app-wide notification center (PRD 168, Part A).
+    notifications = createNotifications(db, {
+      realtime,
+      templateEmail: emailConfigured(env) ? createTemplateEmail(env) : null,
+      appUrl: env.APP_ORIGIN,
+      logger,
+    }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
       logger,
       beforeSend: appEvents.app.analytics.beforeSend,
@@ -776,6 +789,7 @@ export function apiRoutes(
     communityPush?: CommunityPush;
     realtime?: Realtime;
     messages?: Messages;
+    notifications?: Notifications;
     // MCP analytics (PRD 113); tests give a fake PostHog client.
     mcpAnalytics?: McpAnalytics;
     // The status page (PRD 72); the server's ticker runs its checks.
@@ -1591,6 +1605,7 @@ export function apiRoutes(
         guest: supportGuest(support, supportCookies),
       }),
     )
+    .route("/api", notificationRoutes(auth, notifications, realtime))
     .route(
       "/",
       newsletterFeedRoutes(newsletter.posts, {

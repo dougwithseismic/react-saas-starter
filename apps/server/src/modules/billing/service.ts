@@ -4,6 +4,8 @@ import {
   type BillingPortalInput,
   type BillingSubscription,
   type BillingSummary,
+  type BillingTaxProfile,
+  type BillingTaxProfileInput,
   deferredBillingStart,
   entitlementsFor,
   isPaymentFailing,
@@ -20,6 +22,8 @@ import {
   samplePlanNote,
   seatCheckoutMessage,
   stripeLocale,
+  type TaxIdType,
+  taxIdTypeSchema,
 } from "@repo/contracts";
 import { and, type Database, eq, schema } from "@repo/db";
 import { HTTPException } from "hono/http-exception";
@@ -733,6 +737,9 @@ export function createBilling(
           ...(from ? { metadata: from.metadata } : {}),
           // The starter's demo sells sample plans: Checkout says so.
           ...(samples ? { note: samplePlanNote } : {}),
+          // B2B Stripe Tax & VAT/GST ID collection (PRD 168, Part B).
+          automaticTax: env.STRIPE_AUTOMATIC_TAX,
+          taxIdCollection: env.STRIPE_TAX_ID_COLLECTION,
         }),
       );
       analytics.capture("billing.checkout_started", user.id, {
@@ -843,6 +850,109 @@ export function createBilling(
       await yearly.dismiss(organizationId, offerId, userId);
     },
     openPortal,
+    async getTaxProfile(
+      organizationId: string,
+      userId: string,
+    ): Promise<BillingTaxProfile> {
+      await manager(organizationId, userId);
+      const [row] = await db
+        .select()
+        .from(schema.billingTaxProfiles)
+        .where(eq(schema.billingTaxProfiles.organizationId, organizationId))
+        .limit(1);
+      const parsedType = row?.taxIdType
+        ? (taxIdTypeSchema.safeParse(row.taxIdType).data ?? null)
+        : null;
+      return {
+        legalName: row?.legalName ?? null,
+        taxId: row?.taxId ?? null,
+        taxIdType: parsedType,
+        billingCountry: row?.billingCountry ?? null,
+        billingAddress: row?.billingAddress ?? null,
+        automaticTaxEnabled: env.STRIPE_AUTOMATIC_TAX,
+        taxIdCollectionEnabled: env.STRIPE_TAX_ID_COLLECTION,
+        updatedAt: row?.updatedAt ? row.updatedAt.toISOString() : null,
+      };
+    },
+    async updateTaxProfile(
+      organizationId: string,
+      userId: string,
+      input: BillingTaxProfileInput,
+    ): Promise<BillingTaxProfile> {
+      await manager(organizationId, userId);
+      const clean = (value: string | null | undefined) => {
+        if (value === undefined || value === null) return null;
+        const trimmed = value.trim();
+        return trimmed.length > 0 ? trimmed : null;
+      };
+      const legalName = clean(input.legalName);
+      const taxId = clean(input.taxId);
+      const taxIdType: TaxIdType | null = taxId
+        ? (input.taxIdType ?? "other")
+        : (input.taxIdType ?? null);
+      const billingCountry = clean(input.billingCountry)?.toUpperCase() ?? null;
+      const billingAddress = clean(input.billingAddress);
+      const now = new Date();
+      const [saved] = await db
+        .insert(schema.billingTaxProfiles)
+        .values({
+          organizationId,
+          legalName,
+          taxId,
+          taxIdType,
+          billingCountry,
+          billingAddress,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: schema.billingTaxProfiles.organizationId,
+          set: {
+            legalName,
+            taxId,
+            taxIdType,
+            billingCountry,
+            billingAddress,
+            updatedAt: now,
+          },
+        })
+        .returning();
+
+      // Best-effort sync to Stripe when a non-sample customer already exists.
+      const customer = await customerId(organizationId);
+      if (customer && !isSampleData(customer) && gateway?.syncCustomerTax) {
+        try {
+          await gateway.syncCustomerTax({
+            customerId: customer,
+            legalName,
+            taxId,
+            taxIdType,
+            billingCountry,
+            billingAddress,
+          });
+        } catch (error) {
+          logger.warn(
+            {
+              organizationId,
+              errorName: error instanceof Error ? error.name : "Error",
+            },
+            "Syncing B2B tax profile to Stripe failed; local profile saved",
+          );
+        }
+      }
+
+      return {
+        legalName: saved?.legalName ?? legalName,
+        taxId: saved?.taxId ?? taxId,
+        taxIdType: saved?.taxIdType
+          ? (taxIdTypeSchema.safeParse(saved.taxIdType).data ?? null)
+          : taxIdType,
+        billingCountry: saved?.billingCountry ?? billingCountry,
+        billingAddress: saved?.billingAddress ?? billingAddress,
+        automaticTaxEnabled: env.STRIPE_AUTOMATIC_TAX,
+        taxIdCollectionEnabled: env.STRIPE_TAX_ID_COLLECTION,
+        updatedAt: (saved?.updatedAt ?? now).toISOString(),
+      };
+    },
     async invoices(organizationId: string, userId: string) {
       const stripeGateway = live();
       await manager(organizationId, userId);

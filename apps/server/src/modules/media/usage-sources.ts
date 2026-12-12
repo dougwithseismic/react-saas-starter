@@ -1697,6 +1697,20 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "deny_users",
         ],
       ],
+      [
+        schema.userNotifications,
+        ["category", "title", "body", "href", "actor_name", "metadata"],
+      ],
+      [
+        schema.billingTaxProfiles,
+        [
+          "legal_name",
+          "tax_id",
+          "tax_id_type",
+          "billing_country",
+          "billing_address",
+        ],
+      ],
     ],
   },
   {

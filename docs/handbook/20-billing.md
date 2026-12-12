@@ -330,6 +330,8 @@ still resolve, so losing the keys doesn't drop paying organisations to Free.
 | `POST .../billing/yearly-offers/{offerId}/dismiss` | owner, admin | 204: Billing stops showing the yearly offer; 404 for another organisation's |
 | `POST .../billing/portal` `{ returnPath?, flow? }` | owner, admin | a Customer Portal URL; 409 with no Stripe customer yet. Optional (PRD 101): `returnPath`, a site page to come back to instead of the Billing tab, and `flow: "cancel"`, Stripe's cancel step for the open subscription (409 with none, or one already ending). [Members' home](members-home) uses both |
 | `GET .../billing/invoices` | owner, admin | recent invoices from Stripe |
+| `GET .../billing/tax-profile` | owner, admin | organisation B2B legal name, VAT/GST ID, address and Stripe tax flags (PRD 168) |
+| `PUT .../billing/tax-profile` | owner, admin | save organisation B2B legal name, VAT/GST ID and address, syncing to Stripe if a customer exists |
 | `POST /api/billing/webhook` | Stripe | signed events |
 
 Non-members get 403; signed-out requests get 401.
@@ -347,6 +349,18 @@ page a visitor read (`siteLanguage` in the UI store; a default-language page cle
 the checkout request as `language`; `stripeLocale` maps it to a Stripe locale (`fr`, `pt-BR`, ...) and the gateway passes
 it as the session's `locale`. With no language, or one Stripe doesn't know, the locale is `auto`
 and Stripe follows the browser. The Customer Portal isn't localised.
+
+**B2B Stripe Tax & VAT/GST ID collection** (PRD 168, Part B). `STRIPE_AUTOMATIC_TAX` (default
+`false`, so test accounts without Stripe Tax stay working) turns on `automatic_tax: { enabled: true }`
+on subscription Checkout, and `STRIPE_TAX_ID_COLLECTION` (default `true`) turns on
+`tax_id_collection: { enabled: true }`. Whenever either is on, Checkout also passes
+`customer_update: { name: "auto", address: "auto" }` so Stripe can store the billing name and
+address. Owners and admins can save their company's legal name, VAT/GST/Tax ID (`eu_vat`,
+`gb_vat`, `us_ein`, `au_abn`, `ca_gst_hst`, `other`), two-letter ISO billing country and billing
+address in **Tax & VAT details** on Organisation → Billing (`billing_tax_profiles`, keyed by
+`organization_id` so it works before any Stripe customer exists). When the workspace already has
+a non-sample Stripe customer, saving also best-effort syncs those details to Stripe via
+`BillingGateway.syncCustomerTax`.
 
 **Checkout from a paywall** (PRD 94; see the site editor page). A members-only page's paywall
 calls `POST /api/site/paywall-checkout` `{ plan, interval?, paywall, path, device?, source?, language? }`

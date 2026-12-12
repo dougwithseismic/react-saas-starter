@@ -14,6 +14,7 @@
 import { randomUUID } from "node:crypto";
 import { createRoute, OpenAPIHono, type RouteConfig } from "@hono/zod-openapi";
 import {
+  type CreateNotificationInput,
   type Entitlements,
   type Feature,
   featureIds,
@@ -43,12 +44,22 @@ import {
   type RequireFlagOptions,
 } from "../flags/middleware.js";
 import type { Flags } from "../flags/service.js";
+import {
+  createNotifications,
+  type Notifications,
+  type NotifyResult,
+} from "../notifications/service.js";
 import type { AuthenticatedOrgApiKey } from "../org-api/keys.js";
 import type { App, HookLogger } from "./define.js";
 
-/** What every route under /api/app can read: `c.var.db`, `c.var.logger`. */
+/** What every route under /api/app can read: `c.var.db`, `c.var.logger`, `c.var.notify`. */
 export type AppRouteEnv = {
-  Variables: { requestId: string; db: Database; logger: HookLogger };
+  Variables: {
+    requestId: string;
+    db: Database;
+    logger: HookLogger;
+    notify: Notifications["notify"];
+  };
 };
 export type AppUser = Session["user"];
 type SignedIn = { Variables: { user: AppUser; session: Session } };
@@ -66,6 +77,8 @@ type Kit = {
   authenticateApiKey?: (
     token: string,
   ) => Promise<AuthenticatedOrgApiKey | null>;
+  // Unified notification center (PRD 168): push in-app & optional email notifications.
+  notify?: Notifications["notify"];
 };
 type KitEnv = {
   Variables: { appKit: Kit; apiCallsMetered?: boolean };
@@ -376,6 +389,19 @@ export function meterUsage(meter: MeterId, quantity = 1) {
 }
 
 /**
+ * Sends an in-app (and optional email) notification from any `/api/app/*`
+ * handler, respecting the recipient's per-category notification preferences (PRD 168).
+ */
+export async function notify(
+  c: Context,
+  input: CreateNotificationInput,
+): Promise<NotifyResult> {
+  const kit = kitOf(c);
+  if (kit.notify) return kit.notify(input);
+  return createNotifications(kit.db).notify(input);
+}
+
+/**
  * Checks whether a runtime feature flag is enabled for the current caller's
  * session, active organisation, and billing plan (PRD 166).
  */
@@ -476,9 +502,15 @@ export function appRoutes(
     defaultHook: invalidRequest<AppRouteEnv>(),
   });
   const { logger, ...shared } = kit;
+  const sendNotification: Notifications["notify"] =
+    kit.notify ?? createNotifications(kit.db, { logger }).notify;
   routes.use("*", async (c, next) => {
-    (c as unknown as Context<KitEnv>).set("appKit", shared);
+    (c as unknown as Context<KitEnv>).set("appKit", {
+      ...shared,
+      notify: sendNotification,
+    });
     c.set("db", kit.db);
+    c.set("notify", sendNotification);
     c.set(
       "logger",
       logger.child({ appRoute: c.req.path, requestId: c.get("requestId") }),

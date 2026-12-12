@@ -23,6 +23,7 @@ import {
   type AgentToolErrorCode,
   type AppEventName,
   type AppEventPayload,
+  type CreateNotificationInput,
   type EmailKind,
   entitlementsFor,
   parseAppEventPayload,
@@ -53,6 +54,7 @@ export type FiredEvent = {
     properties: Record<string, unknown>;
     userId: string | null;
   }[];
+  notifications: CreateNotificationInput[];
 };
 
 export async function fireAppEvent<N extends AppEventName>(
@@ -79,7 +81,12 @@ export async function fireAppEvent<N extends AppEventName>(
         .map((issue) => `${issue.path.join(".") || "payload"} ${issue.message}`)
         .join("; ")}`,
     );
-  const fired: FiredEvent = { results: [], emails: [], tracked: [] };
+  const fired: FiredEvent = {
+    results: [],
+    emails: [],
+    tracked: [],
+    notifications: [],
+  };
   const event = { id: `aev_${randomUUID()}`, name, occurredAt: new Date() };
   for (const hook of app.forEvent(name)) {
     const result = await attemptTask(
@@ -94,6 +101,10 @@ export async function fireAppEvent<N extends AppEventName>(
           },
           track(tracked, properties = {}, userId = null) {
             fired.tracked.push({ event: tracked, properties, userId });
+          },
+          async notify(input) {
+            fired.notifications.push(input);
+            return { notification: null, emailed: false };
           },
           entitlements,
           event: { ...event, attempt, test, replay: false },

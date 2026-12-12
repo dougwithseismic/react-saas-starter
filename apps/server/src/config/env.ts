@@ -195,6 +195,29 @@ export const environmentSchema = z.object({
   // meter, added to its checkout. Without them usage is still counted.
   STRIPE_USAGE_PRICE_PRO: priceIds,
   STRIPE_USAGE_PRICE_TEAM: priceIds,
+  // B2B Stripe Tax & VAT/GST ID collection (PRD 168, Part B). Automatic tax
+  // defaults to false so test accounts without Stripe Tax enabled still work;
+  // VAT/GST ID collection on Checkout defaults to true.
+  STRIPE_AUTOMATIC_TAX: z.preprocess((value) => {
+    if (value === undefined || value === "") return undefined;
+    if (typeof value === "boolean") return value;
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === "true" || normalized === "1" || normalized === "on")
+      return true;
+    if (normalized === "false" || normalized === "0" || normalized === "off")
+      return false;
+    return value;
+  }, z.boolean().default(false)),
+  STRIPE_TAX_ID_COLLECTION: z.preprocess((value) => {
+    if (value === undefined || value === "") return undefined;
+    if (typeof value === "boolean") return value;
+    const normalized = String(value).trim().toLowerCase();
+    if (normalized === "true" || normalized === "1" || normalized === "on")
+      return true;
+    if (normalized === "false" || normalized === "0" || normalized === "off")
+      return false;
+    return value;
+  }, z.boolean().default(true)),
   // Meta (PRD 103, part A). The dataset id is the pixel's id: it turns the
   // pixel on. With the access token, the Conversions API sends events; with
   // the catalogue id and the token, changed feed rows reach the catalogue

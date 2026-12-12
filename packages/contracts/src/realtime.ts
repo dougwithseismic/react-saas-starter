@@ -118,6 +118,21 @@ export const realtimeEventData = {
     who: z.enum(["customer", "team"]),
     name: z.string().nullable(),
   }),
+  /**
+   * PRD 168, Part A: a new in-app notification was created for the listener
+   * on their own `user:<id>` topic.
+   */
+  "notification.created": z.object({
+    notificationId: z.string(),
+    category: z.string(),
+  }),
+  /**
+   * PRD 168, Part A: one notification (or all, when `notificationId` is null)
+   * was marked read on the listener's own `user:<id>` topic.
+   */
+  "notification.read": z.object({
+    notificationId: z.string().nullable(),
+  }),
 } as const;
 export type RealtimeEventType = keyof typeof realtimeEventData;
 export const realtimeEventTypes = Object.keys(

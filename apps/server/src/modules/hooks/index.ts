@@ -8,6 +8,7 @@ export {
   appRoute,
   isFlagEnabled,
   meterUsage,
+  notify,
   rateLimit,
   recordUsage,
   requireAdmin,
