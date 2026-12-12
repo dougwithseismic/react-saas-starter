@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Public Customer REST API v1 & fine-grained organisation API scopes (PRD 173) · New
+- Added a dedicated, tenant-isolated **Customer REST API v1** at `/api/v1/*` with endpoints for workspace overview (`/me`), members (`/members`), billing (`/billing`), credit wallet & idempotent spend (`/credits`, `/credits/ledger`, `POST /credits/spend`), feature flags (`/flags`), roadmap (`/roadmap`), published catalog (`/catalog/products`, `courses`, `events`, `bookings`), and self-serve webhooks (`/webhooks`).
+- Upgraded organisation API keys (`org_live_` / `org_test_`) with 12 fine-grained scopes (`org:read`, `members:read`, `billing:read`, `credits:read/write`, `flags:read`, `roadmap:read/write`, `catalog:read`, `webhooks:read/write`, `mcp:invoke` — backward-compatible with `read`/`write`), one-click scope presets, IPv4/IPv6 CIDR allowlists, per-key sliding-window rate limits (`X-RateLimit-*` headers), and `Idempotency-Key` deduplication.
+- Published a clean customer-only OpenAPI 3.0 spec at `/api/v1/openapi.json` and interactive Scalar reference at `/docs/api-v1` (with zero admin routes exposed).
+- Try it: **Organisation → API & Webhooks** (`/organisation/api`) and `/docs/api-v1`.
+
 ### Scoped Admin API keys, dual-auth Admin API & scoped Admin MCP (PRD 172) · New
 - Admins can now mint least-privilege **Admin API keys** (`adm_live_...` / `adm_test_...`) with 16 fine-grained domain scopes (`admin:read`, `content:read/write`, `commerce:read/write`, `growth:read/write`, `billing:read`, `credits:write`, `users:read/write`, `analytics:read`, `ops:read/write`, `mcp:invoke`, and explicit `admin:destructive`), optional IPv4/IPv6 CIDR allowlists, expiry dates, and per-key sliding-window rate limits (`X-RateLimit-*` headers).
 - Programmatic callers can now authenticate against `/api/admin/*` REST routes and `POST /api/mcp` with `Authorization: Bearer adm_live_...`, with fail-closed scope and destructive-action enforcement, full audit-log attribution, session-only key management, and an emergency **Revoke all** kill switch.
