@@ -692,4 +692,11 @@ export const platformAuditRules: AuditRule[] = [
     action: "admin_api_key.revoked_all",
     routeDetails: true,
   },
+  // MCP & API security policy (PRD 175).
+  {
+    method: "PATCH",
+    path: "/api/admin/developers/security/policy",
+    action: "api_security.policy_updated",
+    routeDetails: true,
+  },
 ];
