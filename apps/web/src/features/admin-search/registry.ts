@@ -326,6 +326,18 @@ export const screens: Record<string, Info> = {
     label: "Reviews",
     words: ["testimonials", "ratings", "stars", "verified reviews"],
   },
+  "/admin/roadmap": {
+    label: "Roadmap",
+    words: [
+      "public roadmap",
+      "feature requests",
+      "voting",
+      "upvotes",
+      "mrr",
+      "feedback",
+      "canny",
+    ],
+  },
   "/admin/support": {
     label: "Support",
     words: [

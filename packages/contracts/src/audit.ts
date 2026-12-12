@@ -670,6 +670,10 @@ export const auditActions = {
   "flag.created": "Created a feature flag",
   "flag.updated": "Updated a feature flag",
   "flag.deleted": "Deleted a feature flag",
+  // Public roadmap & feature voting (PRD 167).
+  "roadmap.created": "Created a roadmap item",
+  "roadmap.updated": "Updated a roadmap item",
+  "roadmap.deleted": "Deleted a roadmap item",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -798,6 +802,8 @@ export const auditTargetTypes = [
   "booking_credit",
   // A runtime feature flag (PRD 166).
   "feature_flag",
+  // A public roadmap item (PRD 167).
+  "roadmap_item",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;
