@@ -4,7 +4,7 @@ Keep server routes in modules, shared DTOs in packages/contracts, and database s
 
 TanStack Query owns remote data. Zustand owns non-sensitive UI preferences only. Put navigable state in TanStack Router URLs. Keep theme tokens and UI primitives separate from feature behavior so visual references can be applied without replacing auth or data plumbing.
 
-Before changing a part of the product, read its page in `docs/handbook/` (start with `00-start-here.md`); update the page when you change how that part works.
+Before changing a part of the product, read its page in `docs/handbook/` (start with `00-start-here.md`); update the page when you change how that part works. Write `CHANGELOG.md` entries for non-technical founders and operators: lead with the feature and the concrete value it delivers, avoiding internal file names, table names, migration IDs, and raw API jargon.
 
 Read installed Turborepo docs before changing its configuration. Run pnpm verify; use TEST_DATABASE_URL for database integration tests.
 

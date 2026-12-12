@@ -28,9 +28,11 @@ import {
   Heading,
   headingFields,
   linkField,
+  paymentProviderMarks,
   type Row,
   Rows,
   rowFields,
+  StackMarkSvg,
   TagIcon,
 } from "./shared";
 // The dark band's steps without pictures, and the photo band (PRD 133).
@@ -425,9 +427,15 @@ export type PlanRatesProps = {
   secondary?: LinkValue;
   rows?: { name?: string; text?: string; price?: string; note?: string }[];
   note?: string;
+  /** Show the Stripe, Paddle, Lemon Squeezy & Whop logo strip (default true). */
+  showProviders?: boolean;
 };
 
-function PlanRatesView({ anchor, rows = [] }: PlanRatesProps) {
+function PlanRatesView({
+  anchor,
+  rows = [],
+  showProviders = true,
+}: PlanRatesProps) {
   return (
     <Block className="os os-section os-section--tight" id={anchor}>
       <div className="os-shell os-plans">
@@ -439,6 +447,26 @@ function PlanRatesView({ anchor, rows = [] }: PlanRatesProps) {
             <ELink path="primary" variant="dark" />
             <ELink path="secondary" variant="outline-dark" />
           </div>
+          {showProviders && (
+            <div className="os-payment-providers">
+              <p className="os-eyebrow">
+                Payments &amp; Merchant of Record ready
+              </p>
+              <ul aria-label="Supported payment providers">
+                {paymentProviderMarks.map((provider) => (
+                  <li key={provider.title}>
+                    <SiteLink href="/docs/payment-providers">
+                      <StackMarkSvg
+                        mark={provider}
+                        color={provider.brandColor}
+                      />
+                      <span>{provider.title}</span>
+                    </SiteLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
         <div className="os-rates">
           <ul>
