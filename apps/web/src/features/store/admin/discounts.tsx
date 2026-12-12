@@ -22,6 +22,8 @@ import {
   Alert,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -37,19 +39,13 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus, TicketPercent } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
@@ -483,6 +479,8 @@ function EmptyState({
   );
 }
 
+const discountCol = createDataTableColumnHelper<Discount>();
+
 export default function AdminStoreDiscountsPage() {
   const readOnly = useReadOnly();
   const currency = useCurrency();
@@ -490,6 +488,71 @@ export default function AdminStoreDiscountsPage() {
   const [making, setMaking] = useState(false);
   const data = query.data;
   const canMake = !readOnly && !!data?.enabled;
+
+  const columns = useMemo(
+    () => [
+      discountCol.accessor("code", {
+        header: "Code",
+        cell: (info) => (
+          <span className="font-mono font-[550] text-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      discountCol.accessor(
+        (row) => discountText(row, row.currency ?? currency),
+        {
+          id: "takesOff",
+          header: "Takes off",
+          cell: ({ row }) => {
+            const discount = row.original;
+            return (
+              <div>
+                <span>
+                  {discountText(discount, discount.currency ?? currency)}
+                </span>
+                {discount.event && (
+                  <span className="block text-muted-foreground text-[11px]">
+                    {scopeText(discount)}
+                  </span>
+                )}
+              </div>
+            );
+          },
+        },
+      ),
+      discountCol.accessor((row) => conditions(row, currency), {
+        id: "when",
+        header: "When",
+        cell: (info) => (
+          <span className="text-muted-foreground">{info.getValue()}</span>
+        ),
+      }),
+      discountCol.accessor("used", {
+        header: "Used",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      discountCol.display({
+        id: "active",
+        enableSorting: false,
+        header: () => <span className="block text-right">On</span>,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <ActiveSwitch
+              discount={row.original}
+              disabled={readOnly || !data?.enabled}
+            />
+          </div>
+        ),
+      }),
+    ],
+    [currency, readOnly, data?.enabled],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -505,80 +568,51 @@ export default function AdminStoreDiscountsPage() {
           </Button>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {data && (
-          <div className="grid gap-3 px-5 pt-4 empty:hidden">
-            {!data.enabled ? (
-              <Alert tone="warning" title="Checkout is off">
-                Discount codes live in Stripe, so they need Stripe's keys. See{" "}
-                <Link to="/admin/setup" className="underline">
-                  Setup
-                </Link>{" "}
-                for what to set.
-              </Alert>
-            ) : !data.promotionCodes ? (
-              <Alert tone="warning" title="The cart doesn't take codes">
-                Codes work once you switch on Discount codes in{" "}
-                <Link to="/admin/store/settings" className="underline">
-                  Settings
-                </Link>
-                .
-              </Alert>
-            ) : null}
-          </div>
-        )}
-        {query.isError ? (
-          <div className="p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
+          {data && (
+            <div className="grid gap-3 empty:hidden">
+              {!data.enabled ? (
+                <Alert tone="warning" title="Checkout is off">
+                  Discount codes live in Stripe, so they need Stripe's keys. See{" "}
+                  <Link to="/admin/setup" className="underline">
+                    Setup
+                  </Link>{" "}
+                  for what to set.
+                </Alert>
+              ) : !data.promotionCodes ? (
+                <Alert tone="warning" title="The cart doesn't take codes">
+                  Codes work once you switch on Discount codes in{" "}
+                  <Link to="/admin/store/settings" className="underline">
+                    Settings
+                  </Link>
+                  .
+                </Alert>
+              ) : null}
+            </div>
+          )}
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : query.isPending ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : query.data.discounts.length === 0 ? (
-          <EmptyState onNew={() => setMaking(true)} canMake={canMake} />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Code</TableHead>
-                <TableHead>Takes off</TableHead>
-                <TableHead className="max-md:hidden">When</TableHead>
-                <TableHead className="text-right">Used</TableHead>
-                <TableHead className="w-16 text-right">On</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {query.data.discounts.map((discount) => (
-                <TableRow key={discount.id}>
-                  <TableCell className="font-mono font-[550] text-foreground">
-                    {discount.code}
-                  </TableCell>
-                  <TableCell>
-                    {discountText(discount, discount.currency ?? currency)}
-                    {discount.event && (
-                      <span className="block text-muted-foreground">
-                        {scopeText(discount)}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground max-md:hidden">
-                    {conditions(discount, currency)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {discount.used}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <ActiveSwitch
-                      discount={discount}
-                      disabled={readOnly || !query.data.enabled}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+          ) : !query.isPending && (data?.discounts.length ?? 0) === 0 ? (
+            <EmptyState onNew={() => setMaking(true)} canMake={canMake} />
+          ) : (
+            <DataTable
+              data={data?.discounts ?? []}
+              columns={columns}
+              getRowId={(discount) => discount.id}
+              ariaLabel="Discount codes"
+              pageSize={10}
+              hideFooterWhenSinglePage
+              loading={query.isPending}
+              searchPlaceholder="Search discount codes…"
+              searchLabel="Search discount codes"
+              globalFilterFn={(row, q) =>
+                row.code.toLowerCase().includes(q) ||
+                (row.event?.title ?? "").toLowerCase().includes(q)
+              }
+            />
+          )}
+        </div>
       </div>
       {canMake && (
         <NewDiscountDialog

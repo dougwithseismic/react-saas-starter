@@ -7,6 +7,7 @@
  * instalments (PRD 126) says where its plan is.
  */
 import {
+  type AdminOrderRow,
   formatPrice,
   type OrderFilter,
   type OrderPlanState,
@@ -22,22 +23,19 @@ import {
 } from "@repo/contracts";
 import {
   Badge,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  EmptyState as UiEmptyState,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, Receipt } from "lucide-react";
-import type { ReactNode } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { ExportLink } from "../../admin/export-link";
-import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { adminOrdersOptions } from "../order-queries";
 import { StoreTabs } from "./shared";
 
@@ -135,7 +133,7 @@ function RecoveryStrip({ recovery }: { recovery: OrderRecovery }) {
   return (
     <section
       aria-label="Abandoned checkouts"
-      className="mx-5 mt-4 grid gap-3 rounded-md border border-(--fr-card-border) px-4 py-3"
+      className="grid gap-3 rounded-lg border border-border bg-panel px-4 py-3"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-[550] text-[13px] text-foreground">
@@ -190,209 +188,249 @@ function RecoveryStrip({ recovery }: { recovery: OrderRecovery }) {
   );
 }
 
+const orderCol = createDataTableColumnHelper<AdminOrderRow>();
+
 export default function AdminStoreOrdersPage() {
   const search = useSearch({ from: "/admin/store/orders" });
   const navigate = useNavigate({ from: "/admin/store/orders" });
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
   const page = search.page ?? 1;
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
+
   const query = useQuery(
     adminOrdersOptions({ q: search.q, status: search.status, page }),
   );
   const data = query.data;
   const filtered = !!(search.q || search.status);
   const empty = data && data.counts.all === 0 && !search.q;
+
+  const columns = useMemo(
+    () => [
+      orderCol.accessor("number", {
+        header: "Order",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid min-w-0 max-w-80">
+              <Link
+                to="/admin/store/orders/$orderId"
+                params={{ orderId: item.id }}
+                onClick={(event) => event.stopPropagation()}
+                className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+              >
+                #{item.number}
+                <span className="font-normal text-muted-foreground">
+                  {" "}
+                  {item.name ?? item.email ?? "No name"}
+                </span>
+              </Link>
+              {item.name && item.email && (
+                <span className="truncate text-(--fr-text-muted) text-[11px]">
+                  {item.email}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      orderCol.accessor("stage", {
+        header: "Status",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="flex flex-wrap items-center gap-1">
+              <StageBadge stage={item.stage} />
+              <PaymentBadge status={item.status} />
+              <PlanBadge state={item.plan ?? null} />
+              {item.oversold && (
+                <Badge
+                  variant="destructive"
+                  title="Paying took more stock than was left"
+                >
+                  Oversold
+                </Badge>
+              )}
+            </span>
+          );
+        },
+      }),
+      orderCol.accessor("items", {
+        header: "Items",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      orderCol.accessor("total", {
+        header: "Total",
+        cell: ({ row }) => (
+          <span className="block whitespace-nowrap text-right tabular-nums">
+            {formatPrice(row.original.total, row.original.currency)}
+          </span>
+        ),
+      }),
+      orderCol.accessor((row) => row.paidAt ?? row.createdAt, {
+        id: "placed",
+        header: "Placed",
+        cell: (info) => (
+          <span className="block whitespace-nowrap text-right text-(--fr-text-muted) tabular-nums">
+            {orderTime(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ListToolbar
-        title="Store"
-        total={data?.counts.all}
-        search={search.q}
-        searchLabel="Search orders"
-        onSearch={
-          empty
-            ? undefined
-            : (q) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    q: q || undefined,
-                    page: undefined,
-                  }),
-                })
-        }
-        titleOnPhones={false}
-      >
+      <ListToolbar title="Store" total={data?.counts.all} titleOnPhones={false}>
         <StoreTabs current="/admin/store/orders" />
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {query.isError ? (
-          <div className="p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : empty ? (
-          <>
-            {data.recovery && data.recovery.abandoned > 0 && (
-              <RecoveryStrip recovery={data.recovery} />
-            )}
-            <EmptyState />
-          </>
-        ) : (
-          <>
-            {data.recovery && !filtered && (
-              <RecoveryStrip recovery={data.recovery} />
-            )}
-            <div className="flex items-center gap-2.5 overflow-x-auto px-5 pt-4 pb-1">
-              <Segmented
-                type="single"
-                aria-label="Show"
-                className="w-auto min-w-max"
-                value={search.status ?? "all"}
-                onValueChange={(value) =>
-                  value &&
+          ) : empty ? (
+            <>
+              {data.recovery && data.recovery.abandoned > 0 && (
+                <RecoveryStrip recovery={data.recovery} />
+              )}
+              <EmptyState />
+            </>
+          ) : (
+            <>
+              {data?.recovery && !filtered && (
+                <RecoveryStrip recovery={data.recovery} />
+              )}
+              <DataTable
+                data={data?.items ?? []}
+                columns={columns}
+                getRowId={(row) => row.id}
+                ariaLabel="Orders"
+                searchPlaceholder="Search orders…"
+                searchLabel="Search orders"
+                searchValue={queryInput}
+                onSearchChange={setQueryInput}
+                loading={query.isPending || query.isFetching}
+                manualPagination={
+                  data
+                    ? {
+                        page,
+                        total: data.total,
+                        pageSize: data.pageSize,
+                        onPageChange: (next) =>
+                          void navigate({
+                            search: (prev) => ({
+                              ...prev,
+                              page: next > 1 ? next : undefined,
+                            }),
+                          }),
+                      }
+                    : undefined
+                }
+                toolbar={
+                  data ? (
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                      <Segmented
+                        type="single"
+                        aria-label="Show"
+                        className="w-auto min-w-max"
+                        value={search.status ?? "all"}
+                        onValueChange={(value) =>
+                          value &&
+                          void navigate({
+                            search: (prev) => ({
+                              ...prev,
+                              status:
+                                value === "all"
+                                  ? undefined
+                                  : (value as OrderFilter),
+                              page: undefined,
+                            }),
+                          })
+                        }
+                      >
+                        <SegmentedItem value="all" className="px-2.5">
+                          All{" "}
+                          <span className="tabular-nums opacity-70">
+                            {data.counts.all}
+                          </span>
+                        </SegmentedItem>
+                        {orderFilters.map((filter) => (
+                          <SegmentedItem
+                            key={filter}
+                            value={filter}
+                            className="px-2.5"
+                          >
+                            {orderFilterLabels[filter]}{" "}
+                            <span className="tabular-nums opacity-70">
+                              {data.counts[filter]}
+                            </span>
+                          </SegmentedItem>
+                        ))}
+                      </Segmented>
+                      <div className="flex-1" />
+                      {/* Every paid order, whatever the filter (PRD 134). */}
+                      <ExportLink
+                        href={siteExportPaths.orders}
+                        hint="A row per line of every paid order, as CSV"
+                        buttonClassName="shrink-0 gap-1.5 px-2"
+                      >
+                        <Download />
+                        Export orders
+                      </ExportLink>
+                      <ExportLink
+                        href={siteExportPaths.customers}
+                        hint="A row per buyer and currency across paid orders, as CSV"
+                        buttonClassName="shrink-0 gap-1.5 px-2"
+                      >
+                        <Download />
+                        Export customers
+                      </ExportLink>
+                    </div>
+                  ) : null
+                }
+                onRowClick={(row) =>
                   void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      status:
-                        value === "all" ? undefined : (value as OrderFilter),
-                      page: undefined,
-                    }),
+                    to: "/admin/store/orders/$orderId",
+                    params: { orderId: row.id },
                   })
                 }
-              >
-                <SegmentedItem value="all" className="px-2.5">
-                  All{" "}
-                  <span className="tabular-nums opacity-70">
-                    {data.counts.all}
-                  </span>
-                </SegmentedItem>
-                {orderFilters.map((filter) => (
-                  <SegmentedItem key={filter} value={filter} className="px-2.5">
-                    {orderFilterLabels[filter]}{" "}
-                    <span className="tabular-nums opacity-70">
-                      {data.counts[filter]}
-                    </span>
-                  </SegmentedItem>
-                ))}
-              </Segmented>
-              <div className="flex-1" />
-              {/* Every paid order, whatever the filter (PRD 134). */}
-              <ExportLink
-                href={siteExportPaths.orders}
-                hint="A row per line of every paid order, as CSV"
-                buttonClassName="shrink-0 gap-1.5 px-2"
-              >
-                <Download />
-                Export orders
-              </ExportLink>
-              <ExportLink
-                href={siteExportPaths.customers}
-                hint="A row per buyer and currency across paid orders, as CSV"
-                buttonClassName="shrink-0 gap-1.5 px-2"
-              >
-                <Download />
-                Export customers
-              </ExportLink>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right max-md:hidden">
-                    Items
-                  </TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="text-right max-lg:hidden">
-                    Placed
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.length === 0 ? (
-                  <EmptyRow columns={5}>
-                    {filtered ? "No order matches." : "No orders here yet."}
-                  </EmptyRow>
-                ) : (
-                  data.items.map((row) => (
-                    <ClickableRow
-                      key={row.id}
-                      onActivate={() =>
-                        void navigate({
-                          to: "/admin/store/orders/$orderId",
-                          params: { orderId: row.id },
-                        })
-                      }
-                    >
-                      <TableCell className="max-w-0 w-[45%]">
-                        <span className="grid min-w-0">
-                          <Link
-                            to="/admin/store/orders/$orderId"
-                            params={{ orderId: row.id }}
-                            className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                          >
-                            #{row.number}
-                            <span className="font-normal text-muted-foreground">
-                              {" "}
-                              {row.name ?? row.email ?? "No name"}
-                            </span>
-                          </Link>
-                          {row.name && row.email && (
-                            <span className="truncate text-(--fr-text-muted) text-[11px]">
-                              {row.email}
-                            </span>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex flex-wrap items-center gap-1">
-                          <StageBadge stage={row.stage} />
-                          <PaymentBadge status={row.status} />
-                          <PlanBadge state={row.plan ?? null} />
-                          {row.oversold && (
-                            <Badge
-                              variant="destructive"
-                              title="Paying took more stock than was left"
-                            >
-                              Oversold
-                            </Badge>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums max-md:hidden">
-                        {row.items}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums">
-                        {formatPrice(row.total, row.currency)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right text-(--fr-text-muted) max-lg:hidden">
-                        {orderTime(row.paidAt ?? row.createdAt)}
-                      </TableCell>
-                    </ClickableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </>
-        )}
+                emptyState={
+                  <UiEmptyState
+                    icon={<Receipt className="size-5" />}
+                    title={
+                      filtered ? "No order matches." : "No orders here yet."
+                    }
+                  />
+                }
+              />
+            </>
+          )}
+        </div>
       </div>
-      {data && (
-        <Pager
-          page={page}
-          pageSize={data.pageSize}
-          total={data.total}
-          onPage={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                page: next > 1 ? next : undefined,
-              }),
-            })
-          }
-        />
-      )}
     </div>
   );
 }

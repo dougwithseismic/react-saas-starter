@@ -9,6 +9,7 @@ import {
   formatBytes,
   isContentEditor,
   isReadOnly,
+  type MediaAsset,
   type MediaKind,
   type MediaUsedFilter,
   mediaAccept,
@@ -21,6 +22,8 @@ import {
   Badge,
   Button,
   Checkbox,
+  createDataTableColumnHelper,
+  DataTable,
   EmptyState,
   Segmented,
   SegmentedItem,
@@ -29,12 +32,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -48,9 +45,9 @@ import {
   Undo2,
   Upload,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
-import { ListToolbar, Pager, SelectableRow, withIds } from "../admin/list";
+import { ListToolbar, Pager, withIds } from "../admin/list";
 import type { MediaSearch } from "../admin/search";
 import { sessionOptions } from "../auth/queries";
 import { count } from "../experiments/queries";
@@ -78,6 +75,7 @@ import { useUploads } from "./use-uploads";
 
 const allFolders = "__all";
 const noFolder = "__none";
+const mediaCol = createDataTableColumnHelper<MediaAsset>();
 
 // The bin is searched and filtered by kind only: a folder, missing alt text
 // and whether a file is in use are the library's questions.
@@ -221,6 +219,99 @@ export default function AdminMediaPage() {
   const storageProblem =
     data && !data.storage.ready ? (data.storage.problem ?? "") : null;
   const canUpload = !readOnly && storageProblem === null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tick closes over current ticks & assets
+  const listColumns = useMemo(
+    () => [
+      ...(!locked
+        ? [
+            mediaCol.display({
+              id: "select",
+              enableSorting: false,
+              header: () => <span className="sr-only">Select</span>,
+              cell: ({ row }) => {
+                const asset = row.original;
+                return (
+                  <Checkbox
+                    checked={ticks.has(asset.id)}
+                    aria-label={`Select ${asset.filename}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      event.preventDefault();
+                      tick(asset.id, event.shiftKey);
+                    }}
+                  />
+                );
+              },
+            }),
+          ]
+        : []),
+      mediaCol.display({
+        id: "preview",
+        enableSorting: false,
+        header: () => <span className="sr-only">Preview</span>,
+        cell: ({ row }) => (
+          <AssetThumb asset={row.original} className="size-8 rounded-sm" />
+        ),
+      }),
+      mediaCol.accessor("filename", {
+        header: "Name",
+        cell: ({ row }) => {
+          const asset = row.original;
+          return (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-[550] text-foreground">
+                {asset.filename}
+              </span>
+              {asset.kind === "image" && !asset.alt && (
+                <Badge variant="warning">No alt</Badge>
+              )}
+            </span>
+          );
+        },
+      }),
+      mediaCol.accessor((asset) => typeLabel(asset), {
+        id: "type",
+        header: "Type",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">{info.getValue()}</span>
+        ),
+      }),
+      mediaCol.accessor("bytes", {
+        header: "Size",
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {assetSummary(row.original)}
+          </span>
+        ),
+      }),
+      mediaCol.accessor((asset) => asset.usedOn.length, {
+        id: "usedOn",
+        header: "Used on",
+        cell: ({ row }) => {
+          const asset = row.original;
+          return (
+            <span className="text-(--fr-text-muted)">
+              {asset.usedOn.length === 0
+                ? "—"
+                : asset.usedOn.length === 1
+                  ? asset.usedOn[0]?.title
+                  : `${asset.usedOn.length} places`}
+            </span>
+          );
+        },
+      }),
+      mediaCol.accessor("folder", {
+        header: "Folder",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">
+            {info.getValue() || "—"}
+          </span>
+        ),
+      }),
+    ],
+    [locked, ticks, data?.assets],
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <DropZone
@@ -583,86 +674,46 @@ export default function AdminMediaPage() {
               ))}
             </ul>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {!locked && (
-                    <TableHead className="w-9 pr-0">
-                      <span className="sr-only">Select</span>
-                    </TableHead>
-                  )}
-                  <TableHead className="w-12">
-                    <span className="sr-only">Preview</span>
-                  </TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead className="max-md:hidden">Size</TableHead>
-                  <TableHead className="max-md:hidden">Used on</TableHead>
-                  <TableHead className="max-md:hidden">Folder</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {uploads.pending.map((upload) => (
-                  <TableRow key={upload.key}>
-                    <TableCell colSpan={locked ? 6 : 7}>
-                      <PendingTile compact upload={upload} uploads={uploads} />
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {data?.assets.map((asset) => (
-                  <SelectableRow
-                    key={asset.id}
-                    selected={search.selected === asset.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({ ...prev, selected: asset.id }),
-                      })
-                    }
-                  >
-                    {!locked && (
-                      // The cell does the ticking, so clicks on the box and
-                      // around it agree; ⇧-click ticks the rows between.
-                      <TableCell
-                        className="w-9 pr-0"
-                        data-row-control=""
-                        onClick={(event) => tick(asset.id, event.shiftKey)}
-                      >
-                        <Checkbox
-                          checked={ticks.has(asset.id)}
-                          aria-label={`Select ${asset.filename}`}
-                          onClick={(event) => event.preventDefault()}
-                        />
-                      </TableCell>
-                    )}
-                    <TableCell>
-                      <AssetThumb asset={asset} className="size-8 rounded-sm" />
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate">{asset.filename}</span>
-                        {asset.kind === "image" && !asset.alt && (
-                          <Badge variant="warning">No alt</Badge>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell>{typeLabel(asset)}</TableCell>
-                    <TableCell className="max-md:hidden">
-                      {assetSummary(asset)}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {asset.usedOn.length === 0
-                        ? "—"
-                        : asset.usedOn.length === 1
-                          ? asset.usedOn[0]?.title
-                          : `${asset.usedOn.length} places`}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {asset.folder || "—"}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="grid gap-3 p-5 max-sm:p-3">
+              {uploads.pending.length > 0 && (
+                <div className="grid gap-1.5 rounded-lg border border-border bg-panel p-2.5">
+                  {uploads.pending.map((upload) => (
+                    <PendingTile
+                      key={upload.key}
+                      compact
+                      upload={upload}
+                      uploads={uploads}
+                    />
+                  ))}
+                </div>
+              )}
+              <DataTable
+                data={data?.assets ?? []}
+                columns={listColumns}
+                getRowId={(asset) => asset.id}
+                ariaLabel="Files"
+                loading={list.isPending || list.isFetching}
+                manualPagination={
+                  data
+                    ? {
+                        page: data.page,
+                        total: data.total,
+                        pageSize: data.pageSize,
+                        onPageChange: (page) =>
+                          void navigate({
+                            search: (prev) => ({ ...prev, page }),
+                          }),
+                      }
+                    : undefined
+                }
+                onRowClick={(asset) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, selected: asset.id }),
+                  })
+                }
+                isRowSelected={(asset) => search.selected === asset.id}
+              />
+            </div>
           )}
         </div>
         {!locked && (
@@ -681,7 +732,7 @@ export default function AdminMediaPage() {
             }}
           />
         )}
-        {data && (
+        {view === "grid" && data && (
           <Pager
             page={data.page}
             pageSize={data.pageSize}

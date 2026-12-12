@@ -37,8 +37,12 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
+  KpiCard,
+  KpiGrid,
   Segmented,
   SegmentedItem,
   Select,
@@ -48,22 +52,15 @@ import {
   SelectValue,
   SettingsCard,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { z } from "zod";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
-import { Tile } from "../../admin/list";
 import { CopyButton } from "../../affiliates/links";
 import {
   GroupField,
@@ -680,6 +677,9 @@ function FeedForm({
   );
 }
 
+type PreviewRow = FeedDetail["preview"][number];
+const previewCol = createDataTableColumnHelper<PreviewRow>();
+
 function Preview({
   rows,
   idField,
@@ -687,64 +687,72 @@ function Preview({
   rows: FeedDetail["preview"];
   idField: string;
 }) {
+  const fieldNames = useMemo(
+    () =>
+      [
+        idField,
+        "title",
+        "price",
+        "sale_price",
+        "availability",
+        "color",
+        "size",
+        "custom_label_0",
+      ].filter((column) => rows.some((row) => row[column])),
+    [idField, rows],
+  );
+
+  const columns = useMemo(
+    () => [
+      previewCol.display({
+        id: "image",
+        enableSorting: false,
+        header: () => <span className="sr-only">Image</span>,
+        cell: ({ row }) =>
+          row.original.image_link ? (
+            <img
+              src={row.original.image_link}
+              alt=""
+              loading="lazy"
+              className="size-8 rounded-sm object-cover"
+            />
+          ) : null,
+      }),
+      ...fieldNames.map((column) =>
+        previewCol.accessor((row) => row[column] ?? "", {
+          id: column,
+          header: () => <span className="font-mono">{column}</span>,
+          cell: (info) => (
+            <span
+              className="block max-w-64 truncate"
+              title={info.getValue() || undefined}
+            >
+              {info.getValue()}
+            </span>
+          ),
+        }),
+      ),
+    ],
+    [fieldNames],
+  );
+
   if (!rows.length)
     return (
       <p className="text-muted-foreground">
         No rows yet: nothing on sale passes the rules.
       </p>
     );
-  const columns = [
-    idField,
-    "title",
-    "price",
-    "sale_price",
-    "availability",
-    "color",
-    "size",
-    "custom_label_0",
-  ].filter((column) => rows.some((row) => row[column]));
+
   return (
-    <div className="-mx-3.25 overflow-x-auto">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-12">
-              <span className="sr-only">Image</span>
-            </TableHead>
-            {columns.map((column) => (
-              <TableHead key={column} className="font-mono">
-                {column}
-              </TableHead>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row[idField]}>
-              <TableCell>
-                {row.image_link && (
-                  <img
-                    src={row.image_link}
-                    alt=""
-                    loading="lazy"
-                    className="size-8 rounded-sm object-cover"
-                  />
-                )}
-              </TableCell>
-              {columns.map((column) => (
-                <TableCell
-                  key={column}
-                  className="max-w-64 truncate"
-                  title={row[column]}
-                >
-                  {row[column] ?? ""}
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </div>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row, index) => row[idField] ?? String(index)}
+      ariaLabel="Feed preview"
+      pageSize={10}
+      hideFooterWhenSinglePage
+      dense
+    />
   );
 }
 
@@ -988,16 +996,20 @@ export default function AdminFeedPage() {
               {list.data && data.feed.destination === "meta" && (
                 <MetaConnection status={list.data.meta} />
               )}
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <Tile label="Rows in" value={data.feed.rows} />
-                <Tile label="Held back" value={data.feed.held} />
-                <Tile label="Left out" value={data.feed.excluded} />
-                <Tile
+              <KpiGrid columns={4}>
+                <KpiCard label="Rows in" value={data.feed.rows} />
+                <KpiCard
+                  label="Held back"
+                  value={data.feed.held}
+                  tone={data.feed.held > 0 ? "warning" : "default"}
+                />
+                <KpiCard label="Left out" value={data.feed.excluded} />
+                <KpiCard
                   label="Last fetched"
                   value={when(data.feed.lastFetchedAt)}
                   hint={`Built ${when(data.feed.builtAt)}`}
                 />
-              </div>
+              </KpiGrid>
               {data.feed.held > 0 && (
                 <Alert tone="warning" title="Some products are held back">
                   A row {copy.name} would refuse stays out until it's fixed, so

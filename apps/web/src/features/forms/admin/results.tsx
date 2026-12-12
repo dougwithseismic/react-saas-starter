@@ -6,21 +6,18 @@
  */
 import type { FormDefinition, FormDetail } from "@repo/contracts";
 import {
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { BarChart3 } from "lucide-react";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
-import { EmptyRow, Tile } from "../../admin/list";
+import { Tile } from "../../admin/list";
 import { count, percent, shortDay } from "../../experiments/queries";
 import { resultsOptions } from "../api";
 import { FormScoresSection } from "./scores";
@@ -31,6 +28,11 @@ const share = (part: number, whole: number) => (whole > 0 ? part / whole : 0);
 /** A rate, or a dash when there is nothing to divide by yet. */
 const rate = (part: number, whole: number) =>
   whole > 0 ? percent(part / whole) : "—";
+
+const sourceCol = createDataTableColumnHelper<{
+  source: string;
+  submissions: number;
+}>();
 
 export function FormResults({
   form,
@@ -45,6 +47,38 @@ export function FormResults({
   const query = useQuery(resultsOptions(form.id, days));
   const data = query.data;
   const multiStep = definition.steps.length > 1;
+  const totalSubmissions = data?.submissions ?? 0;
+
+  const sourceColumns = useMemo(
+    () => [
+      sourceCol.accessor("source", {
+        header: "Source",
+        cell: (info) => (
+          <span className="block max-w-80 truncate font-[550] text-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      sourceCol.accessor("submissions", {
+        header: "Answers",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      sourceCol.accessor((row) => share(row.submissions, totalSubmissions), {
+        id: "share",
+        header: "Share",
+        cell: (info) => (
+          <span className="block text-right text-muted-foreground tabular-nums">
+            {percent(info.getValue(), 0)}
+          </span>
+        ),
+      }),
+    ],
+    [totalSubmissions],
+  );
 
   return (
     <div className="min-h-0 flex-1 overflow-auto">
@@ -227,36 +261,16 @@ export function FormResults({
               <h3 className="font-[550] text-foreground">
                 Where answers came from
               </h3>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Source</TableHead>
-                    <TableHead className="text-right">Answers</TableHead>
-                    <TableHead className="w-24 text-right">Share</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {data.sources.length === 0 && (
-                    <EmptyRow columns={3}>No answers in this period.</EmptyRow>
-                  )}
-                  {data.sources.map((source) => (
-                    <TableRow key={source.source}>
-                      <TableCell className="max-w-80 truncate text-foreground">
-                        {source.source}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {count(source.submissions)}
-                      </TableCell>
-                      <TableCell className="text-right text-muted-foreground tabular-nums">
-                        {percent(
-                          share(source.submissions, data.submissions),
-                          0,
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                data={data.sources}
+                columns={sourceColumns}
+                getRowId={(source) => source.source}
+                ariaLabel="Where answers came from"
+                pageSize={10}
+                hideFooterWhenSinglePage
+                dense
+                emptyState="No answers in this period."
+              />
             </section>
           </>
         )}

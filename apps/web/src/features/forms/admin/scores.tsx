@@ -12,9 +12,14 @@ import {
   overlaySourceLabels,
   pmfBenchmark,
 } from "@repo/contracts";
-import { Badge, Button } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  createDataTableColumnHelper,
+  DataTable,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { count, percent, plural, shortDay } from "../../experiments/queries";
 import { scoresOptions } from "../api";
@@ -60,60 +65,66 @@ function Bar({
   );
 }
 
+type TrackedRow = FormTracked["rows"][number];
+const trackedCol = createDataTableColumnHelper<TrackedRow>();
+
 /**
  * "How did you hear about us?" beside where Analytics saw those visits come
  * from (PRD 95, part B): each answer with the sources tracked for it. What
  * came direct is where what they said is the only record.
  */
 function SaidBesideTracked({ tracked }: { tracked: FormTracked }) {
-  const rows = tracked.rows.filter((row) => row.count > 0);
+  const rows = useMemo(
+    () => tracked.rows.filter((row) => row.count > 0),
+    [tracked.rows],
+  );
+  const columns = useMemo(
+    () => [
+      trackedCol.accessor("label", {
+        header: "They said",
+        cell: (info) => (
+          <span className="font-[550] text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      trackedCol.display({
+        id: "sources",
+        header: "We tracked",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="flex flex-wrap gap-x-3 gap-y-1">
+            {row.original.sources.map((entry) => (
+              <span key={entry.source} className="whitespace-nowrap">
+                <span className="text-foreground">
+                  {overlaySourceLabels[entry.source]}
+                </span>{" "}
+                <span className="text-(--fr-text-muted) tabular-nums">
+                  {count(entry.count)}
+                </span>
+              </span>
+            ))}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="grid gap-1.5" data-tracked>
       <span className="text-(--fr-text-muted)">
         What they said beside what we tracked
       </span>
       {rows.length > 0 && (
-        <table className="w-full border-collapse text-left">
-          <thead className="text-(--fr-text-muted)">
-            <tr>
-              <th scope="col" className="pb-1 font-normal">
-                They said
-              </th>
-              <th scope="col" className="pb-1 font-normal">
-                We tracked
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr
-                key={row.value}
-                className="border-(--fr-card-border) border-t"
-              >
-                <th
-                  scope="row"
-                  className="py-1.5 pr-3 align-top font-normal text-foreground"
-                >
-                  {row.label}
-                </th>
-                <td className="py-1.5">
-                  <span className="flex flex-wrap gap-x-3 gap-y-1">
-                    {row.sources.map((entry) => (
-                      <span key={entry.source} className="whitespace-nowrap">
-                        <span className="text-foreground">
-                          {overlaySourceLabels[entry.source]}
-                        </span>{" "}
-                        <span className="text-(--fr-text-muted) tabular-nums">
-                          {count(entry.count)}
-                        </span>
-                      </span>
-                    ))}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.value}
+          ariaLabel="What they said beside what we tracked"
+          pageSize={10}
+          hideFooterWhenSinglePage
+          dense
+          className="bg-background rounded-lg"
+        />
       )}
       {tracked.direct > 0 && (
         <p className="text-(--fr-text-muted)">

@@ -14,6 +14,8 @@ import {
   Badge,
   Button,
   Checkbox,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -26,12 +28,7 @@ import {
   DropdownMenuTrigger,
   Field,
   Input,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  EmptyState as UiEmptyState,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
@@ -47,10 +44,10 @@ import {
   TextCursorInput,
   Trash2,
 } from "lucide-react";
-import { type SyntheticEvent, useEffect, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { type SyntheticEvent, useEffect, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { relativeTime } from "../../account/shared";
-import { EmptyRow, ListToolbar, SelectableRow } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { count } from "../../experiments/queries";
 import { formsOptions } from "../api";
 import { type BulkAction, useFormActions } from "./actions";
@@ -343,6 +340,8 @@ function DeleteFormsDialog({
   );
 }
 
+const formCol = createDataTableColumnHelper<FormSummary>();
+
 export default function AdminFormsPage() {
   const search = useSearch({ from: "/admin/forms" });
   const navigate = useNavigate({ from: "/admin/forms" });
@@ -354,12 +353,17 @@ export default function AdminFormsPage() {
   const { bulk } = useFormActions();
   const all = query.data?.forms ?? [];
   const term = search.q?.toLowerCase() ?? "";
-  const forms = term
-    ? all.filter(
-        (form) =>
-          form.name.toLowerCase().includes(term) || form.slug.includes(term),
-      )
-    : all;
+  const forms = useMemo(
+    () =>
+      term
+        ? all.filter(
+            (form) =>
+              form.name.toLowerCase().includes(term) ||
+              form.slug.includes(term),
+          )
+        : all,
+    [all, term],
+  );
   // Only forms still listed (and shown by the search) stay picked.
   const picked = forms.filter((form) => checked.has(form.id));
   const allPicked = forms.length > 0 && picked.length === forms.length;
@@ -401,6 +405,125 @@ export default function AdminFormsPage() {
       params: { formId: form.id },
       search: tab ? { tab } : {},
     });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: helpers close over current selection & navigate
+  const columns = useMemo(
+    () => [
+      formCol.display({
+        id: "select",
+        enableSorting: false,
+        header: () => (
+          <Checkbox
+            aria-label="Pick every form"
+            checked={allPicked ? true : picked.length ? "indeterminate" : false}
+            onCheckedChange={(value) =>
+              setChecked(
+                value === true
+                  ? new Set(forms.map((form) => form.id))
+                  : new Set(),
+              )
+            }
+          />
+        ),
+        cell: ({ row }) => {
+          const form = row.original;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: stop checkbox click from navigating into form
+            <span
+              className="inline-flex items-center"
+              onClick={stop}
+              onKeyDown={stop}
+            >
+              <Checkbox
+                aria-label={`Pick ${form.name}`}
+                checked={checked.has(form.id)}
+                onCheckedChange={(value) => toggle(form.id, value === true)}
+              />
+            </span>
+          );
+        },
+      }),
+      formCol.accessor("name", {
+        header: "Form",
+        cell: ({ row }) => {
+          const form = row.original;
+          return (
+            <div className="grid min-w-0 max-w-80">
+              <span className="truncate font-[550] text-foreground">
+                {form.name}
+              </span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                /{form.slug}
+              </span>
+            </div>
+          );
+        },
+      }),
+      formCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => (
+          <FormStatusBadge
+            status={row.original.status}
+            unpublished={row.original.unpublished}
+          />
+        ),
+      }),
+      formCol.accessor("submissions", {
+        header: "Submissions",
+        cell: ({ row }) => {
+          const form = row.original;
+          return (
+            <span className="flex items-center justify-end gap-1.5 tabular-nums">
+              {form.newSubmissions > 0 && (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    stop(event);
+                    open(form, "submissions");
+                  }}
+                >
+                  <Badge variant="tint">{count(form.newSubmissions)} new</Badge>
+                </button>
+              )}
+              {count(form.submissions)}
+            </span>
+          );
+        },
+      }),
+      formCol.accessor("lastSubmissionAt", {
+        header: "Last answer",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {info.getValue() ? relativeTime(info.getValue() as string) : "—"}
+          </span>
+        ),
+      }),
+      formCol.accessor("updatedAt", {
+        header: "Edited",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {relativeTime(info.getValue())}
+          </span>
+        ),
+      }),
+      formCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <RowActions
+              form={row.original}
+              onRename={() => setRenaming(row.original)}
+              onDelete={() => setDeleting(row.original)}
+            />
+          </div>
+        ),
+      }),
+    ],
+    [allPicked, picked.length, forms, checked],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       {picked.length ? (
@@ -462,134 +585,41 @@ export default function AdminFormsPage() {
           </Button>
         </div>
       ) : (
-        <ListToolbar
-          title="Forms"
-          total={query.data?.forms.length}
-          search={search.q}
-          onSearch={
-            all.length
-              ? (q) =>
-                  void navigate({
-                    search: (prev) => ({ ...prev, q: q || undefined }),
-                  })
-              : undefined
-          }
-        >
+        <ListToolbar title="Forms" total={query.data?.forms.length}>
           <NewFormButton />
         </ListToolbar>
       )}
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
         {query.isError ? (
-          <div className="p-5">
-            <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : query.isPending ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : all.length === 0 ? (
+          <QueryError error={query.error} retry={() => query.refetch()} />
+        ) : !query.isPending && all.length === 0 ? (
           <EmptyState />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-8">
-                  <Checkbox
-                    aria-label="Pick every form"
-                    checked={
-                      allPicked ? true : picked.length ? "indeterminate" : false
-                    }
-                    onCheckedChange={(value) =>
-                      setChecked(
-                        value === true
-                          ? new Set(forms.map((form) => form.id))
-                          : new Set(),
-                      )
-                    }
-                  />
-                </TableHead>
-                <TableHead>Form</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Submissions</TableHead>
-                <TableHead className="max-md:hidden">Last answer</TableHead>
-                <TableHead className="max-lg:hidden">Edited</TableHead>
-                <TableHead className="w-10">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {forms.length === 0 && (
-                <EmptyRow columns={7}>No forms match.</EmptyRow>
-              )}
-              {forms.map((form) => (
-                <SelectableRow
-                  key={form.id}
-                  selected={checked.has(form.id)}
-                  onSelect={() => open(form)}
-                >
-                  <TableCell onClick={stop} onKeyDown={stop}>
-                    <Checkbox
-                      aria-label={`Pick ${form.name}`}
-                      checked={checked.has(form.id)}
-                      onCheckedChange={(value) =>
-                        toggle(form.id, value === true)
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <div className="grid min-w-0">
-                      <span className="truncate font-[550] text-foreground">
-                        {form.name}
-                      </span>
-                      <span className="truncate text-(--fr-text-muted)">
-                        /{form.slug}
-                      </span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <FormStatusBadge
-                      status={form.status}
-                      unpublished={form.unpublished}
-                    />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      {form.newSubmissions > 0 && (
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            stop(event);
-                            open(form, "submissions");
-                          }}
-                        >
-                          <Badge variant="tint">
-                            {count(form.newSubmissions)} new
-                          </Badge>
-                        </button>
-                      )}
-                      {count(form.submissions)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground max-md:hidden">
-                    {form.lastSubmissionAt
-                      ? relativeTime(form.lastSubmissionAt)
-                      : "—"}
-                  </TableCell>
-                  <TableCell className="text-muted-foreground max-lg:hidden">
-                    {relativeTime(form.updatedAt)}
-                  </TableCell>
-                  <TableCell>
-                    <RowActions
-                      form={form}
-                      onRename={() => setRenaming(form)}
-                      onDelete={() => setDeleting(form)}
-                    />
-                  </TableCell>
-                </SelectableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            data={forms}
+            columns={columns}
+            getRowId={(form) => form.id}
+            ariaLabel="Forms"
+            pageSize={10}
+            hideFooterWhenSinglePage
+            loading={query.isPending}
+            searchPlaceholder="Search forms…"
+            searchLabel="Search forms"
+            searchValue={search.q ?? ""}
+            onSearchChange={(q) =>
+              void navigate({
+                search: (prev) => ({ ...prev, q: q || undefined }),
+              })
+            }
+            onRowClick={(form) => open(form)}
+            isRowSelected={(form) => checked.has(form.id)}
+            emptyState={
+              <UiEmptyState
+                icon={<ClipboardList className="size-5" />}
+                title="No forms match."
+              />
+            }
+          />
         )}
       </div>
       <DeleteFormDialog

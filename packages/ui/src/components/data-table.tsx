@@ -149,6 +149,8 @@ export type DataTableProps<TData extends RowData> = {
   onRowClick?: (row: TData) => void;
   /** Marks the matching row with `data-state="selected"`. */
   isRowSelected?: (row: TData) => boolean;
+  /** Optional extra attributes spread onto each body `<tr>` (e.g. `data-row`). */
+  getRowProps?: (row: TData) => Record<string, unknown>;
   /** Optional extra row rendered directly beneath a row (e.g. error/stack). */
   renderSubRow?: (row: TData) => ReactNode;
   /** Accessible label for the table element. */
@@ -178,6 +180,7 @@ export function DataTable<TData extends RowData>({
   hideFooterWhenSinglePage = false,
   onRowClick,
   isRowSelected,
+  getRowProps,
   renderSubRow,
   ariaLabel,
   dense = false,
@@ -311,6 +314,7 @@ export function DataTable<TData extends RowData>({
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             {searchPlaceholder && (
               <InputGroup
+                type="search"
                 value={search}
                 onChange={(event) => handleSearchChange(event.target.value)}
                 placeholder={searchPlaceholder}
@@ -457,7 +461,9 @@ export function DataTable<TData extends RowData>({
                 return (
                   <Fragment key={row.id}>
                     <TableRow
+                      {...(getRowProps?.(row.original) ?? {})}
                       data-state={selected ? "selected" : undefined}
+                      aria-selected={selected || undefined}
                       tabIndex={onRowClick ? 0 : undefined}
                       onClick={
                         onRowClick ? () => onRowClick(row.original) : undefined
@@ -489,8 +495,24 @@ export function DataTable<TData extends RowData>({
                     >
                       {row.getAllCells().map((cell) => {
                         const colMeta = cell.column.columnDef.meta as
-                          | { className?: string }
+                          | { className?: string; isRowHeader?: boolean }
                           | undefined;
+                        if (colMeta?.isRowHeader) {
+                          return (
+                            <th
+                              key={cell.id}
+                              scope="row"
+                              data-slot="table-cell"
+                              className={cn(
+                                "h-12.75 whitespace-nowrap border-border border-r px-2.5 text-left font-normal last:border-r-0",
+                                dense && "h-10 py-1.5 text-[12px]",
+                                colMeta.className,
+                              )}
+                            >
+                              <table.FlexRender cell={cell} />
+                            </th>
+                          );
+                        }
                         return (
                           <TableCell
                             key={cell.id}

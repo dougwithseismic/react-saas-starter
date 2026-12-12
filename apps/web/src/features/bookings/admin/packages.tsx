@@ -28,11 +28,14 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
+  EmptyState,
   Field,
   Input,
   Select,
@@ -41,20 +44,13 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Minus, Package, Pencil, Plus } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
-import { EmptyRow } from "../../admin/list";
 import { MoneyInput } from "../../store/admin/shared";
 import {
   adjustBookingCredit,
@@ -429,6 +425,8 @@ function AdjustButtons({
   );
 }
 
+const buyerCol = createDataTableColumnHelper<AdminBookingCredit>();
+
 function PackageBuyers({
   packageId,
   readOnly,
@@ -438,6 +436,88 @@ function PackageBuyers({
 }) {
   const query = useQuery(adminBookingPackageOptions(packageId));
   const data = query.data;
+
+  const columns = useMemo(
+    () => [
+      buyerCol.accessor("name", {
+        header: "Buyer",
+        cell: ({ row }) => {
+          const buyer = row.original;
+          return (
+            <span className="grid min-w-0 max-w-72 gap-0.5">
+              <span className="truncate font-[550] text-foreground">
+                {buyer.name}
+              </span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                {buyer.email}
+                {buyer.orderNumber !== null && ` · Order #${buyer.orderNumber}`}
+              </span>
+            </span>
+          );
+        },
+      }),
+      buyerCol.accessor("left", {
+        header: "Sessions",
+        cell: ({ row }) => {
+          const buyer = row.original;
+          return (
+            <span className="grid gap-0.5 tabular-nums">
+              <span className="text-foreground">
+                {buyer.left} of {buyer.sessions + buyer.added} left
+              </span>
+              <span className="text-(--fr-text-muted) text-[11px]">
+                {buyer.used} booked
+                {buyer.added !== 0 &&
+                  ` · ${buyer.added > 0 ? `${buyer.added} added` : `${-buyer.added} taken off`}`}
+                {buyer.voided > 0 && ` · ${buyer.voided} refunded`}
+              </span>
+            </span>
+          );
+        },
+      }),
+      buyerCol.accessor("expiresAt", {
+        header: "Until",
+        cell: (info) => {
+          const expiresAt = info.getValue();
+          return (
+            <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+              {expiresAt
+                ? bookingDayWords(
+                    expiresAt,
+                    Intl.DateTimeFormat().resolvedOptions().timeZone,
+                    true,
+                  )
+                : "No end"}
+            </span>
+          );
+        },
+      }),
+      buyerCol.accessor("state", {
+        header: "Status",
+        cell: (info) => (
+          <Badge variant={stateVariants[info.getValue()]}>
+            {stateLabels[info.getValue()]}
+          </Badge>
+        ),
+      }),
+      buyerCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => (
+          <span className="sr-only">Add or take off a session</span>
+        ),
+        cell: ({ row }) => (
+          <AdjustButtons
+            packageId={packageId}
+            buyer={row.original}
+            readOnly={readOnly}
+          />
+        ),
+      }),
+    ],
+    [packageId, readOnly],
+  );
+
   if (query.isError)
     return (
       <div className="grid gap-3 p-5">
@@ -453,8 +533,8 @@ function PackageBuyers({
     );
   const pkg = data.package;
   return (
-    <div className="grid gap-3">
-      <div className="grid gap-1 px-5 pt-4">
+    <div className="grid gap-4 p-5 max-sm:p-3">
+      <div className="grid gap-1">
         <BackLink />
         <h2 className="font-[550] text-[15px] text-foreground">{pkg.title}</h2>
         <p className="text-(--fr-text-muted) text-[12px]">
@@ -465,77 +545,27 @@ function PackageBuyers({
           {bookingCreditsLeftWords(pkg.creditsLeft)}
         </p>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Buyer</TableHead>
-            <TableHead>Sessions</TableHead>
-            <TableHead className="max-md:hidden">Until</TableHead>
-            <TableHead className="max-sm:hidden">Status</TableHead>
-            <TableHead className="w-0 text-right">
-              <span className="sr-only">Add or take off a session</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.buyers.length === 0 ? (
-            <EmptyRow columns={5}>
-              Nobody has bought it yet. Buyers show here once they've paid.
-            </EmptyRow>
-          ) : (
-            data.buyers.map((buyer) => (
-              <TableRow key={buyer.id}>
-                <TableCell className="max-w-0 w-[34%]">
-                  <span className="grid min-w-0 gap-0.5">
-                    <span className="truncate text-foreground">
-                      {buyer.name}
-                    </span>
-                    <span className="truncate text-(--fr-text-muted) text-[11px]">
-                      {buyer.email}
-                      {buyer.orderNumber !== null &&
-                        ` · Order #${buyer.orderNumber}`}
-                    </span>
-                  </span>
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  <span className="grid gap-0.5">
-                    <span className="text-foreground">
-                      {buyer.left} of {buyer.sessions + buyer.added} left
-                    </span>
-                    <span className="text-(--fr-text-muted) text-[11px]">
-                      {buyer.used} booked
-                      {buyer.added !== 0 &&
-                        ` · ${buyer.added > 0 ? `${buyer.added} added` : `${-buyer.added} taken off`}`}
-                      {buyer.voided > 0 && ` · ${buyer.voided} refunded`}
-                    </span>
-                  </span>
-                </TableCell>
-                <TableCell className="whitespace-nowrap max-md:hidden">
-                  {buyer.expiresAt
-                    ? bookingDayWords(
-                        buyer.expiresAt,
-                        Intl.DateTimeFormat().resolvedOptions().timeZone,
-                        true,
-                      )
-                    : "No end"}
-                </TableCell>
-                <TableCell className="max-sm:hidden">
-                  <Badge variant={stateVariants[buyer.state]}>
-                    {stateLabels[buyer.state]}
-                  </Badge>
-                </TableCell>
-                <TableCell>
-                  <AdjustButtons
-                    packageId={packageId}
-                    buyer={buyer}
-                    readOnly={readOnly}
-                  />
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={data.buyers}
+        columns={columns}
+        getRowId={(buyer) => buyer.id}
+        ariaLabel={`${pkg.title} buyers`}
+        pageSize={10}
+        hideFooterWhenSinglePage
+        searchPlaceholder="Search buyers…"
+        searchLabel="Search buyers"
+        globalFilterFn={(row, q) =>
+          row.name.toLowerCase().includes(q) ||
+          row.email.toLowerCase().includes(q)
+        }
+        emptyState={
+          <EmptyState
+            icon={<Package className="size-5" />}
+            title="Nobody has bought it yet."
+            description="Buyers show here once they've paid."
+          />
+        }
+      />
     </div>
   );
 }

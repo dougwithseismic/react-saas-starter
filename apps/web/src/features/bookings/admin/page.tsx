@@ -22,21 +22,19 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
+  EmptyState,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarClock, Paintbrush } from "lucide-react";
-import { Loading, QueryError } from "../../../components/query-state";
-import { EmptyRow, ListToolbar } from "../../admin/list";
+import { useMemo } from "react";
+import { QueryError } from "../../../components/query-state";
+import { ListToolbar } from "../../admin/list";
 import { pagesOptions } from "../../admin/queries";
 import { sessionOptions } from "../../auth/queries";
 import {
@@ -108,6 +106,8 @@ function CancelButton({ booking }: { booking: AdminBooking }) {
   );
 }
 
+const bookingCol = createDataTableColumnHelper<AdminBooking>();
+
 function BookingsList({
   when,
   readOnly,
@@ -118,138 +118,174 @@ function BookingsList({
   const navigate = useNavigate({ from: "/admin/bookings" });
   const query = useQuery(adminBookingsOptions(when));
   const data = query.data;
+  const hostTimeZone = data?.hostTimeZone ?? "UTC";
+  const currency = data?.currency ?? "gbp";
+
+  const columns = useMemo(
+    () => [
+      bookingCol.accessor("startsAt", {
+        header: "When",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid min-w-0 max-w-80 gap-0.5">
+              <span className="truncate font-[550] text-foreground tabular-nums">
+                {bookingDayWords(item.startsAt, hostTimeZone)},{" "}
+                {bookingClock(item.startsAt, hostTimeZone)} to{" "}
+                {bookingClock(item.endsAt, hostTimeZone)}
+              </span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                {item.title}
+                {item.orderNumber !== null && ` · Order #${item.orderNumber}`}
+                {item.packageTitle && ` · ${item.packageTitle}`}
+              </span>
+            </span>
+          );
+        },
+      }),
+      bookingCol.accessor("name", {
+        header: "Booker",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid min-w-0 max-w-64 gap-0.5">
+              <span className="truncate text-foreground">{item.name}</span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                {item.email}
+              </span>
+              {item.note && (
+                <span
+                  className="truncate text-(--fr-text-muted) text-[11px]"
+                  title={item.note}
+                >
+                  “{item.note}”
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      bookingCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid justify-items-start gap-0.5">
+              <Badge variant={statusVariants[item.status]}>
+                {statusLabels[item.status]}
+              </Badge>
+              {item.status === "cancelled" && item.cancelReason && (
+                <span className="text-(--fr-text-muted) text-[11px]">
+                  {cancelLabels[item.cancelReason] ?? item.cancelReason}
+                  {item.creditBack && ", session given back"}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      bookingCol.accessor("price", {
+        header: "Price",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block whitespace-nowrap text-right tabular-nums">
+              {item.price > 0
+                ? formatPrice(item.price, currency)
+                : item.creditId
+                  ? "Package"
+                  : "Free"}
+            </span>
+          );
+        },
+      }),
+      bookingCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          const live =
+            (item.status === "confirmed" || item.status === "held") &&
+            new Date(item.startsAt).getTime() > Date.now();
+          return (
+            <div className="flex justify-end">
+              {live && !readOnly && item.status === "confirmed" && (
+                <CancelButton booking={item} />
+              )}
+            </div>
+          );
+        },
+      }),
+    ],
+    [hostTimeZone, currency, readOnly],
+  );
+
   return (
-    <>
-      <div className="flex items-center gap-2.5 overflow-x-auto px-5 pt-4 pb-1">
-        <Segmented
-          type="single"
-          aria-label="Show"
-          className="w-auto min-w-max"
-          value={when}
-          onValueChange={(value) =>
-            value &&
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                when: value === "past" ? "past" : undefined,
-              }),
-            })
-          }
-        >
-          <SegmentedItem value="upcoming" className="px-2.5">
-            Upcoming
-          </SegmentedItem>
-          <SegmentedItem value="past" className="px-2.5">
-            Past and cancelled
-          </SegmentedItem>
-        </Segmented>
-        {data && (
-          <span className="text-(--fr-text-muted) text-[11px]">
-            Times in {bookingZoneWords(data.hostTimeZone)} time
-          </span>
-        )}
-      </div>
+    <div className="p-5 max-sm:p-3">
       {query.isError ? (
-        <div className="p-5">
-          <QueryError error={query.error} retry={() => query.refetch()} />
-        </div>
-      ) : !data ? (
-        <div className="p-5">
-          <Loading />
-        </div>
+        <QueryError error={query.error} retry={() => query.refetch()} />
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Booker</TableHead>
-              <TableHead className="max-md:hidden">Status</TableHead>
-              <TableHead className="text-right max-sm:hidden">Price</TableHead>
-              <TableHead className="w-0">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.bookings.length === 0 ? (
-              <EmptyRow columns={5}>
-                {when === "upcoming"
+        <DataTable
+          data={data?.bookings ?? []}
+          columns={columns}
+          getRowId={(row) => row.id}
+          ariaLabel="Bookings"
+          pageSize={10}
+          hideFooterWhenSinglePage
+          loading={query.isPending}
+          searchPlaceholder="Search bookings…"
+          searchLabel="Search bookings"
+          globalFilterFn={(row, q) =>
+            row.name.toLowerCase().includes(q) ||
+            row.email.toLowerCase().includes(q) ||
+            row.title.toLowerCase().includes(q) ||
+            (row.note ?? "").toLowerCase().includes(q)
+          }
+          toolbar={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Segmented
+                type="single"
+                aria-label="Show"
+                className="w-auto min-w-max"
+                value={when}
+                onValueChange={(value) =>
+                  value &&
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      when: value === "past" ? "past" : undefined,
+                    }),
+                  })
+                }
+              >
+                <SegmentedItem value="upcoming" className="px-2.5">
+                  Upcoming
+                </SegmentedItem>
+                <SegmentedItem value="past" className="px-2.5">
+                  Past and cancelled
+                </SegmentedItem>
+              </Segmented>
+              {data && (
+                <span className="text-(--fr-text-muted) text-[11px]">
+                  Times in {bookingZoneWords(data.hostTimeZone)} time
+                </span>
+              )}
+            </div>
+          }
+          emptyState={
+            <EmptyState
+              icon={<CalendarClock className="size-5" />}
+              title={
+                when === "upcoming"
                   ? "No bookings to come. They show here as people book."
-                  : "No past or cancelled bookings yet."}
-              </EmptyRow>
-            ) : (
-              data.bookings.map((row) => {
-                const live =
-                  (row.status === "confirmed" || row.status === "held") &&
-                  new Date(row.startsAt).getTime() > Date.now();
-                return (
-                  <TableRow key={row.id}>
-                    <TableCell className="max-w-0 w-[38%]">
-                      <span className="grid min-w-0 gap-0.5">
-                        <span className="truncate text-foreground tabular-nums">
-                          {bookingDayWords(row.startsAt, data.hostTimeZone)},{" "}
-                          {bookingClock(row.startsAt, data.hostTimeZone)} to{" "}
-                          {bookingClock(row.endsAt, data.hostTimeZone)}
-                        </span>
-                        <span className="truncate text-(--fr-text-muted) text-[11px]">
-                          {row.title}
-                          {row.orderNumber !== null &&
-                            ` · Order #${row.orderNumber}`}
-                          {row.packageTitle && ` · ${row.packageTitle}`}
-                        </span>
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-w-0">
-                      <span className="grid min-w-0 gap-0.5">
-                        <span className="truncate text-foreground">
-                          {row.name}
-                        </span>
-                        <span className="truncate text-(--fr-text-muted) text-[11px]">
-                          {row.email}
-                        </span>
-                        {row.note && (
-                          <span
-                            className="truncate text-(--fr-text-muted) text-[11px]"
-                            title={row.note}
-                          >
-                            “{row.note}”
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      <span className="grid justify-items-start gap-0.5">
-                        <Badge variant={statusVariants[row.status]}>
-                          {statusLabels[row.status]}
-                        </Badge>
-                        {row.status === "cancelled" && row.cancelReason && (
-                          <span className="text-(--fr-text-muted) text-[11px]">
-                            {cancelLabels[row.cancelReason] ?? row.cancelReason}
-                            {row.creditBack && ", session given back"}
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums max-sm:hidden">
-                      {row.price > 0
-                        ? formatPrice(row.price, data.currency)
-                        : row.creditId
-                          ? "Package"
-                          : "Free"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {live && !readOnly && row.status === "confirmed" && (
-                        <CancelButton booking={row} />
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+                  : "No past or cancelled bookings yet."
+              }
+            />
+          }
+        />
       )}
-    </>
+    </div>
   );
 }
 

@@ -27,6 +27,8 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
   Progress,
@@ -37,19 +39,13 @@ import {
   SelectTrigger,
   SelectValue,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, BookOpen, FileUp, Users } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { queryClient } from "../../../lib/query-client";
 import { useReadOnly } from "../../store/admin/shared";
@@ -103,42 +99,68 @@ const actionTone: Record<
   error: "destructive",
 };
 
+const importRowCol = createDataTableColumnHelper<CourseImportRow>();
+
 function Rows({ rows, label }: { rows: CourseImportRow[]; label: string }) {
+  const columns = useMemo(
+    () => [
+      importRowCol.accessor("line", {
+        header: "Line",
+        cell: (info) => (
+          <span className="text-muted-foreground tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      importRowCol.accessor("label", {
+        header: "Row",
+        cell: ({ row }) => (
+          <div className="min-w-0 max-w-64">
+            <span className="block truncate font-[550] text-foreground">
+              {row.original.label}
+            </span>
+            {row.original.detail && (
+              <span className="block truncate text-[11px] text-muted-foreground sm:hidden">
+                {row.original.detail}
+              </span>
+            )}
+          </div>
+        ),
+      }),
+      importRowCol.accessor("action", {
+        header: "What happens",
+        cell: (info) => (
+          <Badge variant={actionTone[info.getValue()]}>
+            {actionWords[info.getValue()]}
+          </Badge>
+        ),
+      }),
+      importRowCol.accessor("detail", {
+        header: "Detail",
+        cell: (info) => (
+          <span
+            className="block max-w-80 truncate text-muted-foreground"
+            title={info.getValue()}
+          >
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   if (!rows.length) return null;
   return (
-    <Table aria-label={label}>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-16">Line</TableHead>
-          <TableHead>Row</TableHead>
-          <TableHead className="w-28">What happens</TableHead>
-          <TableHead className="max-sm:hidden">Detail</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={`${row.line}-${row.label}`}>
-            <TableCell className="tabular-nums text-muted-foreground">
-              {row.line}
-            </TableCell>
-            <TableCell className="max-w-0 truncate">
-              {row.label}
-              <span className="block truncate text-muted-foreground text-[11px] sm:hidden">
-                {row.detail}
-              </span>
-            </TableCell>
-            <TableCell>
-              <Badge variant={actionTone[row.action]}>
-                {actionWords[row.action]}
-              </Badge>
-            </TableCell>
-            <TableCell className="max-w-0 truncate text-muted-foreground max-sm:hidden">
-              <span title={row.detail}>{row.detail}</span>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row, index) => `${row.line}-${row.label}-${index}`}
+      ariaLabel={label}
+      pageSize={10}
+      hideFooterWhenSinglePage
+      dense
+    />
   );
 }
 
@@ -263,45 +285,71 @@ function Report({ id }: { id: string }) {
   );
 }
 
+type CourseImportHistoryRow = Omit<CourseImport, "problems" | "moreProblems">;
+const historyCol = createDataTableColumnHelper<CourseImportHistoryRow>();
+
 function History() {
   const query = useQuery(courseImportsOptions);
   const imports = query.data?.imports ?? [];
+
+  const columns = useMemo(
+    () => [
+      historyCol.accessor("createdAt", {
+        header: "When",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {new Date(info.getValue()).toLocaleString()}
+          </span>
+        ),
+      }),
+      historyCol.accessor(
+        (row) =>
+          `${courseImportPlatformNames[row.platform]} ${row.kind === "course" ? "course" : "students"}${row.courseTitle ? `: ${row.courseTitle}` : ""}`,
+        {
+          id: "what",
+          header: "What",
+          cell: ({ row }) => {
+            const item = row.original;
+            return (
+              <span className="flex min-w-0 max-w-72 items-center gap-1.5">
+                <span className="truncate font-[550] text-foreground">
+                  {courseImportPlatformNames[item.platform]}{" "}
+                  {item.kind === "course" ? "course" : "students"}
+                  {item.courseTitle ? `: ${item.courseTitle}` : ""}
+                </span>
+                {item.status !== "done" && (
+                  <Badge variant="neutral">{item.status}</Badge>
+                )}
+              </span>
+            );
+          },
+        },
+      ),
+      historyCol.accessor((row) => importCounts(row.counts), {
+        id: "result",
+        header: "Result",
+        cell: (info) => (
+          <span className="block max-w-72 truncate text-muted-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   if (!imports.length) return null;
   return (
     <SettingsCard title="Earlier imports">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>When</TableHead>
-            <TableHead>What</TableHead>
-            <TableHead className="max-sm:hidden">Result</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {imports.map(
-            (row: Omit<CourseImport, "problems" | "moreProblems">) => (
-              <TableRow key={row.id}>
-                <TableCell className="whitespace-nowrap text-muted-foreground">
-                  {new Date(row.createdAt).toLocaleString()}
-                </TableCell>
-                <TableCell className="max-w-0 truncate">
-                  {courseImportPlatformNames[row.platform]}{" "}
-                  {row.kind === "course" ? "course" : "students"}
-                  {row.courseTitle ? `: ${row.courseTitle}` : ""}
-                  {row.status !== "done" && (
-                    <Badge variant="neutral" className="ml-1.5">
-                      {row.status}
-                    </Badge>
-                  )}
-                </TableCell>
-                <TableCell className="max-w-0 truncate text-muted-foreground max-sm:hidden">
-                  {importCounts(row.counts)}
-                </TableCell>
-              </TableRow>
-            ),
-          )}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={imports}
+        columns={columns}
+        getRowId={(row) => row.id}
+        ariaLabel="Earlier imports"
+        pageSize={10}
+        hideFooterWhenSinglePage
+        dense
+      />
     </SettingsCard>
   );
 }

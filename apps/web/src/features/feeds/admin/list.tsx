@@ -16,6 +16,8 @@ import {
   Alert,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -24,19 +26,13 @@ import {
   Field,
   Input,
   RadioCards,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Activity, Plus, Rss } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ListToolbar } from "../../admin/list";
 import { CopyButton } from "../../affiliates/links";
@@ -204,54 +200,102 @@ function EmptyState({
   );
 }
 
-function FeedRow({ feed }: { feed: Feed }) {
-  return (
-    <TableRow>
-      <TableCell className="font-[550] text-foreground">
-        <Link
-          to="/admin/store/feeds/$feedId"
-          params={{ feedId: feed.id }}
-          className="hover:underline"
-        >
-          {feed.name}
-        </Link>
-        <Badge variant="neutral" className="ml-2">
-          {destinationCopy[feed.destination].name}
-        </Badge>
-        {feed.push && (
-          <Badge variant="tint" className="ml-2">
-            Sends changes
-          </Badge>
-        )}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">{feed.rows}</TableCell>
-      <TableCell className="text-right tabular-nums">
-        {feed.held ? <Badge variant="warning">{feed.held}</Badge> : feed.held}
-      </TableCell>
-      <TableCell className="text-right text-muted-foreground tabular-nums max-md:hidden">
-        {feed.excluded}
-      </TableCell>
-      <TableCell className="text-muted-foreground max-md:hidden">
-        {when(feed.lastFetchedAt)}
-      </TableCell>
-      <TableCell className="text-right">
-        {!feed.urls.hidden && (
-          <CopyButton
-            text={mainUrl(feed) ?? ""}
-            label="Copy address"
-            variant="ghost"
-          />
-        )}
-      </TableCell>
-    </TableRow>
-  );
-}
+const feedCol = createDataTableColumnHelper<Feed>();
 
 export default function AdminFeedsPage() {
+  const navigate = useNavigate();
   const readOnly = useReadOnly();
   const query = useQuery(feedsOptions);
   const [making, setMaking] = useState(false);
   const data = query.data;
+
+  const columns = useMemo(
+    () => [
+      feedCol.accessor("name", {
+        header: "Feed",
+        cell: ({ row }) => {
+          const feed = row.original;
+          return (
+            <span className="flex flex-wrap items-center gap-2 font-[550] text-foreground">
+              <Link
+                to="/admin/store/feeds/$feedId"
+                params={{ feedId: feed.id }}
+                onClick={(event) => event.stopPropagation()}
+                className="hover:underline"
+              >
+                {feed.name}
+              </Link>
+              <Badge variant="neutral">
+                {destinationCopy[feed.destination].name}
+              </Badge>
+              {feed.push && <Badge variant="tint">Sends changes</Badge>}
+            </span>
+          );
+        },
+      }),
+      feedCol.accessor("rows", {
+        header: "Rows",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      feedCol.accessor("held", {
+        header: "Held back",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue() ? (
+              <Badge variant="warning">{info.getValue()}</Badge>
+            ) : (
+              info.getValue()
+            )}
+          </span>
+        ),
+      }),
+      feedCol.accessor("excluded", {
+        header: "Left out",
+        cell: (info) => (
+          <span className="block text-right text-muted-foreground tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      feedCol.accessor("lastFetchedAt", {
+        header: "Last fetched",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+            {when(info.getValue())}
+          </span>
+        ),
+      }),
+      feedCol.display({
+        id: "address",
+        enableSorting: false,
+        header: () => <span className="sr-only">Address</span>,
+        cell: ({ row }) => {
+          const feed = row.original;
+          if (feed.urls.hidden) return null;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: stop copy click from opening feed page
+            <div
+              className="flex justify-end"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <CopyButton
+                text={mainUrl(feed) ?? ""}
+                label="Copy address"
+                variant="ghost"
+              />
+            </div>
+          );
+        },
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -273,45 +317,41 @@ export default function AdminFeedsPage() {
           </Button>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {data && (
-          <div className="grid gap-3 px-5 pt-4 empty:hidden">
-            <MetaConnection status={data.meta} />
-          </div>
-        )}
-        {query.isError ? (
-          <div className="p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
+          {data && (
+            <div className="grid gap-3 empty:hidden">
+              <MetaConnection status={data.meta} />
+            </div>
+          )}
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : query.isPending ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : query.data.feeds.length === 0 ? (
-          <EmptyState onNew={() => setMaking(true)} canMake={!readOnly} />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Feed</TableHead>
-                <TableHead className="text-right">Rows</TableHead>
-                <TableHead className="text-right">Held back</TableHead>
-                <TableHead className="text-right max-md:hidden">
-                  Left out
-                </TableHead>
-                <TableHead className="max-md:hidden">Last fetched</TableHead>
-                <TableHead className="w-32 text-right">
-                  <span className="sr-only">Address</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {query.data.feeds.map((feed) => (
-                <FeedRow key={feed.id} feed={feed} />
-              ))}
-            </TableBody>
-          </Table>
-        )}
+          ) : !query.isPending && (data?.feeds.length ?? 0) === 0 ? (
+            <EmptyState onNew={() => setMaking(true)} canMake={!readOnly} />
+          ) : (
+            <DataTable
+              data={data?.feeds ?? []}
+              columns={columns}
+              getRowId={(feed) => feed.id}
+              ariaLabel="Product feeds"
+              pageSize={10}
+              hideFooterWhenSinglePage
+              loading={query.isPending}
+              searchPlaceholder="Search feeds…"
+              searchLabel="Search feeds"
+              globalFilterFn={(row, q) =>
+                row.name.toLowerCase().includes(q) ||
+                destinationCopy[row.destination].name.toLowerCase().includes(q)
+              }
+              onRowClick={(feed) =>
+                void navigate({
+                  to: "/admin/store/feeds/$feedId",
+                  params: { feedId: feed.id },
+                })
+              }
+            />
+          )}
+        </div>
       </div>
       {!readOnly && (
         <NewFeedDialog open={making} onClose={() => setMaking(false)} />

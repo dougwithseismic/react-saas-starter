@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Unified DataTables across Content, Store, Bookings, Courses & Forms (PRD 171, part D1) · Improved
+- Upgraded **Admin → Pages**, **Admin → Docs → Coverage**, **Admin → Answers** (Answers, Authors, Topics), **Admin → Glossary** (terms + CSV import preview), and **Admin → Media** (list view) from legacy `<Table>` layouts to `@repo/ui`'s `DataTable` with sortable columns, integrated search, loading skeletons, and preserved folder trees, bulk selection, and inspectors.
+- Upgraded **Admin → Store** (**Products**, **Orders**, **Categories**, **Discounts**, inline **Variants** matrix, **Feeds** + feed preview with `KpiGrid`/`KpiCard`, and **Licenses** + key activations) onto `DataTable` with server-side `manualPagination` and controlled URL-backed `?q=` search where applicable.
+- Upgraded **Admin → Bookings** (bookings list + package buyers), **Admin → Courses** (courses list + Kajabi/Teachable import preview & history), and **Admin → Forms** (forms list, server-paginated inbox submissions with keyboard shortcuts and bulk actions, results sources, and scored attribution breakdown) onto `DataTable`.
+
 ### Unified DataTables across Admin Analytics & all reporting suites (PRD 171, part C) · Improved
 - Replaced all 25 legacy `<Table>` instances across **Admin → Analytics** (Traffic, Revenue, Content, Events, Ads, Links, Newsletter, Store, Speed, Videos), **Admin → Live**, **Admin → Support → Reports**, **Overlay Results**, and **Admin → Agents → Analytics** with `@repo/ui`'s sortable, searchable `DataTable` (`dense`, 10 rows/page default, `hideFooterWhenSinglePage`, right-aligned `tabular-nums` metrics, and consistent bordered framing).
 - Added live search and category filtering to large report tables (pages, registered events, live visitors, products, videos, short links, posts, campaigns, and MCP tools/clients/sessions) while preserving all existing charts, period windows, CSV exports, sample notices, row navigation, and "Say hi" chat actions.

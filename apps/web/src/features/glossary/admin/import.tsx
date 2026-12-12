@@ -26,21 +26,17 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   RadioCards,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, FileUp } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { plural } from "../../answers/format";
 import { useReadOnly } from "../../store/admin/shared";
 import { glossaryAdminKey, glossaryImports } from "./queries";
@@ -86,6 +82,8 @@ function detailOf(row: GlossaryImportResultRow) {
   return "";
 }
 
+const importRowCol = createDataTableColumnHelper<GlossaryImportResultRow>();
+
 function Rows({
   rows,
   label,
@@ -93,48 +91,76 @@ function Rows({
   rows: GlossaryImportResultRow[];
   label: string;
 }) {
+  const columns = useMemo(
+    () => [
+      importRowCol.accessor("line", {
+        header: "Line",
+        cell: (info) => (
+          <span className="text-muted-foreground tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      importRowCol.accessor("name", {
+        header: "Term",
+        cell: ({ row }) => {
+          const item = row.original;
+          const detail = detailOf(item);
+          return (
+            <div className="min-w-0 max-w-64">
+              <span
+                className="block truncate font-[550] text-foreground"
+                title={item.name || undefined}
+              >
+                {item.name || "(no name)"}
+              </span>
+              {detail && (
+                <span className="block truncate text-[11px] text-muted-foreground sm:hidden">
+                  {detail}
+                </span>
+              )}
+            </div>
+          );
+        },
+      }),
+      importRowCol.accessor("action", {
+        header: "What happens",
+        cell: (info) => (
+          <Badge variant={actionTone[info.getValue()]}>
+            {actionWords[info.getValue()]}
+          </Badge>
+        ),
+      }),
+      importRowCol.accessor((row) => detailOf(row), {
+        id: "detail",
+        header: "Detail",
+        cell: (info) => {
+          const detail = info.getValue();
+          return (
+            <span
+              className="block max-w-80 truncate text-muted-foreground"
+              title={detail}
+            >
+              {detail || "—"}
+            </span>
+          );
+        },
+      }),
+    ],
+    [],
+  );
+
   if (!rows.length) return null;
   return (
-    <Table aria-label={label}>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-14">Line</TableHead>
-          <TableHead>Term</TableHead>
-          <TableHead className="w-28">What happens</TableHead>
-          <TableHead className="max-sm:hidden">Detail</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => {
-          const detail = detailOf(row);
-          return (
-            <TableRow key={row.line}>
-              <TableCell className="tabular-nums text-muted-foreground">
-                {row.line}
-              </TableCell>
-              <TableCell className="max-w-0 truncate">
-                <span title={row.name || undefined}>
-                  {row.name || "(no name)"}
-                </span>
-                {detail && (
-                  <span className="block truncate text-muted-foreground text-[11px] sm:hidden">
-                    {detail}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell>
-                <Badge variant={actionTone[row.action]}>
-                  {actionWords[row.action]}
-                </Badge>
-              </TableCell>
-              <TableCell className="max-w-0 truncate text-muted-foreground max-sm:hidden">
-                <span title={detail}>{detail}</span>
-              </TableCell>
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row) => String(row.line)}
+      ariaLabel={label}
+      pageSize={10}
+      hideFooterWhenSinglePage
+      dense
+    />
   );
 }
 
