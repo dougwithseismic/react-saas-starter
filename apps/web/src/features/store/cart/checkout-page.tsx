@@ -48,6 +48,7 @@ function StripeForm({ session }: { session: CheckoutSession }) {
     <EmbeddedStripe
       clientSecret={session.clientSecret}
       publishableKey={session.publishableKey}
+      checkoutUrl={session.checkoutUrl}
     />
   );
 }
@@ -81,9 +82,12 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (details?.country && !country) setCountry(details.country);
   }, [details?.country, country]);
-  // Checkout takes payments: fetch Stripe.js now, beside the session the
-  // form waits for (the preview never does).
-  const publishableKey = details?.enabled ? details.publishableKey : null;
+  // Checkout takes payments on Stripe: fetch Stripe.js now, beside the session
+  // the form waits for (hosted MoR checkouts and previews never load Stripe.js).
+  const publishableKey =
+    details?.enabled && details.mode !== "hosted"
+      ? details.publishableKey
+      : null;
   useEffect(() => {
     if (publishableKey) void stripeFor(publishableKey).catch(() => null);
   }, [publishableKey]);

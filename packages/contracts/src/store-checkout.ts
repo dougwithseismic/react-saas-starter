@@ -251,7 +251,11 @@ export type ShipCountry = z.infer<typeof shipCountrySchema>;
 /** What the checkout page needs before it starts a session. Public. */
 export const checkoutInfoSchema = z.object({
   enabled: z.boolean(),
-  /** Stripe's publishable key, for Stripe.js; null while checkout is off. */
+  /** `"embedded"` for Stripe Embedded Checkout; `"hosted"` for Paddle, Lemon Squeezy & Whop (PRD 181). */
+  mode: z.enum(["embedded", "hosted"]).optional(),
+  /** Active payment provider id (`stripe`, `stripe_managed`, `paddle`, `lemonsqueezy`, `whop`). */
+  provider: z.string().optional(),
+  /** Stripe's publishable key, for Stripe.js; null while checkout is off or hosted. */
   publishableKey: z.string().nullable(),
   /**
    * Where the store ships, by name; null when it ships anywhere (no zones),
@@ -316,9 +320,11 @@ export const checkoutStartSchema = z.object({
 export type CheckoutStart = z.infer<typeof checkoutStartSchema>;
 
 export const checkoutSessionSchema = z.object({
-  /** Stripe's embedded checkout mounts with this. */
+  /** Stripe's embedded checkout mounts with this (empty string when `checkoutUrl` is used). */
   clientSecret: z.string(),
   publishableKey: z.string(),
+  /** Hosted checkout redirect URL for Paddle, Lemon Squeezy, or Whop (PRD 181). */
+  checkoutUrl: z.url().optional(),
   orderId: z.string(),
   /** The cart as checkout charges it. */
   cart: cartSchema,

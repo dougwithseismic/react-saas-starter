@@ -745,7 +745,7 @@ Decouples every remaining billing, commerce, and readiness surface from Stripe s
 
 - [x] (shipping 2026-12-12, PR #401, no migration) PRD 179 — Provider-Agnostic Platform Readiness & Subscription Parity (`Admin → Setup`, `/status`, Automations, Organisations, `listInvoices`, `pauseSubscription`, `updateSeats`, `switchInterval`, and provider-aware Billing UI copy). Spec in `docs/prds/179-provider-agnostic-readiness-and-sub-parity.md`. L.
 - [x] (shipping 2026-12-12, PR #402, no migration) PRD 180 — Provider-Agnostic One-Time Checkout for Credit Top-Ups, Gift Memberships & Paid 1:1 Bookings/Packages across Paddle, Lemon Squeezy, and Whop with unified webhook fulfillment and refunds. Spec in `docs/prds/180-provider-agnostic-onetime-checkout.md`. L.
-- [ ] (queued after PRD 180, no migration) PRD 181 — Provider-Agnostic Store Checkout (Hosted MoR checkout for digital products, courses, bundles & tickets, server-applied discounts, webhook order fulfillment & refunds, `/checkout` hosted mode, and updated docs). Spec in `docs/prds/181-provider-agnostic-store-checkout.md`. L.
+- [x] (shipping 2026-12-12, PR #403, no migration) PRD 181 — Provider-Agnostic Store Checkout (Hosted MoR checkout for digital products, courses, bundles & tickets, server-applied discounts, webhook order fulfillment & refunds, `/checkout` hosted mode, and updated docs). Spec in `docs/prds/181-provider-agnostic-store-checkout.md`. L.
 
 ## UX
 - [x] (LIVE 2026-12-10 557fd94e9; seen verifying PRD 147 C2) The account-email canvas drew a button's `{{title}}` raw (the ticket and after-event emails): a button's words now show their sample ("Watch the replay"), checked in production.

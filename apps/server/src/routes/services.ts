@@ -593,6 +593,10 @@ export function resolveApiContext(
     logger,
     secret: env.BETTER_AUTH_SECRET,
     managedPaymentsEnabled: billing.providers.managedPaymentsEnabled,
+    hostedCheckout: Boolean(
+      billing.providers.activeMorAdapter()?.isConfigured(),
+    ),
+    provider: billing.providers.activeProvider,
   });
   const stockAlerts = createStockAlerts(db, {
     products: store,
