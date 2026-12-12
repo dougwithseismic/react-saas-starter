@@ -113,7 +113,7 @@ for it in `design-system/components.tsx`.
 - `apps/server/src/lib/scheduler.ts`: `createTaskScheduler` for overlap-guarded, `.unref()`ed periodic server tasks with leak-free `stopAll()` shutdown.
 - `apps/server/src/lib/registries.ts`: `createCacheRegistry`, `matchAnyRequest`, `matchAnyPath` and `anyAsync` registries used by `app.ts`.
 - `apps/server/src/modules/billing/wiring.ts`: `createWiredBilling` and `buildBillingHooks`, the single source of truth for billing's webhook listeners across `index.ts` and `app.ts`.
-- `apps/server/src/routes/index.ts`: the list of mounted modules.
+- `apps/server/src/routes/index.ts`: thin router composer applying ordered domain route registrars (`core-routes.ts`, `site-routes.ts`, `commerce-community-routes.ts`, `developer-routes.ts`) over the resolved context in `services.ts` and `types.ts`.
 - `apps/server/src/config/env.ts`: `environmentSchema`, every server variable.
 - `apps/server/src/modules/`: one folder per module (`routes.ts`, `service.ts`, helpers).
 - `apps/server/src/middleware/`: `authenticated`, `requireAdmin`, error handler, request log, rate limit.
@@ -137,7 +137,7 @@ for it in `design-system/components.tsx`.
    `OpenAPIHono<AppEnv>` with `defaultHook: invalidRequest<AppEnv>()`. Declare each route with
    `createRoute`, `tags`, `security: signedIn` and `errorResponse` entries.
 3. Guard paths with `app.use(path, authenticated(auth))` or `app.use(path, requireAdmin(auth))`.
-4. Mount it in `apps/server/src/routes/index.ts` with `.route("/api", ...)`.
+4. Mount it in the matching domain registrar under `apps/server/src/routes/` (`core-routes.ts`, `site-routes.ts`, `commerce-community-routes.ts`, or `developer-routes.ts`) with `.route("/api", ...)` (and wire its service default in `routes/services.ts` + `routes/types.ts`).
 
 ### Add a DTO
 
