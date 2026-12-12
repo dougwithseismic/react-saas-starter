@@ -2,6 +2,7 @@ import type { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../lib/context.js";
 import type { Logger } from "../lib/logger.js";
 import type { TaskScheduler } from "../lib/scheduler.js";
+import type { AdminApiKeys } from "../modules/admin-api/service.js";
 import type { Ads } from "../modules/ads/service.js";
 import type { Alerts } from "../modules/alerts/service.js";
 import type { Attribution } from "../modules/analytics/attribution.js";
@@ -217,6 +218,8 @@ export type ApiRoutesOptions = {
   health?: HealthService;
   // Credit / token wallet & prepaid top-up packs (PRD 169).
   credits?: Credits;
+  // Scoped Admin API keys (PRD 172).
+  adminApiKeys?: AdminApiKeys;
 };
 
 /** A cohesive domain registrar mounting a subset of routes onto the shared OpenAPIHono app. */

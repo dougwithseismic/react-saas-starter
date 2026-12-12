@@ -15,6 +15,7 @@ import {
 } from "@repo/contracts";
 import { z } from "zod";
 import type { AuditAlso, Session } from "../../lib/context.js";
+import type { AuthenticatedAdminApiKey } from "../admin-api/service.js";
 import type { McpRequestInfo } from "./mcp.js";
 
 /** Who is calling: the Better Auth session (or none) and the request's headers. */
@@ -28,6 +29,9 @@ export type AgentCaller = {
   // or webmcp), for its harness; admin only from an admin. MCP calls never
   // have one.
   client?: string | null;
+  // Set when an MCP call authenticates with a scoped Admin API key (PRD 172),
+  // constraining visible and callable tools to its granted scopes.
+  adminApiKey?: AuthenticatedAdminApiKey;
 };
 
 export type AgentToolContext<A extends AgentToolAudience> = {

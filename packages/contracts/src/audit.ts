@@ -678,6 +678,10 @@ export const auditActions = {
   "credits.adjusted": "Adjusted a workspace's credit balance",
   // Customer health radar & NPS (PRD 170).
   "health.refreshed": "Refreshed workspace health scores",
+  // Scoped Admin API keys (PRD 172).
+  "admin_api_key.created": "Created an admin API key",
+  "admin_api_key.revoked": "Revoked an admin API key",
+  "admin_api_key.revoked_all": "Revoked all active admin API keys",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
@@ -808,6 +812,8 @@ export const auditTargetTypes = [
   "feature_flag",
   // A public roadmap item (PRD 167).
   "roadmap_item",
+  // A scoped admin API key (PRD 172).
+  "admin_api_key",
 ] as const;
 export const auditTargetTypeSchema = z.enum(auditTargetTypes);
 export type AuditTargetType = z.infer<typeof auditTargetTypeSchema>;

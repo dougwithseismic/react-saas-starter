@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Scoped Admin API keys, dual-auth Admin API & scoped Admin MCP (PRD 172) · New
+- Admins can now mint least-privilege **Admin API keys** (`adm_live_...` / `adm_test_...`) with 16 fine-grained domain scopes (`admin:read`, `content:read/write`, `commerce:read/write`, `growth:read/write`, `billing:read`, `credits:write`, `users:read/write`, `analytics:read`, `ops:read/write`, `mcp:invoke`, and explicit `admin:destructive`), optional IPv4/IPv6 CIDR allowlists, expiry dates, and per-key sliding-window rate limits (`X-RateLimit-*` headers).
+- Programmatic callers can now authenticate against `/api/admin/*` REST routes and `POST /api/mcp` with `Authorization: Bearer adm_live_...`, with fail-closed scope and destructive-action enforcement, full audit-log attribution, session-only key management, and an emergency **Revoke all** kill switch.
+- Try it: **Admin → Developers → API Keys** (`/admin/developers?tab=api-keys`).
+
 ### Unified DataTables across Events, Newsletter, Audience, Affiliates, Links & Paywalls + Admin Select polish (PRD 171, part D2) · Improved
 - Migrated all remaining legacy `<Table>` surfaces across **Admin → Events** (`list`, `report`), **Admin → Newsletter** (`posts`, `results`, `sending`, `grow`, `recommendations`, `import`), **Admin → Audience** (`subscribers`, `enquiries`, `downloads`), **Admin → Affiliates → Commissions**, **Admin → Links** (`list`, `stats`, `rotation`), **Admin → Paywalls** (`overview`, `results`), **Admin → Agents** (`tools`, `recent calls`), and **Admin → Support → Import** onto `@repo/ui`'s `DataTable` with server pagination, loading skeletons, dense report tables, and preserved URL params, bulk selection, CSV exports, and drawers.
 - Replaced all remaining native HTML `<select>` controls across **Admin → Affiliates**, **Affiliate Groups**, **Agents Intents**, **Agent Jobs**, **Automations** (`conditions`, `people`, `admin`), **Admin → Docs** mobile page picker, **Admin → Community** (`page`, `join`, `profile-fields`), **Admin → Comments**, **Admin → Reviews**, **Admin → Events** (`list`, `editor`, `shared`), and **Admin → Newsletter** (`fields`) with accessible `@repo/ui` `Select` controls.

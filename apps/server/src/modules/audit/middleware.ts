@@ -295,6 +295,17 @@ export function auditChanges(auth: Auth, audit: Audit) {
     // What the route itself added (PRD 81, part B).
     const added = c.get("auditDetails");
     if (added) details = { ...details, ...added };
+    // Attribute scoped Admin API key writes immutably in the audit log (PRD 172).
+    const adminApiKey = c.get("adminApiKey");
+    if (adminApiKey) {
+      details = {
+        ...details,
+        actorType: "admin_api_key",
+        apiKeyId: adminApiKey.id,
+        apiKeyPrefix: adminApiKey.prefix,
+        apiKeyName: adminApiKey.name,
+      };
+    }
     delete details.userId;
     delete details.organizationId;
 

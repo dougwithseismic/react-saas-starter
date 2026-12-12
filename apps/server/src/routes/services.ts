@@ -2,6 +2,7 @@ import type { Database } from "@repo/db";
 import { type Environment, environmentSchema } from "../config/env.js";
 import { createLogger } from "../lib/logger.js";
 import { createAdmin } from "../modules/admin/service.js";
+import { createAdminApiKeys } from "../modules/admin-api/service.js";
 import { adsFromEnv } from "../modules/ads/index.js";
 import type { Affiliates } from "../modules/affiliates/service.js";
 import { createAgentJobs } from "../modules/agent-jobs/service.js";
@@ -372,6 +373,7 @@ export function resolveApiContext(
     orgApiKeys: givenOrgApiKeys,
     health: givenHealth,
     credits: givenCredits,
+    adminApiKeys: givenAdminApiKeys,
   } = options;
 
   const gate =
@@ -407,6 +409,12 @@ export function resolveApiContext(
       onEvent: (organizationId, event, data) => {
         void orgWebhooks.dispatch(organizationId, event, data);
       },
+    });
+  const adminApiKeys =
+    givenAdminApiKeys ??
+    createAdminApiKeys(db, {
+      production: env.NODE_ENV === "production",
+      logger,
     });
   community.connect({ mailReady, realtime });
   const eventRoom = createEventRoom(db, {
@@ -818,6 +826,7 @@ export function resolveApiContext(
     orgApiKeys,
     health,
     credits,
+    adminApiKeys,
     eventRoom,
     publicEvents,
     automationFlows,
