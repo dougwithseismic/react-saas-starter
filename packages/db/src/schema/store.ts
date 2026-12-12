@@ -40,6 +40,8 @@ export const storeProducts = pgTable(
     // store_bundle_items), course (PRD 99, part C1: `course_id`), page
     // (PRD 94, part C: `page_id`) or ticket (PRD 147, part B: `event_id`).
     kind: text("kind").notNull().default("physical"),
+    // Optional Stripe/MoR tax code (PRD 154), e.g. txcd_10501000 for courses.
+    taxCode: text("tax_code"),
     // A course product's course: paying for it opens the course. One
     // product per course, made from the course's page in Admin → Courses;
     // the price is the product's alone.

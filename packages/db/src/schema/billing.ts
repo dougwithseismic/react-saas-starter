@@ -22,6 +22,8 @@ export const billingCustomers = pgTable("billing_customers", {
     .primaryKey()
     .references(() => organization.id, { onDelete: "cascade" }),
   stripeCustomerId: text("stripe_customer_id").notNull().unique(),
+  provider: text("provider").default("stripe").notNull(),
+  providerCustomerId: text("provider_customer_id"),
   createdAt: at("created_at").defaultNow().notNull(),
 });
 
@@ -54,6 +56,7 @@ export const subscriptions = pgTable(
     organizationId: text("organization_id")
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
+    provider: text("provider").default("stripe").notNull(),
     stripeCustomerId: text("stripe_customer_id").notNull(),
     stripePriceId: text("stripe_price_id"),
     // Plan id from packages/contracts, or null for a price not in the config.
@@ -488,5 +491,29 @@ export const cancellationFeedback = pgTable(
   (t) => [
     index("cancellation_feedback_org_idx").on(t.organizationId, t.createdAt),
     index("cancellation_feedback_created_idx").on(t.createdAt),
+  ],
+);
+
+// Cross-provider Merchant of Record webhook events (PRD 176–178): idempotent
+// deduplication and audit trail for Paddle, Lemon Squeezy, Whop, and Stripe MoR.
+export const paymentProviderEvents = pgTable(
+  "payment_provider_events",
+  {
+    id: text("id").primaryKey(),
+    provider: text("provider").notNull(),
+    externalEventId: text("external_event_id").notNull(),
+    eventType: text("event_type").notNull(),
+    organizationId: text("organization_id"),
+    // "applied" | "ignored" | "failed"
+    status: text("status").default("applied").notNull(),
+    summary: text("summary").default("").notNull(),
+    receivedAt: at("received_at").defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("payment_provider_events_dedupe_uidx").on(
+      t.provider,
+      t.externalEventId,
+    ),
+    index("payment_provider_events_received_idx").on(t.receivedAt),
   ],
 );

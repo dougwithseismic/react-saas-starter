@@ -51,6 +51,8 @@ export interface BillingGateway {
     automaticTax?: boolean;
     /** Collect B2B VAT/GST/Tax IDs on Checkout (PRD 168, Part B). */
     taxIdCollection?: boolean;
+    /** Enable Stripe Managed Payments (Merchant of Record, PRD 154). */
+    managedPayments?: boolean;
   }): Promise<string>;
   /**
    * Syncs a workspace's B2B legal name, address and VAT/GST ID onto its
@@ -332,8 +334,8 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         userId: input.userId,
         plan: input.plan,
       };
-      const session = await stripe.checkout.sessions.create({
-        mode: "subscription",
+      const sessionParams = {
+        mode: "subscription" as const,
         customer: input.customerId,
         client_reference_id: input.organizationId,
         line_items: [
@@ -359,14 +361,24 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         ...(input.note
           ? { custom_text: { submit: { message: input.note } } }
           : {}),
-        ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+        ...(input.managedPayments
+          ? { managed_payments: { enabled: true } }
+          : input.automaticTax
+            ? { automatic_tax: { enabled: true } }
+            : {}),
         ...(input.taxIdCollection
           ? { tax_id_collection: { enabled: true } }
           : {}),
-        ...(input.automaticTax || input.taxIdCollection
-          ? { customer_update: { name: "auto", address: "auto" } }
+        ...(input.automaticTax || input.taxIdCollection || input.managedPayments
+          ? {
+              customer_update: {
+                name: "auto" as const,
+                address: "auto" as const,
+              },
+            }
           : {}),
-      });
+      } as Stripe.Checkout.SessionCreateParams;
+      const session = await stripe.checkout.sessions.create(sessionParams);
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;
     },
@@ -858,6 +870,8 @@ export type StoreSessionInput = {
   /** Stripe Tax works the tax out; prices include it or have it added. */
   automaticTax: boolean;
   pricesIncludeTax: boolean;
+  /** Enable Stripe Managed Payments (Merchant of Record) for eligible digital carts (PRD 154). */
+  managedPayments?: boolean;
   /**
    * The coupon of the discount code in the cart, checked by the server.
    * Checkout takes no code typed into Stripe's form.
@@ -1135,7 +1149,11 @@ export function createStripeStoreCheckout(
                 : {}),
             }
           : {}),
-        ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+        ...(input.managedPayments
+          ? { managed_payments: { enabled: true } }
+          : input.automaticTax
+            ? { automatic_tax: { enabled: true } }
+            : {}),
         // Only the code the server checked, as its coupon: no field in
         // Stripe's form, so affiliate and plan codes never work here.
         ...(input.coupon && !subscription && !plan

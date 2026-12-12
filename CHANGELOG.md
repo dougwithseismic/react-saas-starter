@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Pluggable Payment Providers & Stripe Managed Payments (MoR) foundation (PRD 176, PRD 154 part A) · New
+- Added a pluggable `PaymentProviderAdapter` architecture (`PAYMENT_PROVIDER=stripe|stripe_managed|paddle|lemonsqueezy|whop`) with provider-agnostic normalized billing events, idempotent webhook ingestion (`payment_provider_events`, migration `0190_payment-providers.sql`), and unified `POST /api/billing/webhooks/:provider` routing.
+- Added **Stripe Managed Payments (Merchant of Record)** support (`STRIPE_MANAGED_PAYMENTS=on` or `PAYMENT_PROVIDER=stripe_managed`) on SaaS plan checkouts and eligible digital store carts, with pure mixed-cart eligibility checks that automatically fall back to standard Stripe Checkout for physical goods, event tickets, coaching/bookings, or instalment payment plans.
+- Added the **Admin → Subscriptions → Payment providers** tab (`/admin/subscriptions?tab=providers`) showing the active provider, MoR status, configuration checklist, copyable webhook URLs for all 5 providers, and recent normalized webhook deliveries.
+- Try it: **Admin → Subscriptions → Payment providers** (`/admin/subscriptions?tab=providers`).
+
 ### Customer & Organisation MCP Server (`/api/v1/mcp`) + 18-tool suite (PRD 174) · New
 - Launched an isolated, tenant-pinned **Customer MCP Server** at `POST /api/v1/mcp` (Streamable HTTP JSON-RPC 2.0 across `2026-07-28` and `2025-11-25`) authenticated with `org_live_...` / `org_test_...` API keys, with zero admin tool exposure, scope-filtered `tools/list`, DNS-rebinding origin checks, per-key rate limits, and `apiCalls` metering.
 - Shipped 18 built-in customer/organisation tools covering Workspace, Members, Billing, Credits (including idempotent `spend_credits`), Feature Flags, Roadmap, Published Catalog (Store, Courses, Events, Bookings), and SSRF-guarded Webhooks (with signing secrets redacted).

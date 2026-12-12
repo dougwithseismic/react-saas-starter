@@ -5,6 +5,7 @@ import {
   adminLiveSchema,
   adminOrganisationListSchema,
   adminOverviewSchema,
+  adminPaymentProvidersOverviewSchema,
   adminProfileSchema,
   adminRetentionReportSchema,
   adminSubscriptionListSchema,
@@ -207,6 +208,16 @@ export const retentionReportOptions = queryOptions({
     api(
       "/api/admin/subscriptions/retention",
       adminRetentionReportSchema,
+      signal,
+    ),
+});
+
+export const paymentProvidersOptions = queryOptions({
+  queryKey: [...adminKey, "subscriptions", "providers"],
+  queryFn: ({ signal }) =>
+    api(
+      "/api/admin/subscriptions/providers",
+      adminPaymentProvidersOverviewSchema,
       signal,
     ),
 });

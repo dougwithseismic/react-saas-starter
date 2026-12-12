@@ -1,5 +1,6 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  adminPaymentProvidersOverviewSchema,
   adminRetentionReportSchema,
   billingPlansSchema,
   billingPortalInputSchema,
@@ -10,6 +11,7 @@ import {
   checkoutInputSchema,
   errorResponseSchema,
   invoiceListSchema,
+  morWebhookProviderIdSchema,
   retentionActionInputSchema,
   retentionActionResultSchema,
   yearlySwitchSchema,
@@ -66,6 +68,7 @@ export function billingRoutes(auth: Auth, billing: Billing) {
   });
   routes.use("/organizations/*", authenticated(auth));
   routes.use("/admin/subscriptions/retention", requireAdmin(auth));
+  routes.use("/admin/subscriptions/providers", requireAdmin(auth));
   // Site pricing cards and paywalls ask which plans are sold yearly.
   routes.use("/billing/plans", rateLimit({ limit: 120, windowMs: 60_000 }));
   // Stripe calls this with a signed raw body; it is not a browser endpoint.
@@ -84,6 +87,31 @@ export function billingRoutes(auth: Auth, billing: Billing) {
       );
     const result = await billing.receiveWebhook(await c.req.text(), signature);
     return c.json({ received: true, duplicate: result.duplicate }, 200);
+  });
+  // Pluggable MoR webhook endpoints (Paddle, Lemon Squeezy, Whop, PRD 176–178).
+  routes.post("/billing/webhooks/:provider", async (c) => {
+    const parsed = morWebhookProviderIdSchema.safeParse(
+      c.req.param("provider"),
+    );
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: {
+            code: "UNKNOWN_PROVIDER",
+            message: "Unknown payment provider webhook",
+            requestId: c.get("requestId"),
+          },
+        },
+        404,
+      );
+    }
+    const rawBody = await c.req.text();
+    const result = await billing.providers.receiveWebhook(
+      parsed.data,
+      rawBody,
+      c.req.raw.headers,
+    );
+    return c.json(result, 200);
   });
   return routes
     .openapi(
@@ -407,5 +435,25 @@ export function billingRoutes(auth: Auth, billing: Billing) {
         },
       }),
       async (c) => c.json(await billing.retention.adminReport(), 200),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/subscriptions/providers",
+        tags: ["Admin"],
+        security,
+        summary:
+          "Payment providers & Merchant of Record overview (PRD 154, PRD 176)",
+        responses: {
+          200: {
+            description:
+              "Active payment provider, MoR status, configuration checklist for all 5 providers, and recent webhook events",
+            content: json(adminPaymentProvidersOverviewSchema),
+          },
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) => c.json(await billing.providers.adminOverview(), 200),
     );
 }
