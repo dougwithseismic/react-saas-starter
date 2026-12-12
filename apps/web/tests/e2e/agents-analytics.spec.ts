@@ -819,16 +819,16 @@ test("intents group what agents said, and an admin marks what was missing", asyn
   // Built asks which tool it became; the mark shows once saved.
   await unknown
     .getByRole("combobox", { name: "Mark the create_page tool" })
-    .selectOption("built");
-  await unknown
-    .getByRole("combobox", { name: "The tool it became" })
-    .selectOption("create_page");
+    .click();
+  await page.getByRole("option", { name: "Built", exact: true }).click();
+  await unknown.getByRole("combobox", { name: "The tool it became" }).click();
+  await page.getByRole("option", { name: "create_page", exact: true }).click();
   await unknown.getByRole("button", { name: "Save" }).click();
   await expect(unknown.getByText(/^Built as/)).toBeVisible();
   expect(patches).toEqual([{ status: "built", builtTool: "create_page" }]);
   await expect(
     unknown.getByRole("combobox", { name: "Mark the create_page tool" }),
-  ).toHaveValue("built");
+  ).toContainText("Built");
 
   // Nothing spills sideways on a phone.
   if (isMobile) {

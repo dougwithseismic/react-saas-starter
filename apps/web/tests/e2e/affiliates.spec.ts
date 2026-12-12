@@ -832,7 +832,10 @@ test("an admin makes a group and lands on its own address", async ({
   await page.getByLabel(/Members can make coupon codes/).check();
   await page.getByLabel("Percent off for the customer").fill("20");
   await page.getByLabel(/Months it lasts/).fill("3");
-  await page.getByLabel("How people join").selectOption("auto");
+  await page.getByLabel("How people join").click();
+  await page
+    .getByRole("option", { name: "Approved on applying", exact: true })
+    .click();
   await page.getByRole("button", { name: "Make group" }).click();
   await expect(page).toHaveURL(/tab=groups&group=g_creators/);
   await expect(page.getByRole("heading", { name: "Creators" })).toBeVisible();

@@ -296,8 +296,10 @@ test("an admin adds a schedule, runs it now, reads a job and cancels one", async
   await form
     .getByLabel("Instructions for your agent")
     .fill("Draft the weekly digest.");
-  await form.getByLabel("Day").selectOption({ label: "Wednesday" });
-  await form.getByLabel("At").selectOption({ label: "09:00 UTC" });
+  await form.getByLabel("Day").click();
+  await page.getByRole("option", { name: "Wednesday", exact: true }).click();
+  await form.getByLabel("At").click();
+  await page.getByRole("option", { name: "09:00 UTC", exact: true }).click();
   await form.getByRole("button", { name: "Add schedule" }).click();
   await expect(form).toBeHidden();
   expect(writes[0]).toEqual({

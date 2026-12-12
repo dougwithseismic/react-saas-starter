@@ -348,16 +348,22 @@ export function DataTable<TData extends RowData>({
                 {headerGroup.headers.map((header) => {
                   const sortable = header.column.getCanSort();
                   const sorted = header.column.getIsSorted();
-                  const ariaSort = sortable
-                    ? sorted === "asc"
-                      ? "ascending"
-                      : sorted === "desc"
-                        ? "descending"
-                        : "none"
-                    : undefined;
                   const colMeta = header.column.columnDef.meta as
-                    | { className?: string; headerClassName?: string }
+                    | {
+                        className?: string;
+                        headerClassName?: string;
+                        ariaSort?: "ascending" | "descending" | "none";
+                      }
                     | undefined;
+                  const ariaSort =
+                    colMeta?.ariaSort ??
+                    (sortable
+                      ? sorted === "asc"
+                        ? "ascending"
+                        : sorted === "desc"
+                          ? "descending"
+                          : "none"
+                      : undefined);
                   return (
                     <TableHead
                       key={header.id}
@@ -466,7 +472,19 @@ export function DataTable<TData extends RowData>({
                       aria-selected={selected || undefined}
                       tabIndex={onRowClick ? 0 : undefined}
                       onClick={
-                        onRowClick ? () => onRowClick(row.original) : undefined
+                        onRowClick
+                          ? (event) => {
+                              if (
+                                event.target !== event.currentTarget &&
+                                (event.target as HTMLElement).closest(
+                                  "a,button,input,select,textarea,details,summary",
+                                )
+                              ) {
+                                return;
+                              }
+                              onRowClick(row.original);
+                            }
+                          : undefined
                       }
                       onKeyDown={
                         onRowClick

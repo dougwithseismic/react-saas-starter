@@ -587,7 +587,10 @@ test("an admin asks a question before people join, and adds a profile field", as
     .fill("What do you sell?");
   await expect(joining.getByRole("alert")).toHaveCount(0);
   // Put right, the next thing missing waits for Save again.
-  await joining.getByLabel("Answer", { exact: true }).selectOption("choice");
+  await joining.getByLabel("Answer", { exact: true }).click();
+  await page
+    .getByRole("option", { name: "One of a list", exact: true })
+    .click();
   await joining.getByLabel("Answers to choose from").fill("Prints");
   await expect(joining.getByRole("alert")).toHaveCount(0);
   await joining.getByRole("button", { name: "Save" }).click();
@@ -617,7 +620,10 @@ test("an admin asks a question before people join, and adds a profile field", as
   await card.getByRole("button", { name: "Add a field" }).click();
   const dialog = page.getByRole("dialog", { name: "New field" });
   await dialog.getByLabel("Name").fill("Stage");
-  await dialog.getByLabel("Answer").selectOption("choice");
+  await dialog.getByLabel("Answer").click();
+  await page
+    .getByRole("option", { name: "One of a list", exact: true })
+    .click();
   await dialog.getByRole("button", { name: "Add field" }).click();
   await expect(dialog.getByRole("alert")).toHaveText(
     "Give at least two answers to choose from",

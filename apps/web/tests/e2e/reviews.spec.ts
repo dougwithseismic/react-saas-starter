@@ -842,9 +842,10 @@ test("an admin filters reviews, hides one with a reason and shows it again", asy
   expect(await overflowsSideways(page)).toBe(false);
 
   // By thing, in the address.
+  await page.getByRole("combobox", { name: "What it's of" }).click();
   await page
-    .getByRole("combobox", { name: "What it's of" })
-    .selectOption({ label: "Pricing basics (1)" });
+    .getByRole("option", { name: "Pricing basics (1)", exact: true })
+    .click();
   await expect(page).toHaveURL(/of=course%3Ac1/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
   expect(state.queries.at(-1)).toContain("kind=course");
@@ -871,15 +872,14 @@ test("an admin filters reviews, hides one with a reason and shows it again", asy
   await page.screenshot({ path: test.info().outputPath("admin-reviews.png") });
 
   // By state, in the address.
-  await page
-    .getByRole("combobox", { name: "State" })
-    .selectOption({ label: "Hidden (1)" });
+  await page.getByRole("combobox", { name: "State" }).click();
+  await page.getByRole("option", { name: "Hidden (1)", exact: true }).click();
   await expect(page).toHaveURL(/state=hidden/);
   await expect(list.getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("combobox", { name: "State" })).toHaveValue(
-    "hidden",
+  await expect(page.getByRole("combobox", { name: "State" })).toContainText(
+    "Hidden (1)",
   );
   expect(await overflowsSideways(page)).toBe(false);
 

@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
-/** Set to `true` after Parts C and D1 are merged to guard all admin folders. */
-const ADMIN_GUARD_ALL = false;
+/** Full admin guard active across every migrated admin folder (PRD 171 complete). */
+const ADMIN_GUARD_ALL = true;
 
 /** Full set of admin directories guarded when `ADMIN_GUARD_ALL` is enabled. */
 const ADMIN_GUARD_DIRS = [
@@ -27,18 +27,27 @@ const ADMIN_GUARD_DIRS = [
   "features/comments",
   "features/community/admin",
   "features/courses/admin",
+  "features/credits/admin",
   "features/email/admin",
+  "features/email/campaigns",
   "features/events/admin",
   "features/feeds/admin",
+  "features/flags/admin",
   "features/forms/admin",
   "features/glossary/admin",
   "features/health/admin",
+  "features/licenses",
   "features/links",
+  "features/media",
   "features/newsletter/admin",
   "features/paywalls",
   "features/reviews",
+  "features/roadmap/admin",
   "features/store/admin",
 ] as const;
+
+/** Non-admin public site forms inside mixed feature folders. */
+const PUBLIC_EXCLUSIONS = new Set(["features/audience/contact-form.tsx"]);
 
 /** All 34 admin files owned and cleaned in PRD 171 Part D2. */
 const PART_D2_ADMIN_FILES = [
@@ -103,9 +112,9 @@ function collectTsx(relDir: string): string[] {
 
 function guardedFiles(): string[] {
   if (!ADMIN_GUARD_ALL) return [...PART_D2_ADMIN_FILES];
-  return [
-    ...new Set(ADMIN_GUARD_DIRS.flatMap((dir) => collectTsx(dir))),
-  ].sort();
+  return [...new Set(ADMIN_GUARD_DIRS.flatMap((dir) => collectTsx(dir)))]
+    .filter((file) => !PUBLIC_EXCLUSIONS.has(file))
+    .sort();
 }
 
 describe("PRD 171 admin table and select regression guard", () => {

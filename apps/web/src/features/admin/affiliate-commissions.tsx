@@ -304,27 +304,28 @@ export function CommissionsTab() {
         cell: ({ row }) => {
           const item = row.original;
           return (
-            <span
-              ref={(el) => {
-                const tr = el?.closest("tr");
-                if (tr) tr.setAttribute("data-commission", item.id);
-              }}
-            >
-              <Checkbox
-                aria-label={`Pick the ${formatMoney(item.amount, item.currency)} commission for ${item.affiliate.name}`}
-                checked={picked.has(item.id)}
-                onClick={(event) => event.stopPropagation()}
-                onCheckedChange={(value) =>
-                  setPicked((prev) => withIds(prev, [item.id], value === true))
-                }
-              />
-            </span>
+            <Checkbox
+              aria-label={`Pick the ${formatMoney(item.amount, item.currency)} commission for ${item.affiliate.name}`}
+              checked={picked.has(item.id)}
+              onClick={(event) => event.stopPropagation()}
+              onCheckedChange={(value) =>
+                setPicked((prev) => withIds(prev, [item.id], value === true))
+              }
+            />
           );
         },
       }),
       commissionCol.display({
         id: "affiliate",
         enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "affiliate"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
         header: () => (
           <SortHeader column="affiliate" {...{ sort, dir, sortBy }} />
         ),
@@ -376,6 +377,14 @@ export function CommissionsTab() {
       commissionCol.display({
         id: "amount",
         enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "amount"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
         header: () => (
           <div className="text-right">
             <SortHeader column="amount" {...{ sort, dir, sortBy }} />
@@ -428,6 +437,14 @@ export function CommissionsTab() {
       commissionCol.display({
         id: "status",
         enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "status"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
         header: () => <SortHeader column="status" {...{ sort, dir, sortBy }} />,
         cell: ({ row }) => {
           const item = row.original;
@@ -458,6 +475,14 @@ export function CommissionsTab() {
       commissionCol.display({
         id: "earned",
         enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "earned"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
         header: () => <SortHeader column="earned" {...{ sort, dir, sortBy }} />,
         cell: ({ row }) => (
           <span className="whitespace-nowrap">
@@ -548,6 +573,7 @@ export function CommissionsTab() {
                 data={rows}
                 columns={columns}
                 getRowId={(row) => row.id}
+                getRowProps={(row) => ({ "data-commission": row.id })}
                 ariaLabel="Affiliate commissions"
                 loading={list.isPending || list.isFetching}
                 pageSizeOptions={commissionPageSizes}

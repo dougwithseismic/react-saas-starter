@@ -277,17 +277,7 @@ export default function AdminLinksPage() {
         cell: ({ row }) => {
           const link = row.original;
           return (
-            <span
-              ref={(el) => {
-                const tr = el?.closest("tr");
-                if (!tr) return;
-                tr.setAttribute("data-link-row", link.key);
-                const onEnter = () => prefetch(link.id);
-                tr.addEventListener("mouseenter", onEnter);
-                return () => tr.removeEventListener("mouseenter", onEnter);
-              }}
-              className="grid min-w-0 max-w-80 gap-0.5"
-            >
+            <span className="grid min-w-0 max-w-80 gap-0.5">
               <span className="flex min-w-0 items-center gap-2">
                 <span className="truncate text-foreground">
                   {linkName(link)}
@@ -320,6 +310,7 @@ export default function AdminLinksPage() {
       }),
       linkCol.accessor("destination", {
         header: "Goes to",
+        meta: { className: "max-md:hidden" },
         cell: ({ row }) => (
           <span className="block max-w-64 text-muted-foreground">
             <Destination link={row.original} />
@@ -329,6 +320,7 @@ export default function AdminLinksPage() {
       linkCol.accessor((link) => link.recent.clicks, {
         id: "clicks",
         header: () => <span className="block text-right">Clicks</span>,
+        meta: { className: "w-24 text-right" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             {count(info.getValue())}
@@ -338,6 +330,7 @@ export default function AdminLinksPage() {
       linkCol.accessor((link) => link.recent.scans, {
         id: "scans",
         header: () => <span className="block text-right">Scans</span>,
+        meta: { className: "w-24 text-right max-sm:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             {count(info.getValue())}
@@ -347,6 +340,7 @@ export default function AdminLinksPage() {
       linkCol.accessor((link) => link.recent.revenue, {
         id: "revenue",
         header: () => <span className="block text-right">Revenue</span>,
+        meta: { className: "w-32 text-right max-sm:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             {moneyText(info.getValue())}
@@ -598,6 +592,10 @@ export default function AdminLinksPage() {
               data={links}
               columns={columns}
               getRowId={(link) => link.id}
+              getRowProps={(link) => ({
+                "data-link-row": link.key,
+                onMouseEnter: () => prefetch(link.id),
+              })}
               pageSize={10}
               ariaLabel="Short links"
               loading={list.isPending || list.isFetching}
