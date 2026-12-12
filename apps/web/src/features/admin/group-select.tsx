@@ -1,6 +1,16 @@
 import type { AffiliateGroup } from "@repo/contracts";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
 import { groupsOptions } from "../affiliates/queries";
+
+const emptyGroup = "__empty__";
 
 type GroupSelectProps = {
   value: string;
@@ -13,7 +23,7 @@ type GroupSelectProps = {
   disabled?: boolean;
 };
 
-// A <select> of the groups that take new members: archived ones are left
+// A group picker for groups that take new members: archived ones are left
 // out unless one is already chosen.
 export function GroupSelect({
   groups,
@@ -24,29 +34,39 @@ export function GroupSelect({
   hideDefault = false,
   disabled = false,
 }: GroupSelectProps & { groups: AffiliateGroup[] }) {
+  const id = useId();
   const options = groups.filter(
     (group) =>
       (!group.archivedAt || group.id === value) &&
       !(hideDefault && group.isDefault),
   );
+  const selected =
+    value === "" && emptyLabel !== undefined ? emptyGroup : value;
   return (
-    <label>
-      {label}
-      <select
-        value={value}
+    <div className="grid gap-1">
+      <label htmlFor={id}>{label}</label>
+      <Select
+        value={selected || undefined}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
+        onValueChange={(next) => onChange(next === emptyGroup ? "" : next)}
       >
-        {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
-        {options.map((group) => (
-          <option key={group.id} value={group.id}>
-            {group.name}
-            {group.isDefault && !hideDefault ? " (default)" : ""} —{" "}
-            {group.effective.commissionPercent}%
-          </option>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger id={id} className="w-full min-w-44">
+          <SelectValue placeholder={emptyLabel ?? label} />
+        </SelectTrigger>
+        <SelectContent>
+          {emptyLabel !== undefined && (
+            <SelectItem value={emptyGroup}>{emptyLabel}</SelectItem>
+          )}
+          {options.map((group) => (
+            <SelectItem key={group.id} value={group.id}>
+              {group.name}
+              {group.isDefault && !hideDefault ? " (default)" : ""} —{" "}
+              {group.effective.commissionPercent}%
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

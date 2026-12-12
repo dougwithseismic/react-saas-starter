@@ -20,7 +20,16 @@ import {
   mcpCapabilityStatuses,
   mcpCapabilityStatusLabels,
 } from "@repo/contracts";
-import { Badge, Button, Feedback } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  Feedback,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import {
   type UseQueryResult,
   useMutation,
@@ -221,6 +230,8 @@ const statusVariants: Record<
   "tint" | "success" | "neutral"
 > = { planned: "tint", built: "success", wont_do: "neutral" };
 
+const noTool = "__none__";
+
 function Mark({
   group,
   readOnly,
@@ -254,39 +265,53 @@ function Mark({
   return (
     <div className="grid gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label={`Mark ${label}`}
-          className="w-auto min-w-32"
+        <Select
           value={building ? "built" : group.status}
           disabled={readOnly || mark.isPending}
-          onChange={(event) => {
-            const status = event.target.value as McpCapabilityStatus;
+          onValueChange={(next) => {
+            const status = next as McpCapabilityStatus;
             if (status === "built") return setBuilding(true);
             setBuilding(false);
             mark.mutate({ status });
           }}
         >
-          {mcpCapabilityStatuses.map((status) => (
-            <option key={status} value={status}>
-              {mcpCapabilityStatusLabels[status]}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger
+            aria-label={`Mark ${label}`}
+            className="w-auto min-w-32"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {mcpCapabilityStatuses.map((status) => (
+              <SelectItem key={status} value={status}>
+                {mcpCapabilityStatusLabels[status]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {building && (
           <>
-            <select
-              aria-label="The tool it became"
-              className="w-auto min-w-40 max-w-56"
-              value={builtTool}
-              onChange={(event) => setBuiltTool(event.target.value)}
+            <Select
+              value={builtTool || noTool}
+              onValueChange={(next) =>
+                setBuiltTool(next === noTool ? "" : next)
+              }
             >
-              <option value="">No tool named</option>
-              {tools?.map((tool) => (
-                <option key={tool.name} value={tool.name}>
-                  {tool.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="The tool it became"
+                className="w-auto min-w-40 max-w-56"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={noTool}>No tool named</SelectItem>
+                {tools?.map((tool) => (
+                  <SelectItem key={tool.name} value={tool.name}>
+                    {tool.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <Button
               variant="primary"
               disabled={mark.isPending}

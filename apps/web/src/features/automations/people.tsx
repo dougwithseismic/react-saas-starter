@@ -10,7 +10,16 @@ import {
   flowPlaces,
   flowRunStatuses,
 } from "@repo/contracts";
-import { Badge, Button, SettingsCard } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  SettingsCard,
+} from "@repo/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useId } from "react";
@@ -93,6 +102,9 @@ function PersonRow({ person, step }: { person: FlowRun; step: string | null }) {
   );
 }
 
+const allStatuses = "__all__";
+const anyStep = "__any__";
+
 export function PeopleCard({
   flowId,
   steps,
@@ -133,48 +145,57 @@ export function PeopleCard({
             <label htmlFor={ids.status} className="text-foreground">
               Status
             </label>
-            <select
-              id={ids.status}
-              className="w-full min-w-0"
-              value={search.status ?? ""}
-              onChange={(event) =>
+            <Select
+              value={search.status ?? allStatuses}
+              onValueChange={(value) =>
                 setFilter({
-                  status: (event.target.value || undefined) as
-                    | FlowRun["status"]
-                    | undefined,
+                  status:
+                    value === allStatuses
+                      ? undefined
+                      : (value as FlowRun["status"]),
                 })
               }
             >
-              <option value="">Everyone</option>
-              {flowRunStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {statusLabels[status]}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.status} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allStatuses}>Everyone</SelectItem>
+                {flowRunStatuses.map((status) => (
+                  <SelectItem key={status} value={status}>
+                    {statusLabels[status]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="grid gap-1.5">
             <label htmlFor={ids.step} className="text-foreground">
               Step
             </label>
-            <select
-              id={ids.step}
-              className="w-full min-w-0"
-              value={search.step ?? ""}
-              onChange={(event) =>
-                setFilter({ step: event.target.value || undefined })
+            <Select
+              value={search.step ?? anyStep}
+              onValueChange={(value) =>
+                setFilter({ step: value === anyStep ? undefined : value })
               }
             >
-              <option value="">Any step</option>
-              {places.map((place) => (
-                <option key={place.step.id} value={place.step.id}>
-                  {stepName(place)}
-                </option>
-              ))}
-              {unknownStep && (
-                <option value={search.step}>A step that's been removed</option>
-              )}
-            </select>
+              <SelectTrigger id={ids.step} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={anyStep}>Any step</SelectItem>
+                {places.map((place) => (
+                  <SelectItem key={place.step.id} value={place.step.id}>
+                    {stepName(place)}
+                  </SelectItem>
+                ))}
+                {unknownStep && search.step && (
+                  <SelectItem value={search.step}>
+                    A step that's been removed
+                  </SelectItem>
+                )}
+              </SelectContent>
+            </Select>
           </div>
         </div>
         {people.isPending ? (

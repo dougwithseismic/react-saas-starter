@@ -580,14 +580,18 @@ test("an admin turns on the weekly report, picks channels, sends a test and read
 
   // A webhook from Integrations.
   await channels.getByRole("switch", { name: "Webhook" }).click();
-  await page.getByLabel("Webhook endpoint").selectOption("whe_1");
+  await page.getByLabel("Webhook endpoint").click();
+  await page
+    .getByRole("option", { name: "Zapier (hooks.zapier.com/…/catch)" })
+    .click();
   await expect
     .poll(() => api.patches.at(-1))
     .toEqual({
       channels: { webhook: { endpointId: "whe_1" } },
     });
 
-  await page.getByLabel("Day").selectOption("Tuesday");
+  await page.getByLabel("Day").click();
+  await page.getByRole("option", { name: "Tuesday", exact: true }).click();
   await expect
     .poll(() => api.patches.at(-1))
     .toEqual({ schedule: { weekday: 2, hour: 8 } });
@@ -802,13 +806,14 @@ test("an admin runs the site audit, watches it go, and opens each problem in the
   ).toBeVisible();
 
   // The stale-content nudge's threshold saves at once.
+  await page.getByRole("combobox", { name: "Pages to refresh" }).click();
   await page
-    .getByRole("combobox", { name: "Pages to refresh" })
-    .selectOption("365");
+    .getByRole("option", { name: "1 year (365 days)", exact: true })
+    .click();
   await expect.poll(() => api.patches.at(-1)).toEqual({ staleDays: 365 });
   await expect(
     page.getByRole("combobox", { name: "Pages to refresh" }),
-  ).toHaveValue("365");
+  ).toContainText("1 year (365 days)");
 
   // The run is logged, with nothing sent while no channel is on.
   const log = page.getByRole("table", { name: "Runs" });

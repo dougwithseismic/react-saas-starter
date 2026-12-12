@@ -21,6 +21,8 @@ import {
   Badge,
   Button,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -31,12 +33,6 @@ import {
   PrefixedInput,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -50,13 +46,13 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { ApiError } from "../../lib/auth-client";
 import { queryClient } from "../../lib/query-client";
 import { ExportLink } from "../admin/export-link";
-import { ClickableRow, EmptyRow, ListToolbar } from "../admin/list";
+import { ListToolbar } from "../admin/list";
 import { GridCard, GridSection } from "../admin/pages-grid";
 import { count } from "../experiments/queries";
 import { DestinationPicker } from "./destination";
@@ -235,6 +231,8 @@ function Destination({ link }: { link: ShortLink }) {
 const prefetch = (linkId: string) =>
   void queryClient.prefetchQuery(linkOptions(linkId));
 
+const linkCol = createDataTableColumnHelper<ShortLink>();
+
 export default function AdminLinksPage() {
   const search = useSearch({ from: "/admin/links" });
   const go = useNavigate({ from: "/admin/links" });
@@ -271,6 +269,87 @@ export default function AdminLinksPage() {
   const broken = links.filter((link) => link.health.state === "broken").length;
   // Links whose variant pin opens the page as published now (PRD 149).
   const stalePins = links.filter((link) => link.pinProblem).length;
+  const columns = useMemo(
+    () => [
+      linkCol.accessor((link) => linkName(link), {
+        id: "link",
+        header: "Link",
+        cell: ({ row }) => {
+          const link = row.original;
+          return (
+            <span className="grid min-w-0 max-w-80 gap-0.5">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-foreground">
+                  {linkName(link)}
+                </span>
+                <AffiliateBadge link={link} />
+                <LinkState link={link} />
+                {link.tags.slice(0, 2).map((tag) => (
+                  <Badge key={tag} variant="neutral" className="max-lg:hidden">
+                    {tag}
+                  </Badge>
+                ))}
+              </span>
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
+                  {shortText(link.url)}
+                </span>
+                <CopyIcon
+                  text={link.url}
+                  label={`Copy ${shortText(link.url)}`}
+                  className="size-5"
+                />
+              </span>
+              {/* On a phone, where it goes sits under the link. */}
+              <span className="text-(--fr-text-muted) md:hidden">
+                <Destination link={link} />
+              </span>
+            </span>
+          );
+        },
+      }),
+      linkCol.accessor("destination", {
+        header: "Goes to",
+        meta: { className: "max-md:hidden" },
+        cell: ({ row }) => (
+          <span className="block max-w-64 text-muted-foreground">
+            <Destination link={row.original} />
+          </span>
+        ),
+      }),
+      linkCol.accessor((link) => link.recent.clicks, {
+        id: "clicks",
+        header: () => <span className="block text-right">Clicks</span>,
+        meta: { className: "w-24 text-right" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      linkCol.accessor((link) => link.recent.scans, {
+        id: "scans",
+        header: () => <span className="block text-right">Scans</span>,
+        meta: { className: "w-24 text-right max-sm:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      linkCol.accessor((link) => link.recent.revenue, {
+        id: "revenue",
+        header: () => <span className="block text-right">Revenue</span>,
+        meta: { className: "w-32 text-right max-sm:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {moneyText(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -508,98 +587,39 @@ export default function AdminLinksPage() {
             )}
           </div>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Link</TableHead>
-                <TableHead className="max-md:hidden">Goes to</TableHead>
-                <TableHead className="w-24 text-right">Clicks</TableHead>
-                <TableHead className="w-24 text-right max-sm:hidden">
-                  Scans
-                </TableHead>
-                <TableHead className="w-32 text-right max-sm:hidden">
-                  Revenue
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.data && links.length === 0 && (
-                <EmptyRow columns={5}>
-                  {filtered ? (
-                    "No links match."
-                  ) : empty ? (
-                    empty
-                  ) : (
-                    <span className="grid justify-items-center gap-3">
-                      Short links you can print, share and change later. Each
-                      has a QR code, and counts what it brings in.
-                      {!readOnly && (
-                        <Button onClick={() => setCreating(true)}>
-                          <Plus />
-                          New link
-                        </Button>
-                      )}
-                    </span>
-                  )}
-                </EmptyRow>
-              )}
-              {links.map((link) => (
-                <ClickableRow
-                  key={link.id}
-                  data-link-row={link.key}
-                  onActivate={() => open(link)}
-                  onMouseEnter={() => prefetch(link.id)}
-                >
-                  <TableCell className="max-w-0">
-                    <span className="grid min-w-0 gap-0.5">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-foreground">
-                          {linkName(link)}
-                        </span>
-                        <AffiliateBadge link={link} />
-                        <LinkState link={link} />
-                        {link.tags.slice(0, 2).map((tag) => (
-                          <Badge
-                            key={tag}
-                            variant="neutral"
-                            className="max-lg:hidden"
-                          >
-                            {tag}
-                          </Badge>
-                        ))}
-                      </span>
-                      <span className="flex min-w-0 items-center gap-1">
-                        <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
-                          {shortText(link.url)}
-                        </span>
-                        <CopyIcon
-                          text={link.url}
-                          label={`Copy ${shortText(link.url)}`}
-                          className="size-5"
-                        />
-                      </span>
-                      {/* On a phone, where it goes sits under the link. */}
-                      <span className="text-(--fr-text-muted) md:hidden">
-                        <Destination link={link} />
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell className="max-w-0 text-muted-foreground max-md:hidden">
-                    <Destination link={link} />
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(link.recent.clicks)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-sm:hidden">
-                    {count(link.recent.scans)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-sm:hidden">
-                    {moneyText(link.recent.revenue)}
-                  </TableCell>
-                </ClickableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <div className="p-5 max-sm:p-3">
+            <DataTable
+              data={links}
+              columns={columns}
+              getRowId={(link) => link.id}
+              getRowProps={(link) => ({
+                "data-link-row": link.key,
+                onMouseEnter: () => prefetch(link.id),
+              })}
+              pageSize={10}
+              ariaLabel="Short links"
+              loading={list.isPending || list.isFetching}
+              onRowClick={open}
+              emptyState={
+                filtered ? (
+                  "No links match."
+                ) : empty ? (
+                  empty
+                ) : (
+                  <span className="grid justify-items-center gap-3">
+                    Short links you can print, share and change later. Each has
+                    a QR code, and counts what it brings in.
+                    {!readOnly && (
+                      <Button onClick={() => setCreating(true)}>
+                        <Plus />
+                        New link
+                      </Button>
+                    )}
+                  </span>
+                )
+              }
+            />
+          </div>
         )}
         {list.data && links.length > 0 && (
           <p className="px-5 py-3 text-(--fr-text-muted)">

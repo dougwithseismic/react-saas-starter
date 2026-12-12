@@ -26,17 +26,13 @@ import {
   Badge,
   Button,
   CopyField,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
   Progress,
   SettingsCard,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
@@ -48,7 +44,7 @@ import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
 import { relativeTime } from "../../account/shared";
-import { EmptyRow, ListToolbar, Pager, Tile } from "../../admin/list";
+import { ListToolbar, Tile } from "../../admin/list";
 import {
   newsletterApi,
   newsletterKey,
@@ -480,71 +476,86 @@ function DnsCard({
   );
 }
 
+const dnsRecordCol = createDataTableColumnHelper<DnsRecordCheck>();
+const dnsRecordColumns = [
+  dnsRecordCol.accessor("label", {
+    header: "Record",
+    cell: ({ row }) => {
+      const record = row.original;
+      return (
+        <span className="grid gap-0.5 py-0.5">
+          <span className="flex items-center gap-1.5 font-[550] text-foreground">
+            {record.label}
+            {!record.required && <Badge variant="outline">Optional</Badge>}
+          </span>
+          {record.note && (
+            <span className="max-w-60 whitespace-normal text-muted-foreground leading-[1.5]">
+              {record.note}
+            </span>
+          )}
+        </span>
+      );
+    },
+  }),
+  dnsRecordCol.accessor("type", {
+    header: "Type",
+    cell: (info) => (
+      <span className="font-mono text-[11px]">{info.getValue()}</span>
+    ),
+  }),
+  dnsRecordCol.accessor("name", {
+    header: "Name",
+    cell: ({ row }) => {
+      const record = row.original;
+      return (
+        <span className="flex max-w-40 items-center gap-1">
+          <code className="truncate text-[11px]" title={record.name}>
+            {record.name}
+          </code>
+          <CopyButton value={record.name} label={`the ${record.label} name`} />
+        </span>
+      );
+    },
+  }),
+  dnsRecordCol.accessor("value", {
+    header: "Value",
+    cell: ({ row }) => {
+      const record = row.original;
+      return (
+        <span className="flex max-w-48 items-center gap-1">
+          <code className="truncate text-[11px]" title={record.value}>
+            {record.value}
+          </code>
+          <CopyButton
+            value={record.value}
+            label={`the ${record.label} value`}
+          />
+        </span>
+      );
+    },
+  }),
+  dnsRecordCol.accessor("status", {
+    header: "Status",
+    cell: (info) => (
+      <Badge variant={statusBadge[info.getValue()].variant}>
+        {statusBadge[info.getValue()].label}
+      </Badge>
+    ),
+  }),
+];
+
 /** A domain's records: what to add where, and whether each was found. */
 function RecordsTable({ check }: { check: DnsCheck }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Record</TableHead>
-          <TableHead>Type</TableHead>
-          <TableHead>Name</TableHead>
-          <TableHead>Value</TableHead>
-          <TableHead>Status</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {check.records.map((record) => (
-          <TableRow key={record.id}>
-            <TableCell className="align-top">
-              <span className="grid gap-0.5">
-                <span className="flex items-center gap-1.5 font-[550] text-foreground">
-                  {record.label}
-                  {!record.required && (
-                    <Badge variant="outline">Optional</Badge>
-                  )}
-                </span>
-                {record.note && (
-                  <span className="max-w-60 whitespace-normal text-muted-foreground leading-[1.5]">
-                    {record.note}
-                  </span>
-                )}
-              </span>
-            </TableCell>
-            <TableCell className="align-top font-mono text-[11px]">
-              {record.type}
-            </TableCell>
-            <TableCell className="max-w-40 align-top">
-              <span className="flex items-center gap-1">
-                <code className="truncate text-[11px]" title={record.name}>
-                  {record.name}
-                </code>
-                <CopyButton
-                  value={record.name}
-                  label={`the ${record.label} name`}
-                />
-              </span>
-            </TableCell>
-            <TableCell className="max-w-48 align-top">
-              <span className="flex items-center gap-1">
-                <code className="truncate text-[11px]" title={record.value}>
-                  {record.value}
-                </code>
-                <CopyButton
-                  value={record.value}
-                  label={`the ${record.label} value`}
-                />
-              </span>
-            </TableCell>
-            <TableCell className="align-top">
-              <Badge variant={statusBadge[record.status].variant}>
-                {statusBadge[record.status].label}
-              </Badge>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={check.records}
+      columns={dnsRecordColumns}
+      getRowId={(record) => record.id}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Domain DNS records"
+    />
   );
 }
 /**
@@ -713,6 +724,73 @@ function SuppressionsCard({
     (sum, reason) => sum + (overview.suppressions[reason] ?? 0),
     0,
   );
+  type SuppressionRow = NonNullable<typeof list.data>["suppressions"][number];
+  const suppressionColumns = useMemo(() => {
+    const col = createDataTableColumnHelper<SuppressionRow>();
+    const base = [
+      col.accessor("email", {
+        header: "Email",
+        cell: (info) => (
+          <span className="block max-w-56 truncate text-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      col.accessor("reason", {
+        header: "Why",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid gap-0.5">
+              <span className="text-foreground">
+                {suppressionReasonLabels[item.reason]}
+              </span>
+              {item.detail && (
+                <span className="max-w-64 truncate text-muted-foreground">
+                  {item.detail}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      col.accessor("createdAt", {
+        header: "Added",
+        cell: (info) => (
+          <span className="text-muted-foreground" title={when(info.getValue())}>
+            {relativeTime(info.getValue())}
+          </span>
+        ),
+      }),
+    ];
+    if (readOnly) return base;
+    return [
+      ...base,
+      col.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <div className="text-right">
+              {item.reason === "manual" && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={`Take ${item.email} off the list`}
+                  title="Take it off the list"
+                  disabled={drop.isPending}
+                  onClick={() => drop.mutate(item.email)}
+                >
+                  <X />
+                </Button>
+              )}
+            </div>
+          );
+        },
+      }),
+    ];
+  }, [readOnly, drop]);
   return (
     <SettingsCard
       find="newsletter.suppressed"
@@ -777,87 +855,33 @@ function SuppressionsCard({
       )}
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} />
-      ) : !list.data ? (
-        <Loading />
       ) : (
-        <div className="grid">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Email</TableHead>
-                <TableHead>Why</TableHead>
-                <TableHead>Added</TableHead>
-                {!readOnly && (
-                  <TableHead>
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                )}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list.data.suppressions.length === 0 ? (
-                <EmptyRow columns={readOnly ? 3 : 4}>
-                  No suppressed addresses.
-                </EmptyRow>
-              ) : (
-                list.data.suppressions.map((row) => (
-                  <TableRow key={row.email}>
-                    <TableCell className="max-w-56 truncate text-foreground">
-                      {row.email}
-                    </TableCell>
-                    <TableCell>
-                      <span className="grid gap-0.5">
-                        <span className="text-foreground">
-                          {suppressionReasonLabels[row.reason]}
-                        </span>
-                        {row.detail && (
-                          <span className="max-w-64 truncate text-muted-foreground">
-                            {row.detail}
-                          </span>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell
-                      className="text-muted-foreground"
-                      title={when(row.createdAt)}
-                    >
-                      {relativeTime(row.createdAt)}
-                    </TableCell>
-                    {!readOnly && (
-                      <TableCell className="text-right">
-                        {row.reason === "manual" && (
-                          <Button
-                            size="icon-sm"
-                            variant="ghost"
-                            aria-label={`Take ${row.email} off the list`}
-                            title="Take it off the list"
-                            disabled={drop.isPending}
-                            onClick={() => drop.mutate(row.email)}
-                          >
-                            <X />
-                          </Button>
-                        )}
-                      </TableCell>
-                    )}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-          <Pager
-            page={page}
-            pageSize={newsletterLimits.pageSize}
-            total={list.data.total}
-            onPage={(next) =>
-              void navigate({
-                search: (prev) => ({
-                  ...prev,
-                  page: next > 1 ? next : undefined,
-                }),
-              })
-            }
-          />
-        </div>
+        <DataTable
+          data={list.data?.suppressions ?? []}
+          columns={suppressionColumns}
+          getRowId={(row) => row.email}
+          dense
+          loading={list.isPending || list.isFetching}
+          hideFooterWhenSinglePage
+          ariaLabel="Suppressed addresses"
+          manualPagination={
+            list.data
+              ? {
+                  page,
+                  pageSize: newsletterLimits.pageSize,
+                  total: list.data.total,
+                  onPageChange: (next) =>
+                    void navigate({
+                      search: (prev) => ({
+                        ...prev,
+                        page: next > 1 ? next : undefined,
+                      }),
+                    }),
+                }
+              : undefined
+          }
+          emptyState="No suppressed addresses."
+        />
       )}
     </SettingsCard>
   );

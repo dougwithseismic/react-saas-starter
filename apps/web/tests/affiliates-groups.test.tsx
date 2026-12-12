@@ -8,7 +8,7 @@ import {
 } from "@repo/contracts";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { GroupPanel } from "../src/features/admin/affiliate-growth";
 import { LinksPanel } from "../src/features/affiliates/links";
 import { AffiliateDetails } from "../src/features/affiliates/page";
@@ -252,6 +252,12 @@ const group = (overrides: Partial<AffiliateGroup>): AffiliateGroup => ({
 });
 
 describe("moving an affiliate between groups", () => {
+  beforeAll(() => {
+    Element.prototype.scrollIntoView ??= () => {};
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.releasePointerCapture ??= () => {};
+  });
+
   it("moves them to the chosen group, leaving archived ones out", async () => {
     const onMove = vi.fn();
     const detail = {
@@ -289,9 +295,10 @@ describe("moving an affiliate between groups", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Move" })).toBeDisabled();
-    expect(screen.queryByRole("option", { name: /Old/ })).toBeNull();
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText("Move to"), "g_creators");
+    await user.click(screen.getByLabelText("Move to"));
+    expect(screen.queryByRole("option", { name: /Old/ })).toBeNull();
+    await user.click(screen.getByRole("option", { name: /Creators/ }));
     await user.click(screen.getByRole("button", { name: "Move" }));
     expect(onMove).toHaveBeenCalledWith("g_creators");
   });

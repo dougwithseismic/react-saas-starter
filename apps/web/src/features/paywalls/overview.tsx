@@ -18,20 +18,16 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Input,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { EmptyRow, ListToolbar, Tile } from "../admin/list";
+import { ListToolbar, Tile } from "../admin/list";
 import { sessionOptions } from "../auth/queries";
 import { count } from "../experiments/queries";
 import { accessWords } from "./access";
@@ -175,14 +171,140 @@ const monthName = (month: string) =>
     new Date(`${month}-01T12:00:00Z`),
   );
 
+type LockRow = {
+  id: string;
+  sortLabel: string;
+  who: string;
+  leadIns: ReactNode;
+  renderLocked: ReactNode;
+};
+
+const lockCol = createDataTableColumnHelper<LockRow>();
+const lockColumns = [
+  lockCol.accessor("sortLabel", {
+    header: "Locked",
+    cell: ({ row }) => (
+      <span className="whitespace-normal text-foreground wrap-anywhere">
+        {row.original.renderLocked}
+      </span>
+    ),
+  }),
+  lockCol.accessor("who", {
+    header: "Who can see it",
+    cell: (info) => (
+      <span className="whitespace-normal">{info.getValue()}</span>
+    ),
+  }),
+  lockCol.display({
+    id: "leadIns",
+    header: "Lead-ins",
+    cell: ({ row }) => row.original.leadIns,
+  }),
+];
+
 function Locks({ data }: { data: PaywallOverview }) {
   const zone = data.meter.timeZone;
-  const pages = data.pages.filter((page) => page.access?.rule);
-  const empty =
-    !pages.length &&
-    !data.folders.length &&
-    !data.sections.length &&
-    !data.answers.length;
+  const rows = useMemo<LockRow[]>(() => {
+    const pages = data.pages.filter((page) => page.access?.rule);
+    return [
+      ...data.folders.map((folder) => ({
+        id: `folder-${folder.folder}`,
+        sortLabel: `${pagePath(folder.folder)}/`,
+        who: accessWords(folder.access),
+        leadIns: <LeadIns access={folder.access} zone={zone} />,
+        renderLocked: (
+          <>
+            {pagePath(folder.folder)}/ <Badge variant="neutral">Folder</Badge>
+          </>
+        ),
+      })),
+      ...pages.map((page) => ({
+        id: `page-${page.id}`,
+        sortLabel: page.title || pagePath(page.slug),
+        who: accessWords(page.access),
+        leadIns: <LeadIns access={page.access} zone={zone} />,
+        renderLocked: (
+          <>
+            <Link
+              to="/admin/pages/$pageId/edit"
+              params={{ pageId: page.id }}
+              className="underline-offset-2 hover:underline"
+            >
+              {page.title || pagePath(page.slug)}
+            </Link>
+            {page.from === "folder" && (
+              <span className="text-(--fr-text-muted)">
+                {" "}
+                from {pagePath(page.folder ?? "")}/
+              </span>
+            )}
+            {page.status === "draft" && (
+              <span className="text-(--fr-text-muted)"> · draft</span>
+            )}
+          </>
+        ),
+      })),
+      ...data.sections.map((page) => ({
+        id: `sections-${page.pageId}`,
+        sortLabel: page.title || pagePath(page.slug),
+        who:
+          [...new Set(page.blocks.map((block) => block.rule))].join("; ") +
+          (page.blocks.some((block) => block.hides)
+            ? " (hidden from others)"
+            : ""),
+        leadIns: (
+          <LeadIns
+            access={{
+              opensAt:
+                page.blocks
+                  .map((block) => block.opensAt)
+                  .filter((at): at is string => !!at)
+                  .sort()[0] ?? null,
+            }}
+            zone={zone}
+          />
+        ),
+        renderLocked: (
+          <>
+            <Link
+              to="/admin/pages/$pageId/edit"
+              params={{ pageId: page.pageId }}
+              className="underline-offset-2 hover:underline"
+            >
+              {page.title || pagePath(page.slug)}
+            </Link>{" "}
+            <Badge variant="neutral">
+              {page.blocks.length === 1
+                ? "1 section"
+                : `${page.blocks.length} sections`}
+            </Badge>
+          </>
+        ),
+      })),
+      ...data.answers.map((answer) => ({
+        id: `answer-${answer.id}`,
+        sortLabel: answer.question,
+        who: accessWords(answer.access),
+        leadIns: <LeadIns access={answer} zone={zone} />,
+        renderLocked: (
+          <>
+            <Link
+              to="/admin/answers/$answerId/edit"
+              params={{ answerId: answer.id }}
+              className="underline-offset-2 hover:underline"
+            >
+              {answer.question}
+            </Link>{" "}
+            <Badge variant="neutral">Answer</Badge>
+            {answer.status === "draft" && (
+              <span className="text-(--fr-text-muted)"> · draft</span>
+            )}
+          </>
+        ),
+      })),
+    ];
+  }, [data.answers, data.folders, data.pages, data.sections, zone]);
+  const empty = rows.length === 0;
   return (
     <Section
       title="What's locked"
@@ -192,134 +314,159 @@ function Locks({ data }: { data: PaywallOverview }) {
           : "Change a page's lock in its settings, an answer's in its editor."
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Locked</TableHead>
-            <TableHead>Who can see it</TableHead>
-            <TableHead className="max-md:hidden">Lead-ins</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {empty && (
-            <EmptyRow columns={3}>
-              Nothing is locked yet. Make a page members-only in its settings,
-              add a Locked block, or lock an answer.
-            </EmptyRow>
-          )}
-          {data.folders.map((folder) => (
-            <TableRow key={`folder-${folder.folder}`}>
-              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
-                {pagePath(folder.folder)}/{" "}
-                <Badge variant="neutral">Folder</Badge>
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {accessWords(folder.access)}
-              </TableCell>
-              <TableCell className="max-md:hidden">
-                <LeadIns access={folder.access} zone={zone} />
-              </TableCell>
-            </TableRow>
-          ))}
-          {pages.map((page) => (
-            <TableRow key={`page-${page.id}`}>
-              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
-                <Link
-                  to="/admin/pages/$pageId/edit"
-                  params={{ pageId: page.id }}
-                  className="underline-offset-2 hover:underline"
-                >
-                  {page.title || pagePath(page.slug)}
-                </Link>
-                {page.from === "folder" && (
-                  <span className="text-(--fr-text-muted)">
-                    {" "}
-                    from {pagePath(page.folder ?? "")}/
-                  </span>
-                )}
-                {page.status === "draft" && (
-                  <span className="text-(--fr-text-muted)"> · draft</span>
-                )}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {accessWords(page.access)}
-              </TableCell>
-              <TableCell className="max-md:hidden">
-                <LeadIns access={page.access} zone={zone} />
-              </TableCell>
-            </TableRow>
-          ))}
-          {data.sections.map((page) => (
-            <TableRow key={`sections-${page.pageId}`}>
-              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
-                <Link
-                  to="/admin/pages/$pageId/edit"
-                  params={{ pageId: page.pageId }}
-                  className="underline-offset-2 hover:underline"
-                >
-                  {page.title || pagePath(page.slug)}
-                </Link>{" "}
-                <Badge variant="neutral">
-                  {page.blocks.length === 1
-                    ? "1 section"
-                    : `${page.blocks.length} sections`}
-                </Badge>
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {[...new Set(page.blocks.map((block) => block.rule))].join(
-                  "; ",
-                )}
-                {page.blocks.some((block) => block.hides) &&
-                  " (hidden from others)"}
-              </TableCell>
-              <TableCell className="max-md:hidden">
-                <LeadIns
-                  access={{
-                    opensAt:
-                      page.blocks
-                        .map((block) => block.opensAt)
-                        .filter((at): at is string => !!at)
-                        .sort()[0] ?? null,
-                  }}
-                  zone={zone}
-                />
-              </TableCell>
-            </TableRow>
-          ))}
-          {data.answers.map((answer) => (
-            <TableRow key={`answer-${answer.id}`}>
-              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
-                <Link
-                  to="/admin/answers/$answerId/edit"
-                  params={{ answerId: answer.id }}
-                  className="underline-offset-2 hover:underline"
-                >
-                  {answer.question}
-                </Link>{" "}
-                <Badge variant="neutral">Answer</Badge>
-                {answer.status === "draft" && (
-                  <span className="text-(--fr-text-muted)"> · draft</span>
-                )}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {accessWords(answer.access)}
-              </TableCell>
-              <TableCell className="max-md:hidden">
-                <LeadIns access={answer} zone={zone} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="px-5 pb-4">
+        <DataTable
+          data={rows}
+          columns={lockColumns}
+          getRowId={(row) => row.id}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="What's locked"
+          emptyState="Nothing is locked yet. Make a page members-only in its settings, add a Locked block, or lock an answer."
+        />
+      </div>
     </Section>
   );
 }
+
+const paywallEarningsCol =
+  createDataTableColumnHelper<
+    PaywallOverview["earnings"]["paywalls"][number]
+  >();
+const pageEarningsCol =
+  createDataTableColumnHelper<PaywallOverview["earnings"]["pages"][number]>();
 
 function Earnings({ data }: { data: PaywallOverview }) {
   const { earnings } = data;
   const nothing = !earnings.shows && !earnings.clicks && !earnings.conversions;
   // Store sales only once a "Bought a product" paywall has sold (part C).
   const selling = earnings.sales.length > 0;
+  const paywallColumns = useMemo(() => {
+    const base = [
+      paywallEarningsCol.accessor("title", {
+        header: "Paywall",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="whitespace-normal text-foreground wrap-anywhere">
+              {item.id === "default" || item.deleted ? (
+                item.title
+              ) : (
+                <Link
+                  to="/admin/overlays/$overlayId"
+                  params={{ overlayId: item.id }}
+                  className="underline-offset-2 hover:underline"
+                >
+                  {item.title}
+                </Link>
+              )}
+            </span>
+          );
+        },
+      }),
+      paywallEarningsCol.accessor("shows", {
+        header: () => <span className="block text-right">Shows</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      paywallEarningsCol.accessor("clicks", {
+        header: () => <span className="block text-right">Clicks</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      paywallEarningsCol.accessor("conversions", {
+        header: () => <span className="block text-right">Conversions</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      paywallEarningsCol.accessor("joined", {
+        header: () => <span className="block text-right">Emails</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      paywallEarningsCol.accessor((row) => mrrText(row.mrr), {
+        id: "mrr",
+        header: () => (
+          <span className="block text-right">New monthly revenue</span>
+        ),
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ];
+    if (!selling) return base;
+    return [
+      ...base,
+      paywallEarningsCol.accessor((row) => mrrText(row.sales), {
+        id: "sales",
+        header: () => <span className="block text-right">Store sales</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ];
+  }, [selling]);
+  const pageColumns = useMemo(() => {
+    const base = [
+      pageEarningsCol.accessor("path", {
+        header: "Page",
+        cell: (info) => (
+          <span className="whitespace-normal font-mono text-[11px] wrap-anywhere">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      pageEarningsCol.accessor("conversions", {
+        header: () => <span className="block text-right">Conversions</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      pageEarningsCol.accessor((row) => mrrText(row.mrr), {
+        id: "mrr",
+        header: () => (
+          <span className="block text-right">New monthly revenue</span>
+        ),
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ];
+    if (!selling) return base;
+    return [
+      ...base,
+      pageEarningsCol.accessor((row) => mrrText(row.sales), {
+        id: "sales",
+        header: () => <span className="block text-right">Store sales</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ];
+  }, [selling]);
   return (
     <Section
       title="What it earns"
@@ -360,113 +507,32 @@ function Earnings({ data }: { data: PaywallOverview }) {
             : `${count(data.emails.joined)} ${data.emails.joined === 1 ? "address" : "addresses"} given on paywalls, ${count(data.emails.confirmed)} confirmed since. They're in Admin → Audience.`}
         </p>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Paywall</TableHead>
-            <TableHead className="text-right">Shows</TableHead>
-            <TableHead className="text-right max-sm:hidden">Clicks</TableHead>
-            <TableHead className="text-right">Conversions</TableHead>
-            <TableHead className="text-right max-sm:hidden">Emails</TableHead>
-            <TableHead className="text-right max-md:hidden">
-              New monthly revenue
-            </TableHead>
-            {selling && (
-              <TableHead className="text-right max-lg:hidden">
-                Store sales
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {earnings.paywalls.length === 0 && (
-            <EmptyRow columns={selling ? 7 : 6}>
-              {nothing
-                ? "No paywall has shown in the last 30 days."
-                : "Nothing to split yet."}
-            </EmptyRow>
-          )}
-          {earnings.paywalls.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="whitespace-normal text-foreground wrap-anywhere">
-                {row.id === "default" || row.deleted ? (
-                  row.title
-                ) : (
-                  <Link
-                    to="/admin/overlays/$overlayId"
-                    params={{ overlayId: row.id }}
-                    className="underline-offset-2 hover:underline"
-                  >
-                    {row.title}
-                  </Link>
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(row.shows)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(row.clicks)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(row.conversions)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(row.joined)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-md:hidden">
-                {mrrText(row.mrr)}
-              </TableCell>
-              {selling && (
-                <TableCell className="text-right tabular-nums max-lg:hidden">
-                  {mrrText(row.sales)}
-                </TableCell>
-              )}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Page</TableHead>
-            <TableHead className="text-right">Conversions</TableHead>
-            <TableHead className="text-right max-sm:hidden">
-              New monthly revenue
-            </TableHead>
-            {selling && (
-              <TableHead className="text-right max-md:hidden">
-                Store sales
-              </TableHead>
-            )}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {earnings.pages.length === 0 && (
-            <EmptyRow columns={selling ? 4 : 3}>
-              Nothing has been subscribed to or bought from a paywall in the
-              last 30 days.
-            </EmptyRow>
-          )}
-          {earnings.pages.map((row) => (
-            <TableRow key={row.path}>
-              <TableCell className="whitespace-normal font-mono text-[11px] wrap-anywhere">
-                {row.path}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(row.conversions)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {mrrText(row.mrr)}
-              </TableCell>
-              {selling && (
-                <TableCell className="text-right tabular-nums max-md:hidden">
-                  {mrrText(row.sales)}
-                </TableCell>
-              )}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="grid gap-4 px-5 pb-5">
+        <DataTable
+          data={earnings.paywalls}
+          columns={paywallColumns}
+          getRowId={(row) => row.id}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Earnings by paywall"
+          emptyState={
+            nothing
+              ? "No paywall has shown in the last 30 days."
+              : "Nothing to split yet."
+          }
+        />
+        <DataTable
+          data={earnings.pages}
+          columns={pageColumns}
+          getRowId={(row) => row.path}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Earnings by page"
+          emptyState="Nothing has been subscribed to or bought from a paywall in the last 30 days."
+        />
+      </div>
     </Section>
   );
 }

@@ -32,6 +32,11 @@ import {
   Input,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   SettingsPage,
   Switch,
@@ -55,8 +60,7 @@ import {
 } from "./queries";
 import type { AdminReviewsSearch } from "./search";
 
-const selectClass =
-  "h-7.5 w-auto min-w-0 max-w-full rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
+const allFilter = "__all__";
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
@@ -144,64 +148,81 @@ function ListView({
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto grid w-full max-w-200 gap-4 px-5 pt-5 pb-20 max-sm:px-3">
           <div className="flex flex-wrap gap-2">
-            <select
-              aria-label="What it's of"
-              className={selectClass}
-              value={where}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value.startsWith("kind:"))
+            <Select
+              value={where || allFilter}
+              onValueChange={(value) => {
+                if (value === allFilter) go({ kind: undefined, of: undefined });
+                else if (value.startsWith("kind:"))
                   go({ kind: value.slice(5) as ReviewKind, of: undefined });
-                else go({ kind: undefined, of: value || undefined });
+                else go({ kind: undefined, of: value });
               }}
             >
-              <option value="">Everything</option>
-              {reviewKinds
-                .filter((each) => each !== "community")
-                .map((each) => (
-                  <option key={each} value={`kind:${each}`}>
-                    Every {reviewKindLabels[each].toLowerCase()}
-                  </option>
-                ))}
-              {/* A filter in the address for a thing with no reviews now. */}
-              {of &&
-                of.kind !== "community" &&
-                !targets.some((target) => reviewsBlockOf(target) === where) && (
-                  <option value={where}>
-                    One {reviewKindLabels[of.kind].toLowerCase()}
-                  </option>
-                )}
-              <option value="community">The community</option>
-              {targets
-                .filter((target) => target.kind !== "community")
-                .map((target) => (
-                  <option
-                    key={reviewsBlockOf(target)}
-                    value={reviewsBlockOf(target)}
-                  >
-                    {target.title} ({target.reviews})
-                  </option>
-                ))}
-            </select>
-            <select
-              aria-label="State"
-              className={selectClass}
-              value={search.state ?? ""}
-              onChange={(event) =>
+              <SelectTrigger
+                aria-label="What it's of"
+                className="w-auto min-w-40 max-w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allFilter}>Everything</SelectItem>
+                {reviewKinds
+                  .filter((each) => each !== "community")
+                  .map((each) => (
+                    <SelectItem key={each} value={`kind:${each}`}>
+                      Every {reviewKindLabels[each].toLowerCase()}
+                    </SelectItem>
+                  ))}
+                {/* A filter in the address for a thing with no reviews now. */}
+                {of &&
+                  of.kind !== "community" &&
+                  where &&
+                  !targets.some(
+                    (target) => reviewsBlockOf(target) === where,
+                  ) && (
+                    <SelectItem value={where}>
+                      One {reviewKindLabels[of.kind].toLowerCase()}
+                    </SelectItem>
+                  )}
+                <SelectItem value="community">The community</SelectItem>
+                {targets
+                  .filter((target) => target.kind !== "community")
+                  .map((target) => (
+                    <SelectItem
+                      key={reviewsBlockOf(target)}
+                      value={reviewsBlockOf(target)}
+                    >
+                      {target.title} ({target.reviews})
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={search.state ?? allFilter}
+              onValueChange={(value) =>
                 go({
-                  state: (event.target.value ||
-                    undefined) as AdminReviewsSearch["state"],
+                  state:
+                    value === allFilter
+                      ? undefined
+                      : (value as AdminReviewsSearch["state"]),
                 })
               }
             >
-              <option value="">Every state</option>
-              {adminReviewStates.map((state) => (
-                <option key={state} value={state}>
-                  {adminReviewStateLabels[state]}
-                  {counts ? ` (${counts[state]})` : ""}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="State"
+                className="w-auto min-w-36 max-w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={allFilter}>Every state</SelectItem>
+                {adminReviewStates.map((state) => (
+                  <SelectItem key={state} value={state}>
+                    {adminReviewStateLabels[state]}
+                    {counts ? ` (${counts[state]})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           {list.isPending ? (
             <Loading />

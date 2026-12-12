@@ -24,6 +24,11 @@ import {
   DialogTitle,
   Field,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   Textarea,
   toast,
@@ -36,9 +41,6 @@ import { ApiError } from "../../../lib/auth-client";
 import { adminProfileFields, profileFieldsOptions } from "../queries";
 import { linesOf } from "./join";
 import { MoveButtons, swap } from "./move";
-
-const selectClass =
-  "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
 
 function useRefresh() {
   const client = useQueryClient();
@@ -128,20 +130,21 @@ function FieldDialog({
             />
           </Field>
           <Field label="Answer" htmlFor={ids.kind}>
-            <select
-              id={ids.kind}
-              className={selectClass}
+            <Select
               value={kind}
-              onChange={(event) =>
-                setKind(event.target.value as ProfileFieldKind)
-              }
+              onValueChange={(value) => setKind(value as ProfileFieldKind)}
             >
-              {profileFieldKinds.map((each) => (
-                <option key={each} value={each}>
-                  {profileFieldKindLabels[each]}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.kind} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {profileFieldKinds.map((each) => (
+                  <SelectItem key={each} value={each}>
+                    {profileFieldKindLabels[each]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           {kind === "choice" && (
             <Field

@@ -40,6 +40,8 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -53,23 +55,17 @@ import {
   SelectValue,
   SettingsCard,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
-import { EmptyRow, ListToolbar, Tile } from "../../admin/list";
+import { ListToolbar, Tile } from "../../admin/list";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
 import { growOptions, newsletterApi, refreshNewsletter } from "../queries";
 import { RecommendationsCard } from "./recommendations";
@@ -743,6 +739,8 @@ function rewardDetail(data: GrowOverview, reward: ReferralReward) {
   return referralRewardKindLabels.thanks;
 }
 
+const rewardCol = createDataTableColumnHelper<ReferralReward>();
+
 function MilestonesCard({
   data,
   readOnly,
@@ -768,73 +766,91 @@ function MilestonesCard({
   });
   const { rewards } = data.referrals;
   const full = rewards.length >= referralLimits.milestones;
+  const columns = useMemo(() => {
+    const base = [
+      rewardCol.accessor("referrals", {
+        header: "Referrals",
+        cell: (info) => (
+          <span className="tabular-nums">{count(info.getValue())}</span>
+        ),
+      }),
+      rewardCol.accessor("title", {
+        header: "Reward",
+        cell: ({ row }) => {
+          const reward = row.original;
+          return (
+            <span className="flex max-w-64 items-center gap-2">
+              <span className="truncate text-foreground">{reward.title}</span>
+              {!reward.enabled && <Badge variant="neutral">Off</Badge>}
+            </span>
+          );
+        },
+      }),
+      rewardCol.accessor((reward) => rewardDetail(data, reward), {
+        id: "gives",
+        header: "Gives",
+        cell: (info) => (
+          <span className="block max-w-56 truncate">{info.getValue()}</span>
+        ),
+      }),
+      rewardCol.accessor("granted", {
+        header: () => <span className="block text-right">Granted</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+    ];
+    if (readOnly) return base;
+    return [
+      ...base,
+      rewardCol.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const reward = row.original;
+          return (
+            <div className="text-right">
+              <span className="inline-flex gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setEditing(reward)}
+                  aria-label={`Change ${reward.title}`}
+                >
+                  Change
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setDeleting(reward)}
+                  aria-label={`Delete ${reward.title}`}
+                >
+                  Delete
+                </Button>
+              </span>
+            </div>
+          );
+        },
+      }),
+    ];
+  }, [data, readOnly]);
   return (
     <SettingsCard
       title="Milestones"
       description="What a subscriber unlocks at a number of confirmed referrals: a download, a course, a Stripe promotion code or a thank-you."
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-24">Referrals</TableHead>
-            <TableHead>Reward</TableHead>
-            <TableHead className="max-sm:hidden">Gives</TableHead>
-            <TableHead className="w-24 text-right">Granted</TableHead>
-            {!readOnly && <TableHead className="w-36" />}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rewards.length === 0 ? (
-            <EmptyRow columns={readOnly ? 4 : 5}>
-              No milestones yet. Referrals still count without one.
-            </EmptyRow>
-          ) : (
-            rewards.map((reward) => (
-              <TableRow key={reward.id}>
-                <TableCell className="tabular-nums">
-                  {count(reward.referrals)}
-                </TableCell>
-                <TableCell className="max-w-0">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-foreground">
-                      {reward.title}
-                    </span>
-                    {!reward.enabled && <Badge variant="neutral">Off</Badge>}
-                  </span>
-                </TableCell>
-                <TableCell className="max-w-0 truncate max-sm:hidden">
-                  {rewardDetail(data, reward)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(reward.granted)}
-                </TableCell>
-                {!readOnly && (
-                  <TableCell className="text-right">
-                    <span className="inline-flex gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setEditing(reward)}
-                        aria-label={`Change ${reward.title}`}
-                      >
-                        Change
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setDeleting(reward)}
-                        aria-label={`Delete ${reward.title}`}
-                      >
-                        Delete
-                      </Button>
-                    </span>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={rewards}
+        columns={columns}
+        getRowId={(reward) => reward.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Referral milestones"
+        emptyState="No milestones yet. Referrals still count without one."
+      />
       {!readOnly && (
         <div>
           <Button

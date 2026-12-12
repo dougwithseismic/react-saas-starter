@@ -33,22 +33,27 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Progress,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { Tile } from "../../admin/list";
 import { postApi, postResultsOptions, refreshNewsletter } from "../queries";
 import { count, money, percent, when } from "./shared";
+
+const subjectArmCol =
+  createDataTableColumnHelper<SubjectTestResults["arms"][number]>();
+type RevenueTouchRow = { label: string; touch: PostRevenue["lastTouch"] };
+const revenueTouchCol = createDataTableColumnHelper<RevenueTouchRow>();
+const pollAnswerCol =
+  createDataTableColumnHelper<PollTally["answers"][number]>();
+type ClickLinkRow = { url: string; total: number; unique: number };
+const clickLinkCol = createDataTableColumnHelper<ClickLinkRow>();
 
 const going = (send: SendSummary | null) =>
   send?.status === "queued" || send?.status === "sending";
@@ -166,6 +171,41 @@ function SendProgress({
 
 /** The two subjects, what each got and which won (part B). */
 function SubjectTestSection({ test }: { test: SubjectTestResults }) {
+  const columns = useMemo(
+    () => [
+      subjectArmCol.accessor("subject", {
+        header: "Subject",
+        cell: ({ row }) => {
+          const arm = row.original;
+          return (
+            <span className="flex items-center gap-2">
+              <span className="truncate text-foreground">{arm.subject}</span>
+              {test.winner === arm.variant && (
+                <Badge variant="success">Winner</Badge>
+              )}
+            </span>
+          );
+        },
+      }),
+      subjectArmCol.accessor("sent", {
+        header: () => <span className="block text-right">Sent</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      subjectArmCol.accessor("clickers", {
+        header: () => <span className="block text-right">Clicked</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [test.winner],
+  );
   return (
     <section className="grid gap-2" aria-labelledby="post-subject-test">
       <h3 id="post-subject-test" className="font-[550] text-foreground">
@@ -175,37 +215,15 @@ function SubjectTestSection({ test }: { test: SubjectTestResults }) {
         <p className="text-muted-foreground">{test.skipped}</p>
       ) : (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Subject</TableHead>
-                <TableHead className="text-right">Sent</TableHead>
-                <TableHead className="text-right">Clicked</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {test.arms.map((arm) => (
-                <TableRow key={arm.variant}>
-                  <TableCell className="max-w-0">
-                    <span className="flex items-center gap-2">
-                      <span className="truncate text-foreground">
-                        {arm.subject}
-                      </span>
-                      {test.winner === arm.variant && (
-                        <Badge variant="success">Winner</Badge>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(arm.sent)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(arm.clickers)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            data={test.arms}
+            columns={columns}
+            getRowId={(arm) => arm.variant}
+            dense
+            pageSize={10}
+            hideFooterWhenSinglePage
+            ariaLabel="Subject test"
+          />
           <p className="text-muted-foreground leading-[1.5]">
             {test.winner && test.decidedAt
               ? `Picked by clicks ${when(test.decidedAt)}; the other ${count(test.held)} got the winner.`
@@ -222,10 +240,61 @@ function SubjectTestSection({ test }: { test: SubjectTestResults }) {
 
 /** What the post's readers went on to do, by touch (part B). */
 function RevenueSection({ revenue }: { revenue: PostRevenue }) {
-  const rows = [
-    { label: "Last touch", touch: revenue.lastTouch },
-    { label: "First touch", touch: revenue.firstTouch },
-  ];
+  const rows = useMemo<RevenueTouchRow[]>(
+    () => [
+      { label: "Last touch", touch: revenue.lastTouch },
+      { label: "First touch", touch: revenue.firstTouch },
+    ],
+    [revenue.lastTouch, revenue.firstTouch],
+  );
+  const columns = useMemo(
+    () => [
+      revenueTouchCol.accessor("label", {
+        header: "",
+        enableSorting: false,
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      revenueTouchCol.accessor((row) => row.touch.signups, {
+        id: "signups",
+        header: () => <span className="block text-right">Sign-ups</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      revenueTouchCol.accessor((row) => row.touch.paid, {
+        id: "paid",
+        header: () => <span className="block text-right">Paid</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      revenueTouchCol.accessor((row) => row.touch.orders, {
+        id: "orders",
+        header: () => <span className="block text-right">Orders</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      revenueTouchCol.accessor((row) => row.touch.revenue, {
+        id: "revenue",
+        header: () => <span className="block text-right">Revenue</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {money(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
   return (
     <section className="grid gap-2" aria-labelledby="post-revenue">
       <h3 id="post-revenue" className="font-[550] text-foreground">
@@ -236,36 +305,15 @@ function RevenueSection({ revenue }: { revenue: PostRevenue }) {
         {count(revenue.visitors)}{" "}
         {revenue.visitors === 1 ? "visitor" : "visitors"}.
       </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead />
-            <TableHead className="text-right">Sign-ups</TableHead>
-            <TableHead className="text-right">Paid</TableHead>
-            <TableHead className="text-right">Orders</TableHead>
-            <TableHead className="text-right">Revenue</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map(({ label, touch }) => (
-            <TableRow key={label}>
-              <TableCell className="text-foreground">{label}</TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(touch.signups)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(touch.paid)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(touch.orders)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {money(touch.revenue)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.label}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="What it brought"
+      />
       <p className="text-muted-foreground leading-[1.5]">
         Last touch: this post was the newsletter visit nearest before the
         sign-up or payment, within {newsletterAttributionDays} days. First
@@ -280,6 +328,39 @@ function RevenueSection({ revenue }: { revenue: PostRevenue }) {
 /** The poll's counts per answer, and where the votes came from. */
 function PollSection({ tally }: { tally: PollTally }) {
   const closing = pollClosingText(tally.poll);
+  const columns = useMemo(
+    () => [
+      pollAnswerCol.accessor("label", {
+        header: "Answer",
+        cell: (info) => (
+          <span
+            className="block max-w-64 truncate text-foreground"
+            title={info.getValue()}
+          >
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      pollAnswerCol.accessor("votes", {
+        header: () => <span className="block text-right">Votes</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      pollAnswerCol.accessor((row) => pollShare(row.votes, tally.voters), {
+        id: "share",
+        header: () => <span className="block text-right">Share</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}%
+          </span>
+        ),
+      }),
+    ],
+    [tally.voters],
+  );
   return (
     <section className="grid gap-2" aria-labelledby="post-poll">
       <h3 id="post-poll" className="font-[550] text-foreground">
@@ -294,35 +375,15 @@ function PollSection({ tally }: { tally: PollTally }) {
         {closing ? `${closing}. ` : ""}
         Results show {pollResultsLabels[tally.poll.results].toLowerCase()}.
       </p>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Answer</TableHead>
-            <TableHead className="text-right">Votes</TableHead>
-            <TableHead className="text-right">Share</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {tally.answers.map((answer) => (
-            <TableRow key={answer.id}>
-              <TableCell className="max-w-0">
-                <span
-                  className="block truncate text-foreground"
-                  title={answer.label}
-                >
-                  {answer.label}
-                </span>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(answer.votes)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {pollShare(answer.votes, tally.voters)}%
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={tally.answers}
+        columns={columns}
+        getRowId={(answer) => answer.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Poll results"
+      />
       <p className="text-muted-foreground leading-[1.5]">
         Share is of the people who voted, so with several answers each it adds
         up to more than 100%. Each subscriber's vote counts once, however many
@@ -331,6 +392,39 @@ function PollSection({ tally }: { tally: PollTally }) {
     </section>
   );
 }
+
+const clickLinkColumns = [
+  clickLinkCol.accessor("url", {
+    header: "Link",
+    cell: (info) => (
+      <a
+        href={info.getValue()}
+        target="_blank"
+        rel="noreferrer"
+        className="block max-w-64 truncate text-foreground"
+        title={info.getValue()}
+      >
+        {info.getValue()}
+      </a>
+    ),
+  }),
+  clickLinkCol.accessor("total", {
+    header: () => <span className="block text-right">Clicks</span>,
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  clickLinkCol.accessor("unique", {
+    header: () => <span className="block text-right">People</span>,
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+];
 
 /** A post's send and what it did. */
 export function PostResults({
@@ -429,38 +523,15 @@ export function PostResults({
         {data.clicks.links.length === 0 ? (
           <p className="text-muted-foreground">No clicks yet.</p>
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Link</TableHead>
-                <TableHead className="text-right">Clicks</TableHead>
-                <TableHead className="text-right">People</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.clicks.links.map((link) => (
-                <TableRow key={link.url}>
-                  <TableCell className="max-w-0">
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="block truncate text-foreground"
-                      title={link.url}
-                    >
-                      {link.url}
-                    </a>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(link.total)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(link.unique)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <DataTable
+            data={data.clicks.links}
+            columns={clickLinkColumns}
+            getRowId={(link) => link.url}
+            dense
+            pageSize={10}
+            hideFooterWhenSinglePage
+            ariaLabel="Clicks by link"
+          />
         )}
       </section>
     </div>

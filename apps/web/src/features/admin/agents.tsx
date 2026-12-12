@@ -22,24 +22,20 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Feedback,
   PanelSection,
   Segmented,
   SegmentedItem,
   Sparkline,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Check, Play, Sparkles } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { post } from "../../lib/api";
@@ -53,7 +49,7 @@ import {
 } from "../agent-tools/queries";
 import { count, shortDay } from "../experiments/queries";
 import { AgentsTabs, Connection, when } from "./agents-shared";
-import { EmptyRow, Fact, Inspector, ListToolbar, SelectableRow } from "./list";
+import { Fact, Inspector, ListToolbar } from "./list";
 import { overviewOptions, pageEditsKey, pageEditsOptions } from "./queries";
 
 const audienceCopy: Record<AgentToolAudience, string> = {
@@ -150,6 +146,83 @@ function Metrics() {
 
 function RecentCalls() {
   const calls = useQuery(agentToolCallsOptions);
+  type CallRow = NonNullable<typeof calls.data>["calls"][number];
+  const columns = useMemo(() => {
+    const col = createDataTableColumnHelper<CallRow>();
+    return [
+      col.accessor("createdAt", {
+        header: "When",
+        cell: (info) => (
+          <span className="tabular-nums">{when(info.getValue())}</span>
+        ),
+      }),
+      col.accessor("tool", {
+        header: "Tool",
+        cell: (info) => (
+          <span className="font-mono text-[11px]">{info.getValue()}</span>
+        ),
+      }),
+      col.accessor((call) => call.user?.email ?? "", {
+        id: "caller",
+        header: "Caller",
+        cell: ({ row }) =>
+          row.original.user ? (
+            <span className="truncate">{row.original.user.email}</span>
+          ) : (
+            <span className="text-(--fr-text-muted)">Signed out</span>
+          ),
+      }),
+      col.accessor(
+        (call) =>
+          call.sessionKey
+            ? (call.harness ?? "Unknown")
+            : call.source === "mcp"
+              ? "MCP"
+              : "Browser / API",
+        {
+          id: "client",
+          header: "Client",
+          cell: ({ row }) => {
+            const call = row.original;
+            return (
+              <span className="block max-w-[160px] truncate max-sm:max-w-[110px]">
+                {call.sessionKey ? (
+                  <Link
+                    to="/admin/agents/analytics"
+                    search={{ view: "sessions", session: call.sessionKey }}
+                    className="underline-offset-2 hover:underline"
+                  >
+                    {call.harness ?? "Unknown"}
+                  </Link>
+                ) : call.source === "mcp" ? (
+                  "MCP"
+                ) : (
+                  "Browser / API"
+                )}
+              </span>
+            );
+          },
+        },
+      ),
+      col.accessor("ok", {
+        header: "Result",
+        cell: ({ row }) =>
+          row.original.ok ? (
+            <Badge variant="tint">OK</Badge>
+          ) : (
+            <Badge variant="destructive">{row.original.errorCode}</Badge>
+          ),
+      }),
+      col.accessor("durationMs", {
+        header: () => <span className="block text-right">Time</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()} ms
+          </span>
+        ),
+      }),
+    ];
+  }, []);
   return (
     <section aria-label="Recent calls" className="border-border border-t">
       <div className="flex items-center gap-2.5 px-5 py-2.5">
@@ -164,66 +237,19 @@ function RecentCalls() {
           <QueryError error={calls.error} retry={() => calls.refetch()} />
         </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Tool</TableHead>
-              <TableHead className="max-md:hidden">Caller</TableHead>
-              <TableHead>Client</TableHead>
-              <TableHead>Result</TableHead>
-              <TableHead className="text-right max-sm:hidden">Time</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {calls.data?.calls.length === 0 && (
-              <EmptyRow columns={6}>No calls yet.</EmptyRow>
-            )}
-            {calls.data?.calls.map((call) => (
-              <TableRow key={call.id}>
-                <TableCell className="tabular-nums">
-                  {when(call.createdAt)}
-                </TableCell>
-                <TableCell className="font-mono text-[11px]">
-                  {call.tool}
-                </TableCell>
-                <TableCell className="max-md:hidden">
-                  {call.user ? (
-                    <span className="truncate">{call.user.email}</span>
-                  ) : (
-                    <span className="text-(--fr-text-muted)">Signed out</span>
-                  )}
-                </TableCell>
-                {/* Its session's link, at every width. */}
-                <TableCell className="max-w-[160px] truncate max-sm:max-w-[110px]">
-                  {call.sessionKey ? (
-                    <Link
-                      to="/admin/agents/analytics"
-                      search={{ view: "sessions", session: call.sessionKey }}
-                      className="underline-offset-2 hover:underline"
-                    >
-                      {call.harness ?? "Unknown"}
-                    </Link>
-                  ) : call.source === "mcp" ? (
-                    "MCP"
-                  ) : (
-                    "Browser / API"
-                  )}
-                </TableCell>
-                <TableCell>
-                  {call.ok ? (
-                    <Badge variant="tint">OK</Badge>
-                  ) : (
-                    <Badge variant="destructive">{call.errorCode}</Badge>
-                  )}
-                </TableCell>
-                <TableCell className="text-right tabular-nums max-sm:hidden">
-                  {call.durationMs} ms
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <div className="px-5 pb-5">
+          <DataTable
+            data={calls.data?.calls ?? []}
+            columns={columns}
+            getRowId={(call) => call.id}
+            dense
+            pageSize={10}
+            hideFooterWhenSinglePage
+            loading={calls.isPending || calls.isFetching}
+            ariaLabel="Recent calls"
+            emptyState="No calls yet."
+          />
+        </div>
       )}
     </section>
   );
@@ -254,6 +280,7 @@ function ModeControl({
         aria-label={`Enable ${tool.name}`}
         checked={tool.enabled}
         disabled={update.isPending}
+        onClick={(event) => event.stopPropagation()}
         onCheckedChange={(enabled) =>
           update.mutate({ name: tool.name, change: { enabled } })
         }
@@ -266,6 +293,7 @@ function ModeControl({
       value={tool.mode}
       disabled={update.isPending}
       className={className}
+      onClick={(event) => event.stopPropagation()}
       onValueChange={(value) =>
         value &&
         value !== tool.mode &&
@@ -820,6 +848,8 @@ function ToolInspector({
   );
 }
 
+const toolCol = createDataTableColumnHelper<AdminAgentTool>();
+
 export default function AdminAgentsPage() {
   const search = useSearch({ from: "/admin/agents" });
   const navigate = useNavigate({ from: "/admin/agents" });
@@ -839,6 +869,67 @@ export default function AdminAgentsPage() {
   );
   const select = (name: string | undefined) =>
     void navigate({ search: (prev) => ({ ...prev, selected: name }) });
+  const days = list.data?.days ?? 30;
+  const toolColumns = useMemo(
+    () => [
+      toolCol.accessor("name", {
+        header: "Tool",
+        cell: ({ row }) => {
+          const tool = row.original;
+          return (
+            <span className="flex items-center gap-2">
+              <code className="font-mono text-[11px] text-foreground">
+                {tool.name}
+              </code>
+              {tool.writes && <Badge variant="warning">Writes</Badge>}
+            </span>
+          );
+        },
+      }),
+      toolCol.accessor("audience", {
+        header: "Who",
+        cell: (info) => <AudienceBadge audience={info.getValue()} />,
+      }),
+      toolCol.accessor("description", {
+        header: "Description",
+        cell: (info) => (
+          <span className="block max-w-[360px] truncate text-muted-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      toolCol.accessor("calls", {
+        header: () => <span className="block text-right">Calls ({days}d)</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      toolCol.accessor("errors", {
+        header: () => <span className="block text-right">Errors</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue() ? count(info.getValue()) : "—"}
+          </span>
+        ),
+      }),
+      toolCol.display({
+        id: "mode",
+        header: () => <span className="block text-right">Mode</span>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <ModeControl
+              tool={row.original}
+              update={update}
+              className="ml-auto w-auto"
+            />
+          </div>
+        ),
+      }),
+    ],
+    [days, update],
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -883,70 +974,18 @@ export default function AdminAgentsPage() {
                     Changes apply on the next listing.
                   </span>
                 </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Tool</TableHead>
-                      <TableHead>Who</TableHead>
-                      <TableHead className="max-lg:hidden">
-                        Description
-                      </TableHead>
-                      <TableHead className="text-right">
-                        Calls ({list.data.days}d)
-                      </TableHead>
-                      <TableHead className="text-right max-md:hidden">
-                        Errors
-                      </TableHead>
-                      <TableHead className="text-right">Mode</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {tools.length === 0 && (
-                      <EmptyRow columns={6}>No tools match.</EmptyRow>
-                    )}
-                    {tools.map((tool) => (
-                      <SelectableRow
-                        key={tool.name}
-                        selected={search.selected === tool.name}
-                        onSelect={() => select(tool.name)}
-                      >
-                        <TableCell>
-                          <span className="flex items-center gap-2">
-                            <code className="font-mono text-[11px] text-foreground">
-                              {tool.name}
-                            </code>
-                            {tool.writes && (
-                              <Badge variant="warning">Writes</Badge>
-                            )}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <AudienceBadge audience={tool.audience} />
-                        </TableCell>
-                        <TableCell className="max-w-[360px] truncate text-muted-foreground max-lg:hidden">
-                          {tool.description}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {count(tool.calls)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums max-md:hidden">
-                          {tool.errors ? count(tool.errors) : "—"}
-                        </TableCell>
-                        <TableCell
-                          className="text-right"
-                          onClick={(event) => event.stopPropagation()}
-                          onKeyDown={(event) => event.stopPropagation()}
-                        >
-                          <ModeControl
-                            tool={tool}
-                            update={update}
-                            className="ml-auto w-auto"
-                          />
-                        </TableCell>
-                      </SelectableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <div className="px-5 pb-4">
+                  <DataTable
+                    data={tools}
+                    columns={toolColumns}
+                    getRowId={(tool) => tool.name}
+                    pageSize={10}
+                    ariaLabel="Tools"
+                    onRowClick={(tool) => select(tool.name)}
+                    isRowSelected={(tool) => search.selected === tool.name}
+                    emptyState="No tools match."
+                  />
+                </div>
                 <div className="px-5 pb-3">
                   <Feedback error={update.error?.message} />
                 </div>

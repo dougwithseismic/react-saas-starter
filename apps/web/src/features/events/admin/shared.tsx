@@ -465,38 +465,44 @@ export function ReplayDialog({
           ) : (
             <>
               <Field label="Course" htmlFor={ids.course}>
-                <select
-                  id={ids.course}
-                  className={selectClass}
-                  value={courseId}
-                  onChange={(change) => {
-                    setCourseId(change.target.value);
+                <Select
+                  value={courseId || undefined}
+                  onValueChange={(value) => {
+                    setCourseId(value);
                     setModuleId(
-                      courses.find((each) => each.id === change.target.value)
-                        ?.modules[0]?.id ?? "",
+                      courses.find((each) => each.id === value)?.modules[0]
+                        ?.id ?? "",
                     );
                   }}
                 >
-                  {courses.map((each) => (
-                    <option key={each.id} value={each.id}>
-                      {each.title}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id={ids.course} className="w-full min-w-0">
+                    <SelectValue placeholder="Pick a course" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {courses.map((each) => (
+                      <SelectItem key={each.id} value={each.id}>
+                        {each.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
               <Field label="Module" htmlFor={ids.module}>
-                <select
-                  id={ids.module}
-                  className={selectClass}
-                  value={moduleId}
-                  onChange={(change) => setModuleId(change.target.value)}
+                <Select
+                  value={moduleId || undefined}
+                  onValueChange={setModuleId}
                 >
-                  {course?.modules.map((each) => (
-                    <option key={each.id} value={each.id}>
-                      {each.title}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id={ids.module} className="w-full min-w-0">
+                    <SelectValue placeholder="Pick a module" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {course?.modules.map((each) => (
+                      <SelectItem key={each.id} value={each.id}>
+                        {each.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
             </>
           )}

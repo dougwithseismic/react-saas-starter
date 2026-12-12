@@ -10,7 +10,18 @@ import {
   handbookAreas,
   headingId,
 } from "@repo/contracts";
-import { Badge, Button, cn } from "@repo/ui";
+import {
+  Badge,
+  Button,
+  cn,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -23,6 +34,7 @@ import {
   type ComponentProps,
   type ReactNode,
   useEffect,
+  useId,
   useState,
 } from "react";
 import Markdown, { type Components } from "react-markdown";
@@ -264,32 +276,42 @@ function MobilePicker({
   current: string | undefined;
 }) {
   const navigate = useNavigate();
+  const id = useId();
   return (
-    <label className="flex items-center gap-2 border-border border-b px-5 py-2 md:hidden">
-      <span className="text-(--fr-text-muted)">Page</span>
-      <select
-        className="h-7 min-w-0 flex-1 rounded-sm bg-(--fr-input) px-2 text-foreground"
-        value={current ?? ""}
-        onChange={(event) =>
+    <div className="flex items-center gap-2 border-border border-b px-5 py-2 md:hidden">
+      <label htmlFor={id} className="text-(--fr-text-muted)">
+        Page
+      </label>
+      <Select
+        value={current}
+        onValueChange={(slug) =>
           void navigate({
             to: "/admin/docs/$slug",
-            params: { slug: event.target.value },
+            params: { slug },
           })
         }
       >
-        {handbookAreas.map((area) => (
-          <optgroup key={area} label={areaLabels[area]}>
-            {pages
-              .filter((page) => page.area === area)
-              .map((page) => (
-                <option key={page.slug} value={page.slug}>
-                  {page.title}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-      </select>
-    </label>
+        <SelectTrigger id={id} aria-label="Page" className="min-w-0 flex-1">
+          <SelectValue placeholder="Choose a page" />
+        </SelectTrigger>
+        <SelectContent>
+          {handbookAreas.map((area) => {
+            const group = pages.filter((page) => page.area === area);
+            if (!group.length) return null;
+            return (
+              <SelectGroup key={area}>
+                <SelectLabel>{areaLabels[area]}</SelectLabel>
+                {group.map((page) => (
+                  <SelectItem key={page.slug} value={page.slug}>
+                    {page.title}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            );
+          })}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 

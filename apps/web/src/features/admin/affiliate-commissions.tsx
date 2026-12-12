@@ -24,6 +24,8 @@ import {
   Button,
   Checkbox,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -37,12 +39,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TooltipProvider,
   toast,
 } from "@repo/ui";
@@ -59,7 +55,14 @@ import {
   MoreHorizontal,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import {
@@ -81,7 +84,7 @@ import {
 import { sessionOptions } from "../auth/queries";
 import { downloadText } from "../experiments/export";
 import { ExportLink } from "./export-link";
-import { EmptyRow, Fact, Inspector, Pager, tickState, withIds } from "./list";
+import { Fact, Inspector, tickState, withIds } from "./list";
 import {
   type AffiliateAdminSearch,
   affiliateAdminSearch,
@@ -207,18 +210,23 @@ const filterKeys = [
   "q",
 ] as const;
 
+const commissionCol = createDataTableColumnHelper<AdminCommission>();
+
 export function CommissionsTab() {
   const search = affiliateAdminSearch.parse(useSearch({ strict: false }));
   const navigate = useNavigate();
-  const set = (patch: Partial<AffiliateAdminSearch>, keepPage = false) =>
-    void navigate({
-      to: "/admin/affiliates",
-      search: (prev) => ({
-        ...prev,
-        ...patch,
-        ...(keepPage ? {} : { page: undefined }),
+  const set = useCallback(
+    (patch: Partial<AffiliateAdminSearch>, keepPage = false) =>
+      void navigate({
+        to: "/admin/affiliates",
+        search: (prev) => ({
+          ...prev,
+          ...patch,
+          ...(keepPage ? {} : { page: undefined }),
+        }),
       }),
-    });
+    [navigate],
+  );
   const query = commissionQuery(search);
   const list = useQuery(commissionsOptions(query));
   const session = useQuery(sessionOptions);
@@ -246,25 +254,265 @@ export function CommissionsTab() {
   });
 
   const data = list.data;
-  const rows = data?.commissions ?? [];
+  const rows = useMemo(() => data?.commissions ?? [], [data?.commissions]);
   const filtered = filterKeys.some((key) => search[key] !== undefined);
   const selected = rows.find((row) => row.id === search.selected);
-  const pickedRows = rows.filter((row) => picked.has(row.id));
+  const pickedRows = useMemo(
+    () => rows.filter((row) => picked.has(row.id)),
+    [rows, picked],
+  );
   const sort = search.sort ?? "earned";
   const dir = search.dir ?? defaultDir[sort];
-  const sortBy = (column: CommissionSort) =>
-    set(
-      {
-        sort: column,
-        dir:
-          column === sort
-            ? dir === "asc"
-              ? "desc"
-              : "asc"
-            : defaultDir[column],
-      },
-      false,
-    );
+  const sortBy = useCallback(
+    (column: CommissionSort) =>
+      set(
+        {
+          sort: column,
+          dir:
+            column === sort
+              ? dir === "asc"
+                ? "desc"
+                : "asc"
+              : defaultDir[column],
+        },
+        false,
+      ),
+    [dir, set, sort],
+  );
+
+  const columns = useMemo(
+    () => [
+      commissionCol.display({
+        id: "pick",
+        enableSorting: false,
+        header: () => (
+          <Checkbox
+            aria-label="Pick every row on this page"
+            checked={tickState(pickedRows.length, rows.length)}
+            disabled={rows.length === 0}
+            onCheckedChange={(value) =>
+              setPicked((prev) =>
+                withIds(
+                  prev,
+                  rows.map((row) => row.id),
+                  value === true,
+                ),
+              )
+            }
+          />
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <Checkbox
+              aria-label={`Pick the ${formatMoney(item.amount, item.currency)} commission for ${item.affiliate.name}`}
+              checked={picked.has(item.id)}
+              onClick={(event) => event.stopPropagation()}
+              onCheckedChange={(value) =>
+                setPicked((prev) => withIds(prev, [item.id], value === true))
+              }
+            />
+          );
+        },
+      }),
+      commissionCol.display({
+        id: "affiliate",
+        enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "affiliate"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
+        header: () => (
+          <SortHeader column="affiliate" {...{ sort, dir, sortBy }} />
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block max-w-52">
+              <span className="block truncate text-foreground">
+                {item.affiliate.name}
+                {isSampleData(item.id) && <SampleDataBadge className="ml-2" />}
+              </span>
+              <span className="block truncate text-(--fr-text-muted)">
+                <span className="md:hidden">
+                  {formatDate(item.earnedAt)}
+                  {item.organization
+                    ? ` · ${item.organization.name}`
+                    : item.order
+                      ? ` · ${orderLabel(item.order)}`
+                      : ""}
+                </span>
+                <span className="max-md:hidden">
+                  {item.affiliate.group?.name ?? "No group"}
+                </span>
+              </span>
+            </span>
+          );
+        },
+      }),
+      commissionCol.display({
+        id: "customer",
+        enableSorting: false,
+        header: "Customer",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block max-w-44 truncate">
+              {item.organization?.name ??
+                (item.order ? (
+                  orderLabel(item.order)
+                ) : (
+                  <span className="text-(--fr-text-muted)">
+                    {item.organizationId ? "Deleted organisation" : "—"}
+                  </span>
+                ))}
+            </span>
+          );
+        },
+      }),
+      commissionCol.display({
+        id: "amount",
+        enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "amount"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
+        header: () => (
+          <div className="text-right">
+            <SortHeader column="amount" {...{ sort, dir, sortBy }} />
+          </div>
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block text-right tabular-nums">
+              <span className="block text-foreground">
+                {formatMoney(item.amount, item.currency)}
+              </span>
+              {item.amount !== item.earned && (
+                <span className="block text-(--fr-text-muted) line-through">
+                  {formatMoney(item.earned, item.currency)}
+                </span>
+              )}
+              {item.cap && (
+                <span
+                  className="block whitespace-nowrap text-(--fr-text-muted)"
+                  title={capReason(item.cap, item.currency)}
+                >
+                  capped from {formatMoney(item.cap.uncapped, item.currency)}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      commissionCol.display({
+        id: "base",
+        enableSorting: false,
+        header: () => <span className="block text-right">Invoice base</span>,
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatMoney(row.original.base, row.original.currency)}
+          </span>
+        ),
+      }),
+      commissionCol.display({
+        id: "rate",
+        enableSorting: false,
+        header: () => <span className="block text-right">Rate</span>,
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {rateLabel(row.original.rateBasisPoints)}
+          </span>
+        ),
+      }),
+      commissionCol.display({
+        id: "status",
+        enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "status"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
+        header: () => <SortHeader column="status" {...{ sort, dir, sortBy }} />,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <div>
+              <Badge variant={statusTone[item.status]}>
+                {commissionLabels[item.status]}
+              </Badge>
+              <span className="block whitespace-nowrap pt-0.5 text-(--fr-text-muted)">
+                {statusNote(item)}
+              </span>
+            </div>
+          );
+        },
+      }),
+      commissionCol.display({
+        id: "campaign",
+        enableSorting: false,
+        header: "Campaign",
+        cell: ({ row }) => (
+          <span className="block max-w-32 truncate">
+            {row.original.tag ?? (
+              <span className="text-(--fr-text-muted)">—</span>
+            )}
+          </span>
+        ),
+      }),
+      commissionCol.display({
+        id: "earned",
+        enableSorting: false,
+        meta: {
+          ariaSort:
+            sort === "earned"
+              ? dir === "asc"
+                ? "ascending"
+                : "descending"
+              : "none",
+        },
+        header: () => <SortHeader column="earned" {...{ sort, dir, sortBy }} />,
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap">
+            {formatDate(row.original.earnedAt)}
+          </span>
+        ),
+      }),
+      commissionCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <RowMenu
+              commission={item}
+              readOnly={readOnly}
+              onOnlyAffiliate={() =>
+                set({
+                  affiliate: item.affiliate.id,
+                  selected: undefined,
+                })
+              }
+            />
+          );
+        },
+      }),
+    ],
+    [dir, picked, pickedRows.length, readOnly, rows, set, sort, sortBy],
+  );
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -313,254 +561,66 @@ export function CommissionsTab() {
               />
             )}
           </div>
-          <div className="min-h-0 overflow-x-auto">
+          <div className="min-h-0 p-3">
             {list.isError ? (
-              <div className="p-5">
+              <div className="p-2">
                 <QueryError error={list.error} retry={() => list.refetch()} />
               </div>
             ) : data && data.totals.length === 0 && !filtered ? (
               <NoCommissions />
             ) : (
-              <Table aria-busy={list.isFetching}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-8">
-                      <Checkbox
-                        aria-label="Pick every row on this page"
-                        checked={tickState(pickedRows.length, rows.length)}
-                        disabled={rows.length === 0}
-                        onCheckedChange={(value) =>
-                          setPicked((prev) =>
-                            withIds(
-                              prev,
-                              rows.map((row) => row.id),
-                              value === true,
-                            ),
-                          )
-                        }
-                      />
-                    </TableHead>
-                    <SortHead column="affiliate" {...{ sort, dir, sortBy }} />
-                    <TableHead className="max-md:hidden">Customer</TableHead>
-                    <SortHead
-                      column="amount"
-                      className="text-right"
-                      {...{ sort, dir, sortBy }}
-                    />
-                    <TableHead className="text-right max-lg:hidden">
-                      Invoice base
-                    </TableHead>
-                    <TableHead className="text-right max-xl:hidden">
-                      Rate
-                    </TableHead>
-                    <SortHead column="status" {...{ sort, dir, sortBy }} />
-                    <TableHead className="max-lg:hidden">Campaign</TableHead>
-                    <SortHead
-                      column="earned"
-                      className="max-sm:hidden"
-                      {...{ sort, dir, sortBy }}
-                    />
-                    <TableHead className="w-10">
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {!data && (
-                    <EmptyRow columns={10}>Loading commissions…</EmptyRow>
-                  )}
-                  {data && rows.length === 0 && (
-                    <EmptyRow columns={10}>
-                      No commissions match these filters.{" "}
-                      <button
-                        type="button"
-                        className="text-tint underline-offset-2 hover:underline"
-                        onClick={() =>
-                          set(
-                            Object.fromEntries(
-                              filterKeys.map((key) => [key, undefined]),
-                            ),
-                          )
-                        }
-                      >
-                        Clear filters
-                      </button>
-                    </EmptyRow>
-                  )}
-                  {rows.map((row) => {
-                    const active = row.id === search.selected;
-                    return (
-                      <TableRow
-                        key={row.id}
-                        tabIndex={0}
-                        aria-selected={active}
-                        data-state={active ? "selected" : undefined}
-                        data-commission={row.id}
-                        onClick={(event) => {
-                          if (
-                            (event.target as Element).closest(
-                              "a, button, [role=checkbox], [role=menuitem]",
-                            )
-                          )
-                            return;
-                          set({ selected: active ? undefined : row.id }, true);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.target !== event.currentTarget) return;
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            set(
-                              { selected: active ? undefined : row.id },
-                              true,
-                            );
-                          }
-                        }}
-                        className="cursor-default outline-none focus-visible:bg-muted"
-                      >
-                        <TableCell>
-                          <Checkbox
-                            aria-label={`Pick the ${formatMoney(row.amount, row.currency)} commission for ${row.affiliate.name}`}
-                            checked={picked.has(row.id)}
-                            onCheckedChange={(value) =>
-                              setPicked((prev) =>
-                                withIds(prev, [row.id], value === true),
-                              )
-                            }
-                          />
-                        </TableCell>
-                        <TableCell className="max-w-52">
-                          <span className="block truncate text-foreground">
-                            {row.affiliate.name}
-                            {isSampleData(row.id) && (
-                              <SampleDataBadge className="ml-2" />
-                            )}
-                          </span>
-                          <span className="block truncate text-(--fr-text-muted)">
-                            <span className="md:hidden">
-                              {formatDate(row.earnedAt)}
-                              {row.organization
-                                ? ` · ${row.organization.name}`
-                                : row.order
-                                  ? ` · ${orderLabel(row.order)}`
-                                  : ""}
-                            </span>
-                            <span className="max-md:hidden">
-                              {row.affiliate.group?.name ?? "No group"}
-                            </span>
-                          </span>
-                        </TableCell>
-                        <TableCell className="max-w-44 truncate max-md:hidden">
-                          {row.organization?.name ??
-                            (row.order ? (
-                              orderLabel(row.order)
-                            ) : (
-                              <span className="text-(--fr-text-muted)">
-                                {row.organizationId
-                                  ? "Deleted organisation"
-                                  : "—"}
-                              </span>
-                            ))}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          <span className="block text-foreground">
-                            {formatMoney(row.amount, row.currency)}
-                          </span>
-                          {row.amount !== row.earned && (
-                            <span className="block text-(--fr-text-muted) line-through">
-                              {formatMoney(row.earned, row.currency)}
-                            </span>
-                          )}
-                          {row.cap && (
-                            <span
-                              className="block whitespace-nowrap text-(--fr-text-muted)"
-                              title={capReason(row.cap, row.currency)}
-                            >
-                              capped from{" "}
-                              {formatMoney(row.cap.uncapped, row.currency)}
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums max-lg:hidden">
-                          {formatMoney(row.base, row.currency)}
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums max-xl:hidden">
-                          {rateLabel(row.rateBasisPoints)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={statusTone[row.status]}>
-                            {commissionLabels[row.status]}
-                          </Badge>
-                          <span className="block whitespace-nowrap pt-0.5 text-(--fr-text-muted)">
-                            {statusNote(row)}
-                          </span>
-                        </TableCell>
-                        <TableCell className="max-w-32 truncate max-lg:hidden">
-                          {row.tag ?? (
-                            <span className="text-(--fr-text-muted)">—</span>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap max-sm:hidden">
-                          {formatDate(row.earnedAt)}
-                        </TableCell>
-                        <TableCell>
-                          <RowMenu
-                            commission={row}
-                            readOnly={readOnly}
-                            onOnlyAffiliate={() =>
-                              set({
-                                affiliate: row.affiliate.id,
-                                selected: undefined,
-                              })
-                            }
-                          />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
+              <DataTable
+                data={rows}
+                columns={columns}
+                getRowId={(row) => row.id}
+                getRowProps={(row) => ({ "data-commission": row.id })}
+                ariaLabel="Affiliate commissions"
+                loading={list.isPending || list.isFetching}
+                pageSizeOptions={commissionPageSizes}
+                manualPagination={
+                  data
+                    ? {
+                        page: data.page,
+                        pageSize: data.pageSize,
+                        total: data.total,
+                        onPageChange: (page) => {
+                          setPicked(new Set());
+                          set({ page }, true);
+                        },
+                        onPageSizeChange: (size) => set({ size }),
+                      }
+                    : undefined
+                }
+                onRowClick={(row) =>
+                  set(
+                    {
+                      selected: row.id === search.selected ? undefined : row.id,
+                    },
+                    true,
+                  )
+                }
+                isRowSelected={(row) => row.id === search.selected}
+                emptyState={
+                  <span>
+                    No commissions match these filters.{" "}
+                    <button
+                      type="button"
+                      className="text-tint underline-offset-2 hover:underline"
+                      onClick={() =>
+                        set(
+                          Object.fromEntries(
+                            filterKeys.map((key) => [key, undefined]),
+                          ),
+                        )
+                      }
+                    >
+                      Clear filters
+                    </button>
+                  </span>
+                }
+              />
             )}
           </div>
-          {data && data.total > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-border border-t pl-2.5">
-              <span className="flex items-center gap-2 text-muted-foreground">
-                Rows
-                <Select
-                  value={String(data.pageSize)}
-                  onValueChange={(value) => set({ size: Number(value) })}
-                >
-                  <SelectTrigger
-                    aria-label="Rows a page"
-                    className="w-auto min-w-16"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {commissionPageSizes.map((size) => (
-                      <SelectItem key={size} value={String(size)}>
-                        {size}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </span>
-              {data.total > data.pageSize ? (
-                <Pager
-                  page={data.page}
-                  pageSize={data.pageSize}
-                  total={data.total}
-                  onPage={(page) => {
-                    setPicked(new Set());
-                    set({ page }, true);
-                  }}
-                />
-              ) : (
-                <span className="flex h-12.75 items-center px-2.5 text-muted-foreground">
-                  {data.total} {data.total === 1 ? "commission" : "commissions"}
-                </span>
-              )}
-            </div>
-          )}
         </div>
         {selected && (
           <CommissionDrawer
@@ -815,38 +875,31 @@ function FilterSelect({
   );
 }
 
-function SortHead({
+function SortHeader({
   column,
   sort,
   dir,
   sortBy,
-  className,
 }: {
   column: CommissionSort;
   sort: CommissionSort;
   dir: "asc" | "desc";
   sortBy: (column: CommissionSort) => void;
-  className?: string;
 }) {
   const active = sort === column;
   const Icon = !active ? ChevronsUpDown : dir === "asc" ? ArrowUp : ArrowDown;
   return (
-    <TableHead
-      className={className}
-      aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"}
+    <button
+      type="button"
+      onClick={() => sortBy(column)}
+      className={cn(
+        "-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-foreground",
+        active && "text-foreground",
+      )}
     >
-      <button
-        type="button"
-        onClick={() => sortBy(column)}
-        className={cn(
-          "-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-foreground",
-          active && "text-foreground",
-        )}
-      >
-        {sortLabels[column]}
-        <Icon className={cn("size-3", !active && "opacity-40")} />
-      </button>
-    </TableHead>
+      {sortLabels[column]}
+      <Icon className={cn("size-3", !active && "opacity-40")} />
+    </button>
   );
 }
 
@@ -873,6 +926,7 @@ function RowMenu({
           variant="ghost"
           size="icon"
           aria-label={`Actions for the ${formatMoney(commission.amount, commission.currency)} commission`}
+          onClick={(event) => event.stopPropagation()}
         >
           <MoreHorizontal />
         </Button>

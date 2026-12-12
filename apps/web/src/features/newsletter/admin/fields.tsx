@@ -359,26 +359,34 @@ export function SegmentFields({
           </>
         }
       >
-        <select
-          id={segmentId}
-          className="w-full min-w-0"
-          value={segment.segmentId ?? ""}
-          onChange={(event) =>
-            onChange({ ...segment, segmentId: event.target.value || null })
+        <Select
+          value={segment.segmentId ?? "__none__"}
+          onValueChange={(value) =>
+            onChange({
+              ...segment,
+              segmentId: value === "__none__" ? null : value,
+            })
           }
         >
-          <option value="">No segment: everyone above</option>
-          {segments.map((each) => (
-            <option key={each.id} value={each.id}>
-              {each.name}
-            </option>
-          ))}
-          {segment.segmentId &&
-            saved.isSuccess &&
-            !segments.some((each) => each.id === segment.segmentId) && (
-              <option value={segment.segmentId}>A segment that's gone</option>
-            )}
-        </select>
+          <SelectTrigger id={segmentId} className="w-full min-w-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__none__">No segment: everyone above</SelectItem>
+            {segments.map((each) => (
+              <SelectItem key={each.id} value={each.id}>
+                {each.name}
+              </SelectItem>
+            ))}
+            {segment.segmentId &&
+              saved.isSuccess &&
+              !segments.some((each) => each.id === segment.segmentId) && (
+                <SelectItem value={segment.segmentId}>
+                  A segment that's gone
+                </SelectItem>
+              )}
+          </SelectContent>
+        </Select>
       </Field>
       <div
         className="grid gap-0.5 rounded-md bg-(--fr-input) px-3 py-2.5"

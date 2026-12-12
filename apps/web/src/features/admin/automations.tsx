@@ -37,6 +37,11 @@ import {
   createDataTableColumnHelper,
   DataTable,
   ListRow,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   SettingsPage,
   Switch,
@@ -338,41 +343,47 @@ function Schedule({
     <fieldset className="m-0 grid min-w-0 gap-2 border-0 p-0">
       <legend className="mb-2 p-0 font-[550] text-foreground">When</legend>
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="Day"
-          className="w-auto min-w-32"
-          value={schedule.weekday}
+        <Select
+          value={String(schedule.weekday)}
           disabled={readOnly}
-          onChange={(event) =>
+          onValueChange={(value) =>
             update.mutate({
-              schedule: { ...schedule, weekday: Number(event.target.value) },
+              schedule: { ...schedule, weekday: Number(value) },
             })
           }
         >
-          {weekdayNames.map((name, index) => (
-            <option key={name} value={index}>
-              {name}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label="Day" className="w-auto min-w-32">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {weekdayNames.map((name, index) => (
+              <SelectItem key={name} value={String(index)}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <span className="text-(--fr-text-muted)">at</span>
-        <select
-          aria-label="Hour (UTC)"
-          className="w-auto min-w-20"
-          value={schedule.hour}
+        <Select
+          value={String(schedule.hour)}
           disabled={readOnly}
-          onChange={(event) =>
+          onValueChange={(value) =>
             update.mutate({
-              schedule: { ...schedule, hour: Number(event.target.value) },
+              schedule: { ...schedule, hour: Number(value) },
             })
           }
         >
-          {hours.map((hour) => (
-            <option key={hour} value={hour}>
-              {pad(hour)}:00
-            </option>
-          ))}
-        </select>
+          <SelectTrigger aria-label="Hour (UTC)" className="w-auto min-w-20">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {hours.map((hour) => (
+              <SelectItem key={hour} value={String(hour)}>
+                {pad(hour)}:00
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <span className="text-(--fr-text-muted)">UTC</span>
       </div>
       <p className="text-(--fr-text-muted) leading-[1.6]">
@@ -417,21 +428,22 @@ function StaleDays({
       </label>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-(--fr-text-muted)">Unchanged for</span>
-        <select
-          id={id}
-          className="w-auto min-w-44"
-          value={days}
+        <Select
+          value={String(days)}
           disabled={readOnly}
-          onChange={(event) =>
-            update.mutate({ staleDays: Number(event.target.value) })
-          }
+          onValueChange={(value) => update.mutate({ staleDays: Number(value) })}
         >
-          {choices.map((choice) => (
-            <option key={choice} value={choice}>
-              {staleDaysText(choice)}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger id={id} className="w-auto min-w-44">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {choices.map((choice) => (
+              <SelectItem key={choice} value={String(choice)}>
+                {staleDaysText(choice)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <p className="text-(--fr-text-muted) leading-[1.6]">
         Each audit lists the published pages nobody has changed in that long, so
@@ -608,26 +620,34 @@ function Channels({
           }
         >
           {options.webhooks.length > 0 && (
-            <select
-              aria-label="Webhook endpoint"
-              className="max-w-full"
-              value={webhook.endpointId ?? ""}
+            <Select
+              value={webhook.endpointId ?? "__none__"}
               disabled={readOnly}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 update.mutate({
                   channels: {
-                    webhook: { endpointId: event.target.value || null },
+                    webhook: {
+                      endpointId: value === "__none__" ? null : value,
+                    },
                   },
                 })
               }
             >
-              <option value="">Pick an endpoint…</option>
-              {options.webhooks.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.name} ({entry.url}){entry.enabled ? "" : ", off"}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Webhook endpoint"
+                className="w-full max-w-full"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">Pick an endpoint…</SelectItem>
+                {options.webhooks.map((entry) => (
+                  <SelectItem key={entry.id} value={entry.id}>
+                    {entry.name} ({entry.url}){entry.enabled ? "" : ", off"}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
         </ChannelRow>
       </ul>

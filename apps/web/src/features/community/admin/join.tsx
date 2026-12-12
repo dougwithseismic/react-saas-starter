@@ -20,6 +20,11 @@ import {
   CheckboxField,
   Field,
   Input,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   Switch,
   Textarea,
@@ -29,9 +34,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 import { adminCommunity, adminCommunityOptions } from "../queries";
-
-const selectClass =
-  "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
 
 /** A list's answers as the editor shows them: one a line. */
 export const linesOf = (text: string) =>
@@ -82,13 +84,11 @@ function QuestionRow({
           />
         </Field>
         <Field label="Answer" htmlFor={ids.kind}>
-          <select
-            id={ids.kind}
-            className={selectClass}
+          <Select
             value={question.kind}
             disabled={disabled}
-            onChange={(event) => {
-              const kind = event.target.value as JoinQuestion["kind"];
+            onValueChange={(value) => {
+              const kind = value as JoinQuestion["kind"];
               onChange({
                 ...question,
                 kind,
@@ -96,12 +96,17 @@ function QuestionRow({
               });
             }}
           >
-            {joinQuestionKinds.map((kind) => (
-              <option key={kind} value={kind}>
-                {joinQuestionKindLabels[kind]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id={ids.kind} className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {joinQuestionKinds.map((kind) => (
+                <SelectItem key={kind} value={kind}>
+                  {joinQuestionKindLabels[kind]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
         {!disabled && (
           <Button

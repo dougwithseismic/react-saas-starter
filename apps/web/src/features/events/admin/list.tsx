@@ -20,23 +20,24 @@ import {
   Alert,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { CalendarDays, LayoutGrid, List, Plus } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { queryClient } from "../../../lib/query-client";
-import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { GridCard, GridSection } from "../../admin/pages-grid";
 import type { AdminEventsSearch, AdminEventsShow } from "../../admin/search";
 import { adminEventsOptions } from "../../community/queries";
@@ -44,7 +45,10 @@ import { Cover } from "../../store/admin/products";
 import { useReadOnly } from "../../store/admin/shared";
 import { addEventPages, eventPagesOptions } from "../queries";
 import { EventDesignsTab } from "./designs";
-import { EventStatusBadge, selectClass } from "./shared";
+import { EventStatusBadge } from "./shared";
+
+const allAudiences = "__all__";
+const eventCol = createDataTableColumnHelper<AdminCommunityEvent>();
 
 const showLabels: Record<AdminEventsShow, string> = {
   upcoming: "Upcoming",
@@ -212,6 +216,68 @@ export default function AdminEventsPage() {
   // The list is newest first; what's coming reads soonest first.
   const shown = matching.filter((event) => showOf(event) === show);
   if (show === "upcoming") shown.reverse();
+  const columns = useMemo(
+    () => [
+      eventCol.accessor("title", {
+        header: "Event",
+        cell: ({ row }) => {
+          const event = row.original;
+          return (
+            <span className="flex min-w-0 max-w-80 items-center gap-2.5">
+              <Cover src={event.cover?.src ?? null} />
+              <span className="grid min-w-0">
+                <Link
+                  to="/admin/events/$eventId"
+                  params={{ eventId: event.id }}
+                  className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                >
+                  {event.title}
+                </Link>
+                <span className="truncate text-(--fr-text-muted) text-[11px]">
+                  {whereOf(event)}
+                  {event.series ? ` · ${event.series.label}` : ""}
+                </span>
+              </span>
+            </span>
+          );
+        },
+      }),
+      eventCol.accessor("startsAt", {
+        header: "When",
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap">
+            {eventWhen(row.original.startsAt, row.original.timeZone)}
+          </span>
+        ),
+      }),
+      eventCol.accessor("audience", {
+        header: "For",
+        cell: (info) => eventAudienceLabels[info.getValue()],
+      }),
+      eventCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => <EventStatusBadge event={row.original} />,
+      }),
+      eventCol.accessor("going", {
+        header: () => <span className="block text-right">Going</span>,
+        cell: ({ row }) => {
+          const event = row.original;
+          return (
+            <span className="block text-right tabular-nums">
+              {goingOf(event)}
+              {event.waitlist > 0 && (
+                <span className="text-(--fr-text-muted)">
+                  {" "}
+                  +{event.waitlist}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+    ],
+    [],
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -329,27 +395,35 @@ export default function AdminEventsPage() {
                     </SegmentedItem>
                   ))}
                 </Segmented>
-                <label className="flex items-center gap-2">
+                <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">For</span>
-                  <select
-                    aria-label="Who it's for"
-                    className={`${selectClass} w-auto`}
-                    value={search.audience ?? ""}
-                    onChange={(change) =>
+                  <Select
+                    value={search.audience ?? allAudiences}
+                    onValueChange={(value) =>
                       set({
                         audience:
-                          (change.target.value as EventAudience) || undefined,
+                          value === allAudiences
+                            ? undefined
+                            : (value as EventAudience),
                       })
                     }
                   >
-                    <option value="">Everyone</option>
-                    {eventAudiences.map((audience) => (
-                      <option key={audience} value={audience}>
-                        {eventAudienceLabels[audience]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <SelectTrigger
+                      aria-label="Who it's for"
+                      className="h-8 w-auto min-w-36 text-[12px]"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={allAudiences}>Everyone</SelectItem>
+                      {eventAudiences.map((audience) => (
+                        <SelectItem key={audience} value={audience}>
+                          {eventAudienceLabels[audience]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               {grid ? (
                 <div className="grid gap-6 p-5">
@@ -384,67 +458,17 @@ export default function AdminEventsPage() {
                   )}
                 </div>
               ) : (
-                <Table className="mt-2">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Event</TableHead>
-                      <TableHead className="max-md:hidden">When</TableHead>
-                      <TableHead className="max-lg:hidden">For</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Going</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {shown.length === 0 && (
-                      <EmptyRow columns={5}>
-                        No {showLabels[show].toLowerCase()} events match.
-                      </EmptyRow>
-                    )}
-                    {shown.map((event) => (
-                      <ClickableRow
-                        key={event.id}
-                        onActivate={() => openEvent(event)}
-                      >
-                        <TableCell className="w-[45%] max-w-0">
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <Cover src={event.cover?.src ?? null} />
-                            <span className="grid min-w-0">
-                              <Link
-                                to="/admin/events/$eventId"
-                                params={{ eventId: event.id }}
-                                className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                              >
-                                {event.title}
-                              </Link>
-                              <span className="truncate text-(--fr-text-muted) text-[11px]">
-                                {whereOf(event)}
-                                {event.series ? ` · ${event.series.label}` : ""}
-                              </span>
-                            </span>
-                          </span>
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap max-md:hidden">
-                          {eventWhen(event.startsAt, event.timeZone)}
-                        </TableCell>
-                        <TableCell className="max-lg:hidden">
-                          {eventAudienceLabels[event.audience]}
-                        </TableCell>
-                        <TableCell>
-                          <EventStatusBadge event={event} />
-                        </TableCell>
-                        <TableCell className="text-right tabular-nums">
-                          {goingOf(event)}
-                          {event.waitlist > 0 && (
-                            <span className="text-(--fr-text-muted)">
-                              {" "}
-                              +{event.waitlist}
-                            </span>
-                          )}
-                        </TableCell>
-                      </ClickableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <div className="p-5 pt-3">
+                  <DataTable
+                    data={shown}
+                    columns={columns}
+                    getRowId={(event) => event.id}
+                    pageSize={10}
+                    ariaLabel="Events"
+                    onRowClick={openEvent}
+                    emptyState={`No ${showLabels[show].toLowerCase()} events match.`}
+                  />
+                </div>
               )}
             </>
           )}

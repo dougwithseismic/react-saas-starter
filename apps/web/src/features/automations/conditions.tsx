@@ -12,10 +12,30 @@ import {
   flowEventNames,
   segmentLimits,
 } from "@repo/contracts";
-import { Button, CheckboxField, Field, Input } from "@repo/ui";
+import {
+  Button,
+  CheckboxField,
+  cn,
+  Field,
+  Input,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Select as UiSelect,
+} from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { type ComponentProps, type ReactNode, useId, useState } from "react";
+import {
+  type ChangeEvent,
+  Children,
+  type ComponentProps,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
 
 /** A field's problem by its key, or null. */
 export type IssueAt = (key: string) => string | null;
@@ -27,12 +47,102 @@ type ConditionOptions = Pick<FlowOptions, "plans" | "products" | "tags"> &
 /** An email step a branch can ask about: its id, and "Step 1 (“Hi”)". */
 export type EmailChoice = { id: string; name: string };
 
-export function Select({ className, ...props }: ComponentProps<"select">) {
+const emptyOptionSentinel = "__empty__";
+
+type OptionEntry = {
+  value: string;
+  label: ReactNode;
+  disabled?: boolean;
+};
+
+function collectOptions(children: ReactNode): OptionEntry[] {
+  const result: OptionEntry[] = [];
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) continue;
+    const element = child as ReactElement<{
+      value?: string | number;
+      disabled?: boolean;
+      children?: ReactNode;
+    }>;
+    if (element.type === "option") {
+      const raw =
+        element.props.value !== undefined
+          ? String(element.props.value)
+          : String(element.props.children ?? "");
+      result.push({
+        value: raw === "" ? emptyOptionSentinel : raw,
+        label: element.props.children,
+        disabled: element.props.disabled,
+      });
+    } else if (element.props.children) {
+      result.push(...collectOptions(element.props.children));
+    }
+  }
+  return result;
+}
+
+export function Select({
+  id,
+  className,
+  value,
+  defaultValue,
+  disabled,
+  onChange,
+  children,
+  "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
+}: ComponentProps<"select">) {
+  const options = collectOptions(children);
+  const rawValue = value !== undefined ? String(value) : undefined;
+  const rawDefault =
+    defaultValue !== undefined ? String(defaultValue) : undefined;
+  const mappedValue =
+    rawValue === undefined
+      ? undefined
+      : rawValue === ""
+        ? emptyOptionSentinel
+        : rawValue;
+  const mappedDefault =
+    rawDefault === undefined
+      ? undefined
+      : rawDefault === ""
+        ? emptyOptionSentinel
+        : rawDefault;
   return (
-    <select
-      className={`w-full min-w-0 max-w-full ${className ?? ""}`}
-      {...props}
-    />
+    <UiSelect
+      value={mappedValue}
+      defaultValue={mappedDefault}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const real = next === emptyOptionSentinel ? "" : next;
+        onChange?.({
+          target: { value: real },
+          currentTarget: { value: real },
+        } as ChangeEvent<HTMLSelectElement>);
+      }}
+    >
+      <SelectTrigger
+        id={id}
+        aria-label={ariaLabel}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
+        className={cn("w-full min-w-0 max-w-full", className)}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem
+            key={option.value}
+            value={option.value}
+            disabled={option.disabled}
+          >
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </UiSelect>
   );
 }
 

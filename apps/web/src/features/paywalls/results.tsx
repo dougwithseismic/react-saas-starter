@@ -18,21 +18,17 @@ import {
 } from "@repo/contracts";
 import {
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   Sparkline,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { LockKeyhole } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { EmptyRow, Tile } from "../admin/list";
+import { Tile } from "../admin/list";
 import { ShowsLabel, showsLabel } from "../admin/shows-label";
 import { formatMoney } from "../billing/copy";
 import { count, percent, shortDay } from "../experiments/queries";
@@ -171,6 +167,8 @@ function Daily({ data }: { data: PaywallResults }) {
   );
 }
 
+const splitCol = createDataTableColumnHelper<Split>();
+
 function SplitTable({
   rows,
   heading,
@@ -190,56 +188,86 @@ function SplitTable({
   shows?: boolean;
   empty: string;
 }) {
+  const columns = useMemo(() => {
+    const labelCol = splitCol.accessor((row) => label(row.key), {
+      id: "label",
+      header: heading,
+      cell: ({ row }) => (
+        <span
+          className={
+            mono && row.original.key
+              ? "font-mono text-[11px]"
+              : "text-foreground"
+          }
+        >
+          {label(row.original.key)}
+        </span>
+      ),
+    });
+    const clicksCol = splitCol.accessor("clicks", {
+      header: () => <span className="block text-right">Clicks</span>,
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {count(info.getValue())}
+        </span>
+      ),
+    });
+    const conversionsCol = splitCol.accessor("conversions", {
+      header: () => <span className="block text-right">Conversions</span>,
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {count(info.getValue())}
+        </span>
+      ),
+    });
+    if (!shows) return [labelCol, clicksCol, conversionsCol];
+    return [
+      labelCol,
+      splitCol.accessor("shows", {
+        header: () => (
+          <span className="block text-right">
+            <ShowsLabel short />
+          </span>
+        ),
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      clicksCol,
+      conversionsCol,
+      splitCol.accessor(
+        (row) => (row.shows ? overlayRate(row.shows, row.conversions) : -1),
+        {
+          id: "rate",
+          header: () => <span className="block text-right">Rate</span>,
+          cell: ({ row }) => (
+            <span className="block text-right tabular-nums">
+              {row.original.shows
+                ? percent(
+                    overlayRate(row.original.shows, row.original.conversions),
+                  )
+                : "—"}
+            </span>
+          ),
+        },
+      ),
+    ];
+  }, [heading, label, mono, shows]);
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{heading}</TableHead>
-          {shows && (
-            <TableHead className="text-right">
-              <ShowsLabel short />
-            </TableHead>
-          )}
-          <TableHead className="text-right">Clicks</TableHead>
-          <TableHead className="text-right">Conversions</TableHead>
-          {shows && <TableHead className="text-right">Rate</TableHead>}
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.length === 0 && (
-          <EmptyRow columns={shows ? 5 : 3}>{empty}</EmptyRow>
-        )}
-        {rows.map((row) => (
-          <TableRow key={row.key ?? "unknown"}>
-            <TableCell
-              className={
-                mono && row.key ? "font-mono text-[11px]" : "text-foreground"
-              }
-            >
-              {label(row.key)}
-            </TableCell>
-            {shows && (
-              <TableCell className="text-right tabular-nums">
-                {count(row.shows)}
-              </TableCell>
-            )}
-            <TableCell className="text-right tabular-nums">
-              {count(row.clicks)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(row.conversions)}
-            </TableCell>
-            {shows && (
-              <TableCell className="text-right tabular-nums">
-                {row.shows
-                  ? percent(overlayRate(row.shows, row.conversions))
-                  : "—"}
-              </TableCell>
-            )}
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-4">
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.key ?? "unknown"}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel={heading}
+        emptyState={empty}
+      />
+    </div>
   );
 }
 

@@ -1,4 +1,10 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Route,
+  test,
+} from "@playwright/test";
 import {
   type EmailTemplateLibrary,
   emailStarters,
@@ -26,6 +32,11 @@ import { stubShell } from "./shell";
 // database in apps/server.
 const now = new Date().toISOString();
 const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+
+async function pickOption(page: Page, trigger: Locator, label: string) {
+  await trigger.click();
+  await page.getByRole("option", { name: label, exact: true }).click();
+}
 
 function makeFlow(id: string, input: FlowInput, extra: Partial<Flow> = {}) {
   return {
@@ -591,16 +602,16 @@ test("an admin uses a starter, changes its trigger and steps, and saves", async 
   // The trigger: a paid plan, then a tag instead.
   const trigger = card(page, "Trigger");
   const when = trigger.getByLabel("Starts when someone");
-  await expect(when).toHaveValue("plan_started");
-  await expect(trigger.getByLabel("Plan")).toHaveValue("pro");
+  await expect(when).toContainText("Starts a paid plan");
+  await expect(trigger.getByLabel("Plan")).toContainText("Pro");
   // A ticket's triggers (PRD 147, part C2) name an event, or any; the
   // event stays from one to the other.
-  await when.selectOption({ label: "Buys a ticket" });
-  await expect(trigger.getByLabel("Event")).toHaveValue("");
-  await trigger.getByLabel("Event").selectOption({ label: "Spring meetup" });
-  await when.selectOption({ label: "Checks in" });
-  await expect(trigger.getByLabel("Event")).toHaveValue("event_1");
-  await when.selectOption({ label: "Gets a tag" });
+  await pickOption(page, when, "Buys a ticket");
+  await expect(trigger.getByLabel("Event")).toContainText("Any event");
+  await pickOption(page, trigger.getByLabel("Event"), "Spring meetup");
+  await pickOption(page, when, "Checks in");
+  await expect(trigger.getByLabel("Event")).toContainText("Spring meetup");
+  await pickOption(page, when, "Gets a tag");
   await trigger.getByLabel("Tag").fill("VIP ");
   await trigger
     .getByRole("checkbox", {
@@ -867,10 +878,12 @@ test("each step's numbers lead to its people, and the filter lives in the URL", 
   await expect(page).toHaveURL(/step=wait-1/);
   await expect(page).toHaveURL(/status=active/);
   await expect(people.getByRole("listitem")).toHaveCount(3);
-  await expect(page.getByLabel("Status", { exact: true })).toHaveValue(
-    "active",
+  await expect(page.getByLabel("Status", { exact: true })).toContainText(
+    "In it now",
   );
-  await expect(page.getByLabel("Step", { exact: true })).toHaveValue("wait-1");
+  await expect(page.getByLabel("Step", { exact: true })).toContainText(
+    "Step 1: Wait (1 day)",
+  );
   const asked = api.peopleAsked.at(-1);
   expect([asked?.get("status"), asked?.get("step")]).toEqual([
     "active",
@@ -880,15 +893,17 @@ test("each step's numbers lead to its people, and the filter lives in the URL", 
     "Step 1: Wait (1 day)",
   );
 
-  await page.getByLabel("Status", { exact: true }).selectOption("left");
-  await page.getByLabel("Step", { exact: true }).selectOption("");
+  await pickOption(page, page.getByLabel("Status", { exact: true }), "Left");
+  await pickOption(page, page.getByLabel("Step", { exact: true }), "Any step");
   await expect(page).toHaveURL(/status=left/);
   await expect(page).not.toHaveURL(/step=/);
   await expect(people.getByRole("listitem")).toHaveCount(7);
 
   // The filter comes back with the address.
   await page.reload();
-  await expect(page.getByLabel("Status", { exact: true })).toHaveValue("left");
+  await expect(page.getByLabel("Status", { exact: true })).toContainText(
+    "Left",
+  );
   await expect(people.getByRole("listitem")).toHaveCount(7);
 
   // The activity names each step.
@@ -1010,11 +1025,13 @@ test("an admin starts one on a change of plan, branches on an email being opened
 
   // Started by a move from Pro to Team, with nothing else to check.
   const trigger = card(page, "Trigger");
-  await trigger
-    .getByLabel("Starts when someone")
-    .selectOption({ label: "Changes plan" });
-  await trigger.getByLabel("From").selectOption({ label: "Pro" });
-  await trigger.getByLabel("To").selectOption({ label: "Team" });
+  await pickOption(
+    page,
+    trigger.getByLabel("Starts when someone"),
+    "Changes plan",
+  );
+  await pickOption(page, trigger.getByLabel("From"), "Pro");
+  await pickOption(page, trigger.getByLabel("To"), "Team");
   await card(page, "Conditions")
     .getByRole("button", { name: "Remove condition 1" })
     .click();
@@ -1027,12 +1044,14 @@ test("an admin starts one on a change of plan, branches on an email being opened
     .getByRole("button", { name: "If, otherwise" })
     .click();
   const branch = step(page, "Step 2: If, otherwise");
-  await branch
-    .getByLabel("If", { exact: true })
-    .selectOption({ label: "They opened the email" });
+  await pickOption(
+    page,
+    branch.getByLabel("If", { exact: true }),
+    "They opened the email",
+  );
   // The email before it is picked for them.
-  await expect(branch.getByLabel("Email", { exact: true })).toHaveValue(
-    "nudge",
+  await expect(branch.getByLabel("Email", { exact: true })).toContainText(
+    "Still there?",
   );
   await expect(branch).toContainText(
     "Nothing: they go straight on to the step after the branch.",
@@ -1134,15 +1153,19 @@ test("an admin makes a segment, sees who it matches, and an automation checks it
   await expect(page).toHaveURL(/\/admin\/automations\/segments\/new$/);
   await page.getByLabel("Name", { exact: true }).fill("Recent buyers");
   const first = page.getByRole("listitem", { name: "Rule 1" });
-  await first
-    .getByLabel("Rule 1", { exact: true })
-    .selectOption({ label: "They bought" });
+  await pickOption(
+    page,
+    first.getByLabel("Rule 1", { exact: true }),
+    "They bought",
+  );
   await first.getByLabel("In the last").fill("30");
   await page.getByRole("button", { name: "Add a rule" }).click();
   const second = page.getByRole("listitem", { name: "Rule 2" });
-  await second
-    .getByLabel("Rule 2", { exact: true })
-    .selectOption({ label: "They don't have the tag" });
+  await pickOption(
+    page,
+    second.getByLabel("Rule 2", { exact: true }),
+    "They don't have the tag",
+  );
   await second.getByLabel("Tag").fill("staff");
   const rules = {
     match: "all",
@@ -1170,13 +1193,16 @@ test("an admin makes a segment, sees who it matches, and an automation checks it
   // An automation checks it as a condition.
   await page.goto("/admin/automations/people/flow_nudge");
   const conditions = card(page, "Conditions");
-  await conditions
-    .getByRole("listitem", { name: "Condition 1" })
-    .getByLabel("Condition 1", { exact: true })
-    .selectOption({ label: "They're in the segment" });
+  await pickOption(
+    page,
+    conditions
+      .getByRole("listitem", { name: "Condition 1" })
+      .getByLabel("Condition 1", { exact: true }),
+    "They're in the segment",
+  );
   const segment = conditions.getByLabel("Segment", { exact: true });
-  await expect(segment).toHaveValue("seg_vips");
-  await segment.selectOption({ label: "Recent buyers" });
+  await expect(segment).toContainText("VIPs");
+  await pickOption(page, segment, "Recent buyers");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => api.puts.length).toBe(1);
   expect((api.puts[0] as { conditions: unknown }).conditions).toEqual([
@@ -1294,9 +1320,11 @@ test("the Onboarding starter: a week of emails, a branch on the site's key actio
   ).toHaveValue("Getting started");
   // Day 3: a nudge for anyone who hasn't done the key action.
   const keyAction = step(page, "Step 5: If, otherwise");
-  await expect(keyAction.getByLabel("If", { exact: true })).toHaveValue("did");
+  await expect(keyAction.getByLabel("If", { exact: true })).toContainText(
+    "They've done something",
+  );
   const what = keyAction.getByLabel("What they did");
-  await expect(what).toHaveValue("onboarding_completed");
+  await expect(what).toContainText("Finished onboarding");
   await expect(
     step(page, "Step 5's no path, step 1: Send an email").getByLabel("Subject"),
   ).toHaveValue("You're one step from getting going");
@@ -1315,7 +1343,7 @@ test("the Onboarding starter: a week of emails, a branch on the site's key actio
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // The site's key action is the admin's to pick.
-  await what.selectOption({ label: "Used a free tool" });
+  await pickOption(page, what, "Used a free tool");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => api.puts.length).toBe(1);
   const saved = api.puts[0] as FlowInput;

@@ -20,6 +20,8 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -29,12 +31,6 @@ import {
   Input,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -46,12 +42,12 @@ import {
   Paintbrush,
   Plus,
 } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useEffect, useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { relativeTime } from "../../account/shared";
-import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { type ChosenTemplate, TemplateChooser } from "../../email/templates";
@@ -243,6 +239,7 @@ function Marks({ row }: { row: AdminPostRow }) {
 }
 
 const dash = <span className="text-(--fr-text-muted)">—</span>;
+const postCol = createDataTableColumnHelper<AdminPostRow>();
 
 export default function AdminNewsletterPage() {
   const search = useSearch({ from: "/admin/newsletter" });
@@ -253,6 +250,26 @@ export default function AdminNewsletterPage() {
     (page) => page.slug === newsletterPageSlugs.post,
   );
   const [creating, setCreating] = useState(false);
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
   const page = search.page ?? 1;
   const query = useQuery(
     adminPostsOptions({ q: search.q, status: search.status, page }),
@@ -268,27 +285,129 @@ export default function AdminNewsletterPage() {
       to: "/admin/newsletter/$postId",
       params: { postId: row.id },
     });
+  const columns = useMemo(
+    () => [
+      postCol.accessor("title", {
+        header: "Post",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid min-w-0 max-w-80 gap-0.5">
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <Link
+                  to="/admin/newsletter/$postId"
+                  params={{ postId: item.id }}
+                  className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                >
+                  {item.title || "Untitled post"}
+                </Link>
+                <Marks row={item} />
+              </span>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                /newsletter/{item.slug}
+              </span>
+            </span>
+          );
+        },
+      }),
+      postCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid justify-items-start gap-0.5">
+              <PostStatusBadge status={item.status} />
+              {item.status === "scheduled" && item.scheduledAt && (
+                <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
+                  {when(item.scheduledAt)}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      postCol.accessor("delivery", {
+        header: "Goes to",
+        cell: (info) => (
+          <span className="whitespace-nowrap">
+            {postDeliveryLabels[info.getValue()]}
+          </span>
+        ),
+      }),
+      postCol.accessor((row) => row.send?.recipients ?? -1, {
+        id: "recipients",
+        header: () => <span className="block text-right">Recipients</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block whitespace-nowrap text-right tabular-nums">
+              {item.send ? (
+                <span className="grid justify-items-end">
+                  {count(item.send.recipients)}
+                  {item.send.status !== "sent" && (
+                    <span
+                      className={
+                        item.send.status === "paused"
+                          ? "text-(--fr-warning) text-[11px]"
+                          : "text-(--fr-text-muted) text-[11px]"
+                      }
+                    >
+                      {sendStatusLabels[item.send.status]}
+                    </span>
+                  )}
+                </span>
+              ) : (
+                dash
+              )}
+            </span>
+          );
+        },
+      }),
+      postCol.accessor("opens", {
+        header: () => (
+          <span className="block text-right" title={opensLabel}>
+            Opens
+            <span className="sr-only">
+              {" "}
+              (includes Apple Mail privacy opens)
+            </span>
+          </span>
+        ),
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {row.original.send ? count(row.original.opens) : dash}
+          </span>
+        ),
+      }),
+      postCol.accessor("clicks", {
+        header: () => (
+          <span
+            className="block text-right"
+            title="People who clicked a link, scanners left out"
+          >
+            Clicks
+          </span>
+        ),
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {row.original.send ? count(row.original.clicks) : dash}
+          </span>
+        ),
+      }),
+      postCol.accessor("updatedAt", {
+        header: () => <span className="block text-right">Last edited</span>,
+        cell: (info) => (
+          <span className="block whitespace-nowrap text-right text-muted-foreground">
+            {relativeTime(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ListToolbar
-        title="Newsletter"
-        total={all}
-        search={search.q}
-        searchLabel="Search posts"
-        onSearch={
-          empty
-            ? undefined
-            : (q) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    q: q || undefined,
-                    page: undefined,
-                  }),
-                })
-        }
-        titleOnPhones={false}
-      >
+      <ListToolbar title="Newsletter" total={all} titleOnPhones={false}>
         <NewsletterTabs current="/admin/newsletter" />
         {designPage && (
           <Button asChild variant="secondary" className="shrink-0">
@@ -321,12 +440,8 @@ export default function AdminNewsletterPage() {
           <div className="p-5">
             <QueryError error={query.error} retry={() => query.refetch()} />
           </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : (
-          <>
+        ) : empty ? (
+          <div className="grid gap-4">
             <p className="px-5 pt-4 text-muted-foreground">
               <span className="font-[550] text-foreground tabular-nums">
                 {count(data.audience.confirmed)}
@@ -342,168 +457,101 @@ export default function AdminNewsletterPage() {
                 See the audience
               </Link>
             </p>
-            {empty ? (
-              <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
-            ) : (
-              <>
-                <div className="overflow-x-auto px-5 pt-4 pb-1">
-                  <Segmented
-                    type="single"
-                    aria-label="Show"
-                    className="w-auto min-w-max"
-                    value={search.status ?? "all"}
-                    onValueChange={(value) =>
-                      value &&
-                      void navigate({
-                        search: (prev) => ({
-                          ...prev,
-                          status:
-                            value === "all" ? undefined : (value as PostStatus),
-                          page: undefined,
-                        }),
-                      })
-                    }
-                  >
-                    <SegmentedItem value="all" className="px-2.5">
-                      All <span className="tabular-nums opacity-70">{all}</span>
-                    </SegmentedItem>
-                    {postStatuses.map((status) => (
-                      <SegmentedItem
-                        key={status}
-                        value={status}
-                        className="px-2.5"
-                      >
-                        {postStatusLabels[status]}{" "}
-                        <span className="tabular-nums opacity-70">
-                          {data.counts[status] ?? 0}
-                        </span>
-                      </SegmentedItem>
-                    ))}
-                  </Segmented>
-                </div>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Post</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="max-md:hidden">Goes to</TableHead>
-                      <TableHead className="text-right max-lg:hidden">
-                        Recipients
-                      </TableHead>
-                      <TableHead
-                        className="text-right max-xl:hidden"
-                        title={opensLabel}
-                      >
-                        Opens
-                        <span className="sr-only">
-                          {" "}
-                          (includes Apple Mail privacy opens)
-                        </span>
-                      </TableHead>
-                      <TableHead
-                        className="text-right max-lg:hidden"
-                        title="People who clicked a link, scanners left out"
-                      >
-                        Clicks
-                      </TableHead>
-                      <TableHead className="text-right max-sm:hidden">
-                        Last edited
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.posts.length === 0 ? (
-                      <EmptyRow columns={7}>
-                        {filtered ? "No post matches." : "No posts here yet."}
-                      </EmptyRow>
-                    ) : (
-                      data.posts.map((row) => (
-                        <ClickableRow key={row.id} onActivate={() => open(row)}>
-                          <TableCell className="w-[40%] max-w-0">
-                            <span className="grid min-w-0 gap-0.5">
-                              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                                <Link
-                                  to="/admin/newsletter/$postId"
-                                  params={{ postId: row.id }}
-                                  className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                                >
-                                  {row.title || "Untitled post"}
-                                </Link>
-                                <Marks row={row} />
-                              </span>
-                              <span className="truncate text-(--fr-text-muted) text-[11px]">
-                                /newsletter/{row.slug}
-                              </span>
-                            </span>
-                          </TableCell>
-                          <TableCell>
-                            <span className="grid justify-items-start gap-0.5">
-                              <PostStatusBadge status={row.status} />
-                              {row.status === "scheduled" &&
-                                row.scheduledAt && (
-                                  <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
-                                    {when(row.scheduledAt)}
-                                  </span>
-                                )}
-                            </span>
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap max-md:hidden">
-                            {postDeliveryLabels[row.delivery]}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-right tabular-nums max-lg:hidden">
-                            {row.send ? (
-                              <span className="grid justify-items-end">
-                                {count(row.send.recipients)}
-                                {row.send.status !== "sent" && (
-                                  <span
-                                    className={
-                                      row.send.status === "paused"
-                                        ? "text-(--fr-warning) text-[11px]"
-                                        : "text-(--fr-text-muted) text-[11px]"
-                                    }
-                                  >
-                                    {sendStatusLabels[row.send.status]}
-                                  </span>
-                                )}
-                              </span>
-                            ) : (
-                              dash
-                            )}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums max-xl:hidden">
-                            {row.send ? count(row.opens) : dash}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums max-lg:hidden">
-                            {row.send ? count(row.clicks) : dash}
-                          </TableCell>
-                          <TableCell className="whitespace-nowrap text-right text-muted-foreground max-sm:hidden">
-                            {relativeTime(row.updatedAt)}
-                          </TableCell>
-                        </ClickableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </>
+            <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
+          </div>
+        ) : (
+          <div className="grid gap-4 p-5">
+            {data && (
+              <p className="text-muted-foreground">
+                <span className="font-[550] text-foreground tabular-nums">
+                  {count(data.audience.confirmed)}
+                </span>{" "}
+                confirmed{" "}
+                {data.audience.confirmed === 1 ? "subscriber" : "subscribers"}
+                {" · "}
+                <span className="tabular-nums">
+                  {count(data.audience.suppressed)}
+                </span>{" "}
+                suppressed for good (bounces, complaints, removed).{" "}
+                <Link to="/admin/audience" className="font-[550]">
+                  See the audience
+                </Link>
+              </p>
             )}
-          </>
+            <DataTable
+              data={data?.posts ?? []}
+              columns={columns}
+              getRowId={(row) => row.id}
+              ariaLabel="Newsletter posts"
+              searchPlaceholder="Search posts…"
+              searchLabel="Search posts"
+              searchValue={queryInput}
+              onSearchChange={setQueryInput}
+              loading={query.isPending || query.isFetching}
+              toolbar={
+                data && (
+                  <div className="overflow-x-auto">
+                    <Segmented
+                      type="single"
+                      aria-label="Show"
+                      className="w-auto min-w-max"
+                      value={search.status ?? "all"}
+                      onValueChange={(value) =>
+                        value &&
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            status:
+                              value === "all"
+                                ? undefined
+                                : (value as PostStatus),
+                            page: undefined,
+                          }),
+                        })
+                      }
+                    >
+                      <SegmentedItem value="all" className="px-2.5">
+                        All{" "}
+                        <span className="tabular-nums opacity-70">{all}</span>
+                      </SegmentedItem>
+                      {postStatuses.map((status) => (
+                        <SegmentedItem
+                          key={status}
+                          value={status}
+                          className="px-2.5"
+                        >
+                          {postStatusLabels[status]}{" "}
+                          <span className="tabular-nums opacity-70">
+                            {data.counts[status] ?? 0}
+                          </span>
+                        </SegmentedItem>
+                      ))}
+                    </Segmented>
+                  </div>
+                )
+              }
+              manualPagination={
+                data
+                  ? {
+                      page,
+                      pageSize: newsletterLimits.pageSize,
+                      total: data.total,
+                      onPageChange: (next) =>
+                        void navigate({
+                          search: (prev) => ({
+                            ...prev,
+                            page: next > 1 ? next : undefined,
+                          }),
+                        }),
+                    }
+                  : undefined
+              }
+              onRowClick={open}
+              emptyState={filtered ? "No post matches." : "No posts here yet."}
+            />
+          </div>
         )}
       </div>
-      {data && (
-        <Pager
-          page={page}
-          pageSize={newsletterLimits.pageSize}
-          total={data.total}
-          onPage={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                page: next > 1 ? next : undefined,
-              }),
-            })
-          }
-        />
-      )}
       <NewPostDialog open={creating} onOpenChange={setCreating} />
     </div>
   );
