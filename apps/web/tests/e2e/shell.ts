@@ -55,6 +55,50 @@ export async function stubShell(
   await page.route("**/api/admin/support/here", (route) =>
     route.fulfill({ status: 204 }),
   );
+  // App-wide notification center (PRD 168, Part A): stub empty defaults so
+  // specs about other screens never see 401s or SSE errors.
+  await page.route("**/api/notifications**", (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname.endsWith("/unread-count")) {
+      return route.fulfill({ json: { unreadCount: 0 } });
+    }
+    if (pathname.endsWith("/stream")) {
+      return route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: ": ok\n\n",
+      });
+    }
+    if (pathname.endsWith("/preferences")) {
+      return route.fulfill({
+        json: {
+          preferences: [
+            { category: "billing", inApp: true, email: true },
+            { category: "team", inApp: true, email: true },
+            { category: "security", inApp: true, email: true },
+            { category: "product", inApp: true, email: true },
+            { category: "system", inApp: true, email: true },
+          ],
+        },
+      });
+    }
+    return route.fulfill({ json: { items: [], unreadCount: 0 } });
+  });
+  // B2B tax & VAT profile (PRD 168, Part B): stub default empty profile on Billing.
+  await page.route("**/api/organizations/*/billing/tax-profile", (route) =>
+    route.fulfill({
+      json: {
+        legalName: null,
+        taxId: null,
+        taxIdType: null,
+        billingCountry: null,
+        billingAddress: null,
+        automaticTaxEnabled: false,
+        taxIdCollectionEnabled: true,
+        updatedAt: null,
+      },
+    }),
+  );
   // The support bubble asks on every app page (PRD 140). Off in the app,
   // so a spec about another screen sees it as it was (no bubble, no
   // Support in the sidebar); the bubble's own specs answer this themselves.

@@ -25,6 +25,7 @@ Give SaaS founders a built-in, Canny-grade public product roadmap and feature vo
 ## Implementation notes
 
 - Schema & migration: `packages/db/src/schema/roadmap.ts`, `packages/db/drizzle/0183_public-roadmap.sql`.
+- Live verification (2026-12-12, PR #382, `c6947fbd0`): Railway `server` + `web` `SUCCESS`, `/health/ready` 200, `/api/roadmap` 200, `/api/admin/roadmap` 401 signed out, `/roadmap` & `/admin/roadmap` verified in browser with 0 failed network requests; switched `PublicRoadmapPage` from `React.lazy` to `lazyRouteComponent` in PR #383 to eliminate SSR hydration warning #419.
 - Contracts & audit: `packages/contracts/src/roadmap.ts`, `packages/contracts/src/audit.ts`.
 - Server: `apps/server/src/modules/roadmap/{service.ts,routes.ts}`, wired in `apps/server/src/routes/index.ts` and `apps/server/src/app.ts`.
 - Web: `apps/web/src/features/roadmap/{queries.ts,page.tsx,admin/page.tsx}`, wired into `apps/web/src/app/router.tsx`, `apps/web/src/features/admin/nav.ts`, `apps/web/src/features/admin-search/registry.ts`, and `apps/web/src/features/shell/app-shell.tsx`.

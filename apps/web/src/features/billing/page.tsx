@@ -68,6 +68,7 @@ import {
   useBillingPlans,
 } from "./queries";
 import { type BillingSearch, billingSearch } from "./search";
+import { TaxProfilePanel } from "./tax-profile-panel";
 
 // How long to keep asking after Checkout or Switch to yearly, while
 // Stripe's webhook arrives.
@@ -335,6 +336,14 @@ export default function BillingPage() {
                 readOnly={readOnly}
               />
             }
+            taxProfile={
+              data.canManage ? (
+                <TaxProfilePanel
+                  organizationId={organisationId}
+                  readOnly={readOnly}
+                />
+              ) : null
+            }
           />
         )
       )}
@@ -357,6 +366,7 @@ export function BillingDetails({
   samples = false,
   cancelAction = null,
   license = null,
+  taxProfile = null,
 }: {
   summary: BillingSummary;
   invoices: { data?: Invoice[]; error?: Error | null; retry: () => void };
@@ -377,6 +387,8 @@ export function BillingDetails({
   cancelAction?: ReactNode;
   /** The workspace's plan key (PRD 150, part B), after the plan's panels. */
   license?: ReactNode;
+  /** Organisation B2B tax & VAT/GST profile panel (PRD 168, Part B). */
+  taxProfile?: ReactNode;
 }) {
   const { plan, subscription, canManage, enabled } = summary;
   const open = subscription !== null && isOpen(subscription.status);
@@ -481,6 +493,7 @@ export function BillingDetails({
         <UsagePanel summary={summary} />
       )}
       {license}
+      {taxProfile}
       {canManage && (
         <Panel title="Invoices">
           {!enabled ? (

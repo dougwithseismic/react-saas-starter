@@ -6,7 +6,7 @@ covers-features: billing
 covers-screens: /organisation/billing
 covers-tools: get_my_subscription, get_pricing
 covers-api: Billing
-covers-env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM, STRIPE_PRICE_PRO_YEARLY, STRIPE_PRICE_TEAM_YEARLY, STRIPE_USAGE_PRICE_PRO, STRIPE_USAGE_PRICE_TEAM
+covers-env: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRICE_PRO, STRIPE_PRICE_TEAM, STRIPE_PRICE_PRO_YEARLY, STRIPE_PRICE_TEAM_YEARLY, STRIPE_USAGE_PRICE_PRO, STRIPE_USAGE_PRICE_TEAM, STRIPE_AUTOMATIC_TAX, STRIPE_TAX_ID_COLLECTION
 sources: apps/server/src/modules/billing/**, packages/contracts/src/billing.ts, apps/web/src/features/billing/**
 ---
 

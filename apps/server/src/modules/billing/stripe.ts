@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { Invoice, PaidPlanId } from "@repo/contracts";
+import type { Invoice, PaidPlanId, TaxIdType } from "@repo/contracts";
 import Stripe from "stripe";
 
 // The Stripe calls billing makes, behind one interface so tests can replace
@@ -42,7 +42,24 @@ export interface BillingGateway {
      * "Sample plan" note (starter-demo.ts).
      */
     note?: string;
+    /** Enable Stripe automatic tax calculation on Checkout (PRD 168, Part B). */
+    automaticTax?: boolean;
+    /** Collect B2B VAT/GST/Tax IDs on Checkout (PRD 168, Part B). */
+    taxIdCollection?: boolean;
   }): Promise<string>;
+  /**
+   * Syncs a workspace's B2B legal name, address and VAT/GST ID onto its
+   * existing Stripe customer (PRD 168, Part B). Optional so fakes/tests never
+   * call Stripe.
+   */
+  syncCustomerTax?(input: {
+    customerId: string;
+    legalName: string | null;
+    taxId: string | null;
+    taxIdType: TaxIdType | null;
+    billingCountry: string | null;
+    billingAddress: string | null;
+  }): Promise<void>;
   createPortal(input: {
     customerId: string;
     returnUrl: string;
@@ -324,9 +341,54 @@ export function createStripeGateway(stripe: Stripe): BillingGateway {
         ...(input.note
           ? { custom_text: { submit: { message: input.note } } }
           : {}),
+        ...(input.automaticTax ? { automatic_tax: { enabled: true } } : {}),
+        ...(input.taxIdCollection
+          ? { tax_id_collection: { enabled: true } }
+          : {}),
+        ...(input.automaticTax || input.taxIdCollection
+          ? { customer_update: { name: "auto", address: "auto" } }
+          : {}),
       });
       if (!session.url) throw new Error("Checkout session has no URL");
       return session.url;
+    },
+    async syncCustomerTax({
+      customerId,
+      legalName,
+      taxId,
+      taxIdType,
+      billingCountry,
+      billingAddress,
+    }) {
+      const update: Stripe.CustomerUpdateParams = {};
+      if (legalName) update.name = legalName;
+      if (billingCountry || billingAddress) {
+        update.address = {
+          ...(billingCountry ? { country: billingCountry } : {}),
+          ...(billingAddress ? { line1: billingAddress } : {}),
+        };
+      }
+      if (Object.keys(update).length > 0) {
+        await stripe.customers.update(customerId, update);
+      }
+      if (taxId && taxIdType && taxIdType !== "other") {
+        try {
+          await stripe.customers.createTaxId(customerId, {
+            type: taxIdType,
+            value: taxId,
+          });
+        } catch (error) {
+          // Ignore already-attached tax IDs on the Stripe customer.
+          if (
+            !(
+              error instanceof Stripe.errors.StripeInvalidRequestError &&
+              error.code === "resource_already_exists"
+            )
+          ) {
+            throw error;
+          }
+        }
+      }
     },
     planPrice(priceId) {
       const cached = prices.get(priceId);

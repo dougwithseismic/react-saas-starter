@@ -16,6 +16,7 @@ import {
   type AppEventPayload,
   agentToolAudiences,
   appToolNameSchema,
+  type CreateNotificationInput,
   type EmailData,
   type EmailKind,
   type Entitlements,
@@ -32,6 +33,7 @@ import type { z } from "zod";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { AgentToolFailure, inputJsonSchema } from "../agent-tools/registry.js";
+import type { NotifyResult } from "../notifications/service.js";
 
 export type HookLogger = Pick<Logger, "debug" | "info" | "warn" | "error">;
 
@@ -58,6 +60,8 @@ export type HookContext<N extends AppEventName = AppEventName> = {
     properties?: Record<string, unknown>,
     userId?: string | null,
   ): void;
+  /** Sends an in-app (and optional email) notification respecting user preferences (PRD 168). */
+  notify(input: CreateNotificationInput): Promise<NotifyResult>;
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
   event: {
@@ -122,6 +126,8 @@ export type JobContext = {
   email: HookContext["email"];
   /** Records an event in first-party analytics; scalar properties only. */
   track: HookContext["track"];
+  /** Sends an in-app (and optional email) notification respecting user preferences (PRD 168). */
+  notify: HookContext["notify"];
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
   job: {

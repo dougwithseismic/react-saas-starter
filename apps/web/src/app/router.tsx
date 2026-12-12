@@ -138,7 +138,9 @@ const AdminCommentsPage = lazy(() => import("../features/comments/admin"));
 // Verified reviews (PRD 129)
 const AdminReviewsPage = lazy(() => import("../features/reviews/admin"));
 // Public roadmap & MRR-weighted feature voting (PRD 167)
-const PublicRoadmapPage = lazy(() => import("../features/roadmap/page"));
+const PublicRoadmapPage = lazyRouteComponent(
+  () => import("../features/roadmap/page"),
+);
 const AdminRoadmapPage = lazy(() => import("../features/roadmap/admin/page"));
 // Support chat's inbox (PRD 140): the list, and a conversation beside it.
 const AdminSupportPage = lazy(() => import("../features/admin/support/inbox"));

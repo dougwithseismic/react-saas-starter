@@ -79,6 +79,10 @@ import type {
 } from "../billing/hooks.js";
 import type { LicenseEventName } from "../licenses/service.js";
 import {
+  createNotifications,
+  type Notifications,
+} from "../notifications/service.js";
+import {
   type App,
   emptyApp,
   type Guard,
@@ -213,6 +217,8 @@ export type AppEventsOptions = {
   events?: Pick<EventStore, "enqueue">;
   /** Billing's entitlements, for hooks' `entitlements`. */
   entitlements?: (organizationId: string) => Promise<Entitlements>;
+  /** Unified notification center, for hooks' and jobs' `ctx.notify`. */
+  notify?: Notifications["notify"];
   /** The visitor's country, from the header named in Site settings. */
   country?: (headers: Headers) => Promise<string | null>;
   /**
@@ -293,6 +299,8 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     });
   const entitlements =
     options.entitlements ?? (async () => entitlementsFor("free"));
+  const sendNotification: Notifications["notify"] =
+    options.notify ?? createNotifications(db, { logger }).notify;
 
   function failed(what: string, error: unknown) {
     logger.warn(
@@ -630,6 +638,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
           }),
       },
       track,
+      notify: sendNotification,
       entitlements,
       event: {
         id: event.id,
@@ -1085,6 +1094,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     now,
     sendEmail,
     track,
+    notify: sendNotification,
     entitlements,
   });
 

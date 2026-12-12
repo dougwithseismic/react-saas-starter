@@ -88,6 +88,7 @@ import { createMedia } from "./modules/media/service.js";
 import { mediaStorageStatus, storageFromEnv } from "./modules/media/storage.js";
 import { createNewsletter } from "./modules/newsletter/index.js";
 import { pruneVisits } from "./modules/newsletter/revenue.js";
+import { createNotifications } from "./modules/notifications/service.js";
 import { createOrgApiKeys } from "./modules/org-api/keys.js";
 import { createOrgWebhooks } from "./modules/org-api/webhooks.js";
 import { createPageComments } from "./modules/pages/comments.js";
@@ -288,6 +289,16 @@ const purgeMediaBin: Job = {
     if (failed) throw failed;
   },
 };
+// The real-time channel (PRD 118, part A): its streams end at shutdown, and
+// events older than an hour go every ten minutes.
+const realtime = createRealtime(db, { url: env.DATABASE_URL, logger });
+// Unified app-wide notification center (PRD 168, Part A).
+const notifications = createNotifications(db, {
+  realtime,
+  templateEmail: emailReady ? createTemplateEmail(env) : null,
+  appUrl: env.APP_ORIGIN,
+  logger,
+});
 // The buyer's hooks and guards (PRD 105), from apps/server/src/app/. Events
 // reach the outbox from the listeners and auth; due runs go out below.
 const appEvents = createAppEvents(db, {
@@ -300,6 +311,7 @@ const appEvents = createAppEvents(db, {
   email: createTemplateEmail(env),
   beforeRun: signHookFileLinks(env),
   entitlements: (organizationId) => billing.entitlements(organizationId),
+  notify: notifications.notify,
   country: (headers) =>
     visitorCountry(headers, () =>
       siteSettings.current().then((saved) => saved.countryHeader),
@@ -360,9 +372,6 @@ const status = createStatus(db, {
   checks: statusChecksFor(db, env),
   logger,
 });
-// The real-time channel (PRD 118, part A): its streams end at shutdown, and
-// events older than an hour go every ten minutes.
-const realtime = createRealtime(db, { url: env.DATABASE_URL, logger });
 // Support chat (PRD 140): a reply unread for a few minutes is emailed, and
 // (part B2) pushed to a signed-in customer's browsers after a few seconds.
 const supportFiles = createSupportFiles(db, {
@@ -427,6 +436,7 @@ const app = createApp(db, auth, env, {
   dataExports,
   ads,
   realtime,
+  notifications,
   automationFlows,
   support,
   publicEvents,

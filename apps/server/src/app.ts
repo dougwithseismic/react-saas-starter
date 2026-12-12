@@ -71,7 +71,11 @@ import { type Audience, createAudience } from "./modules/audience/service.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
-import { createEmailSender } from "./modules/auth/email.js";
+import {
+  createEmailSender,
+  createTemplateEmail,
+  emailConfigured,
+} from "./modules/auth/email.js";
 import type { AutomationFlows } from "./modules/automations/flows.js";
 import {
   type Automations,
@@ -179,6 +183,10 @@ import { isPodcastFile } from "./modules/newsletter/podcast-routes.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
 import { createPostTranslations } from "./modules/newsletter/translations.js";
+import {
+  createNotifications,
+  type Notifications,
+} from "./modules/notifications/service.js";
 import { createOrgApiKeys, type OrgApiKeys } from "./modules/org-api/keys.js";
 import {
   createOrgWebhooks,
@@ -199,7 +207,7 @@ import { createPages } from "./modules/pages/service.js";
 import { createReaders } from "./modules/paywalls/readers.js";
 import { socialProofRoutes } from "./modules/proof/routes.js";
 import { createSocialProof } from "./modules/proof/service.js";
-import type { Realtime } from "./modules/realtime/hub.js";
+import { createRealtime, type Realtime } from "./modules/realtime/hub.js";
 import {
   createRoadmap,
   type RoadmapService,
@@ -275,6 +283,7 @@ export type AppOptions = {
   flags?: Flags;
   orgApiKeys?: OrgApiKeys;
   orgWebhooks?: OrgWebhooks;
+  notifications?: Notifications;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -539,9 +548,19 @@ function buildApp(
   // environment, which nothing ticks.
   const ads = options.ads ?? adsFromEnv(db, env, logger);
   // The real-time channel (PRD 118, part A). The server's is closed at
-  // shutdown, which ends its streams; without one, the routes make their
-  // own.
-  const givenRealtime = options.realtime;
+  // shutdown, which ends its streams; without one, the app creates one so
+  // notifications and realtime routes share the same hub.
+  const realtime =
+    options.realtime ?? createRealtime(db, { url: env.DATABASE_URL, logger });
+  // Unified app-wide notification center (PRD 168, Part A).
+  const notifications =
+    options.notifications ??
+    createNotifications(db, {
+      realtime,
+      templateEmail: emailConfigured(env) ? createTemplateEmail(env) : null,
+      appUrl: env.APP_ORIGIN,
+      logger,
+    });
   // Automations for people (PRD 123, part A). The server's is ticked every
   // minute; without one, the routes make their own, which nothing ticks.
   const givenAutomationFlows = options.automationFlows;
@@ -578,6 +597,7 @@ function buildApp(
       events,
       beforeRun: signHookFileLinks(env),
       entitlements: (organizationId) => billing.entitlements(organizationId),
+      notify: notifications.notify,
     });
   appEvents.addConsumer(webhooks.outbox);
   // License keys (PRD 150): an order's and a plan's, with their events.
@@ -1138,7 +1158,8 @@ function buildApp(
       status,
       roadmap,
       dataExports: givenDataExports,
-      realtime: givenRealtime,
+      realtime,
+      notifications,
       automationFlows: givenAutomationFlows,
       support: givenSupport,
       publicEvents,
@@ -1165,6 +1186,7 @@ function buildApp(
     recordUsage: billing.recordUsage,
     flags,
     authenticateApiKey: orgApiKeys.authenticateKey,
+    notify: notifications.notify,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));

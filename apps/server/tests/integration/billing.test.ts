@@ -260,6 +260,10 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       cancelUrl: `http://localhost:4300/organisation/billing?organisationId=${org.id}&checkout=cancelled`,
       // No language sent (a default-language page): Stripe chooses ("auto").
       locale: undefined,
+      // B2B Stripe Tax & VAT/GST defaults (PRD 168): automaticTax off by default,
+      // Checkout VAT/GST ID collection on by default.
+      automaticTax: false,
+      taxIdCollection: true,
       // No note: without DEMO_EMAIL this is a buyer's own product, whose
       // plans are real (the starter's demo says so: billing-yearly.test.ts).
     });

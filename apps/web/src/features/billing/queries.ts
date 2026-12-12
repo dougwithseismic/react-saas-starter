@@ -1,6 +1,7 @@
 import {
   billingPlansSchema,
   billingSummarySchema,
+  billingTaxProfileSchema,
   invoiceListSchema,
 } from "@repo/contracts";
 import { queryOptions, useQuery } from "@tanstack/react-query";
@@ -28,6 +29,18 @@ export const invoicesOptions = (organisationId: string) =>
           signal,
         )
       ).invoices,
+  });
+export const taxProfileOptions = (organisationId: string) =>
+  queryOptions({
+    queryKey: [...billingKey(organisationId), "tax-profile"] as const,
+    queryFn: ({ signal }) =>
+      api(
+        `${billingPath(organisationId)}/tax-profile`,
+        billingTaxProfileSchema,
+        signal,
+      ),
+    enabled: !!organisationId,
+    retry: false,
   });
 // The plans checkout sells, and those it sells yearly (PRD 125), for the
 // site's pricing cards and paywalls: a plan with a yearly label but no

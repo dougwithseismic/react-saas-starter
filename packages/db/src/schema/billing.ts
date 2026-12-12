@@ -25,6 +25,26 @@ export const billingCustomers = pgTable("billing_customers", {
   createdAt: at("created_at").defaultNow().notNull(),
 });
 
+// B2B legal entity & VAT/GST tax profile per organisation (PRD 168, Part B).
+// Kept separate from `billing_customers` so workspace managers can save their
+// legal name, VAT/GST ID and billing address before their first Stripe checkout.
+export const billingTaxProfiles = pgTable("billing_tax_profiles", {
+  organizationId: text("organization_id")
+    .primaryKey()
+    .references(() => organization.id, { onDelete: "cascade" }),
+  legalName: text("legal_name"),
+  taxId: text("tax_id"),
+  // "eu_vat" | "gb_vat" | "us_ein" | "au_abn" | "ca_gst_hst" | "other"
+  taxIdType: text("tax_id_type"),
+  // Two-letter ISO 3166-1 alpha-2 country code (e.g. "GB", "DE", "US").
+  billingCountry: text("billing_country"),
+  billingAddress: text("billing_address"),
+  updatedAt: at("updated_at")
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+});
+
 // Mirrors Stripe subscriptions; only the webhook writes it. The id is
 // Stripe's subscription id.
 export const subscriptions = pgTable(

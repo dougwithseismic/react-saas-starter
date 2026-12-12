@@ -31,6 +31,8 @@ import { PaymentBanner } from "../billing/banner";
 import { billingOptions } from "../billing/queries";
 import { useChangelogNews } from "../changelog/queries";
 import { isMac } from "../editor/shortcuts";
+import { NotificationBell } from "../notifications/bell";
+import { useNotificationsStream } from "../notifications/queries";
 import { useAppChat } from "../support/queries";
 import { CommandMenu } from "./command-menu";
 import { OrgSwitcher } from "./org-switcher";
@@ -115,6 +117,8 @@ export function AppShell() {
   const managesBilling = billing.data?.canManage ?? true;
   // Support (PRD 140, part B1) is there while Chat in the app is on.
   const appChat = useAppChat(session.data?.user.id);
+  // Live notification updates over SSE (PRD 168, Part A).
+  useNotificationsStream(session.data?.user.id);
   // Close the drawer when the page changes (back button included).
   // biome-ignore lint/correctness/useExhaustiveDependencies: on navigation
   useEffect(() => close(), [pathname, close]);
@@ -143,6 +147,7 @@ export function AppShell() {
       >
         <div className="flex items-center gap-1 p-2">
           <OrgSwitcher className="flex-1" />
+          <NotificationBell className="hidden lg:inline-flex" />
           <Button
             variant="ghost"
             size="icon"
@@ -259,6 +264,7 @@ export function AppShell() {
           >
             <Search className="size-4!" />
           </Button>
+          <NotificationBell />
         </header>
         <PaymentBanner />
         <Outlet />

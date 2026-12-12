@@ -5,6 +5,8 @@ import {
   billingPortalInputSchema,
   billingRedirectSchema,
   billingSummarySchema,
+  billingTaxProfileInputSchema,
+  billingTaxProfileSchema,
   checkoutInputSchema,
   errorResponseSchema,
   invoiceListSchema,
@@ -44,17 +46,22 @@ const security = [{ sessionCookie: [] }];
 export function billingRoutes(auth: Auth, billing: Billing) {
   const routes = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
-      if (!result.success)
+      if (!result.success) {
+        const issue = result.error.issues[0];
+        const isPlan = issue?.path?.[0] === "plan";
         return c.json(
           {
             error: {
               code: "INVALID_REQUEST",
-              message: "Choose a valid plan",
+              message: isPlan
+                ? "Choose a valid plan"
+                : (issue?.message ?? "Choose a valid plan"),
               requestId: c.get("requestId"),
             },
           },
           400,
         );
+      }
     },
   });
   routes.use("/organizations/*", authenticated(auth));
@@ -314,6 +321,67 @@ export function billingRoutes(auth: Auth, billing: Billing) {
       async (c) =>
         c.json(
           await billing.retention.recordAndAct(
+            c.req.valid("param").organizationId,
+            c.get("session").user.id,
+            c.req.valid("json"),
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/organizations/{organizationId}/billing/tax-profile",
+        tags: ["Billing"],
+        security,
+        summary: "Get organisation B2B tax & VAT/GST profile (PRD 168)",
+        request: { params },
+        responses: {
+          200: {
+            description:
+              "Organisation legal name, tax ID, address and Stripe tax flags",
+            content: json(billingTaxProfileSchema),
+          },
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) =>
+        c.json(
+          await billing.getTaxProfile(
+            c.req.valid("param").organizationId,
+            c.get("session").user.id,
+          ),
+          200,
+        ),
+    )
+    .openapi(
+      createRoute({
+        method: "put",
+        path: "/organizations/{organizationId}/billing/tax-profile",
+        tags: ["Billing"],
+        security,
+        summary: "Save organisation B2B tax & VAT/GST profile (PRD 168)",
+        request: {
+          params,
+          body: { required: true, content: json(billingTaxProfileInputSchema) },
+        },
+        responses: {
+          200: {
+            description: "Saved tax profile",
+            content: json(billingTaxProfileSchema),
+          },
+          400: {
+            description: "Invalid tax ID or country code",
+            content: json(errorResponseSchema),
+          },
+          401: errors[401],
+          403: errors[403],
+        },
+      }),
+      async (c) =>
+        c.json(
+          await billing.updateTaxProfile(
             c.req.valid("param").organizationId,
             c.get("session").user.id,
             c.req.valid("json"),

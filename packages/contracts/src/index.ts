@@ -154,6 +154,7 @@ export * from "./newsletter-import.js";
 export * from "./newsletter-recommendations.js";
 export * from "./newsletter-site.js";
 export * from "./newsletter-translations.js";
+export * from "./notifications.js";
 export * from "./offline-courses.js";
 export * from "./opportunities.js";
 export * from "./org-api.js";

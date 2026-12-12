@@ -42,6 +42,7 @@ export const onboardingSearch = redirectSearch.extend({
 
 export const accountTabs = [
   "profile",
+  "notifications",
   "orders",
   "security",
   "sessions",
