@@ -28,6 +28,7 @@ export type PaymentProviderRegistryOptions = {
   hooks?: BillingHooks;
   logger?: Pick<Logger, "warn">;
   now?: () => Date;
+  giftPaid?: () => void;
 };
 
 export type PaymentProviderRegistry = ReturnType<
@@ -120,6 +121,7 @@ export function createPaymentProviderRegistry(
       hooks: hooks ?? options.hooks,
       logger: options.logger,
       now,
+      giftPaid: options.giftPaid,
     });
     return {
       received: true,

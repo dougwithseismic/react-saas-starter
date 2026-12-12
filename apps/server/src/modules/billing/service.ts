@@ -52,6 +52,7 @@ import { createDunning, type DunningEmailSender } from "./dunning.js";
 import { createGifts } from "./gifts.js";
 import { type BillingHooks, combineHooks } from "./hooks.js";
 import { coveringGrant, type PlanGrant } from "./plan-grants.js";
+import { createMorStoreCheckoutGateway } from "./providers/mor-store-gateway.js";
 import {
   createPaymentProviderRegistry,
   type PaymentProviderRegistryOptions,
@@ -142,11 +143,13 @@ export function createBilling(
   });
   // Dunning hooks run before caller/affiliate hooks so lock ordering (PRD 138) is preserved.
   const hooks = combineHooks(dunning.hooks, options.hooks ?? {});
+  let sendDueGifts: (() => void) | undefined;
   const providers = createPaymentProviderRegistry(db, env, {
     adapters: options.providerAdapters,
     hooks,
     logger,
     now: options.now,
+    giftPaid: () => sendDueGifts?.(),
   });
   const morAdapter = providers.activeMorAdapter();
   const prices = planPrices(env);
@@ -162,10 +165,13 @@ export function createBilling(
   const gateway = stripe
     ? (options.gateway ?? createStripeGateway(stripe))
     : null;
-  // The store's checkout (PRD 93) runs on the same keys and webhook.
+  // The store & bookings checkout (PRD 93, PRD 180/181): uses Stripe when on
+  // Stripe, or adapts the active MoR (Paddle, Lemon Squeezy, Whop) with zero Stripe keys.
   const storeGateway = stripe
     ? (options.storeGateway ?? createStripeStoreCheckout(stripe))
-    : null;
+    : morAdapter?.isConfigured()
+      ? (options.storeGateway ?? createMorStoreCheckoutGateway(morAdapter))
+      : null;
   // Seats follow members on a per-seat plan (PRD 63, PRD 179). Without keys
   // changes are recorded locally; with Paddle or Lemon Squeezy they sync via adapter.
   const seatGateway =
@@ -212,11 +218,12 @@ export function createBilling(
   // newsletter platform (PRD 100, part C3), linked to their person's
   // workspace through the webhook.
   const claims = createClaims(db, { gateway, prices, logger });
-  // Gift memberships (PRD 121): a prepaid term bought for someone else.
+  // Gift memberships (PRD 121, PRD 180): a prepaid term bought for someone else.
   const gifts = createGifts(db, {
     env,
     enabled,
     gateway,
+    morAdapter,
     prices,
     logger,
     sendEmail,
@@ -224,6 +231,16 @@ export function createBilling(
     stripeCall,
     analytics,
   });
+  sendDueGifts = () => {
+    gifts
+      .sendDue()
+      .catch((error) =>
+        logger.warn(
+          { errorName: error instanceof Error ? error.name : "Error" },
+          "Sending a paid gift's email failed; the sweep tries again",
+        ),
+      );
+  };
   // Monthly or yearly (PRD 125): yearly's price beside the monthly one,
   // and the offer before a monthly renewal.
   const yearly = createYearly(db, {
@@ -888,16 +905,57 @@ export function createBilling(
       return url;
     },
     /**
-     * One-off Stripe Checkout session for a prepaid credit top-up pack (PRD 169).
-     * Fulfilled exclusively via Stripe's `checkout.session.completed` webhook.
+     * One-off Checkout session for a prepaid credit top-up pack (PRD 169, PRD 180).
+     * Works with Stripe, Paddle, Lemon Squeezy, and Whop — fulfilled exclusively via webhook.
      */
-    topUpCheckoutEnabled: () => Boolean(gateway?.createCreditTopUpCheckout),
+    topUpCheckoutEnabled: () =>
+      Boolean(
+        gateway?.createCreditTopUpCheckout ||
+          (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout),
+      ),
     async startCreditTopUpCheckout(input: {
       organizationId: string;
       user: { id: string; email: string };
       pack: CreditTopUpPack;
       returnPath?: string;
     }) {
+      const baseReturn = input.returnPath
+        ? `${env.APP_ORIGIN}${input.returnPath}`
+        : billingUrl(input.organizationId);
+      const sep = baseReturn.includes("?") ? "&" : "?";
+      const successUrl = `${baseReturn}${sep}topup=success`;
+      const cancelUrl = `${baseReturn}${sep}topup=cancelled`;
+
+      if (morAdapter) {
+        if (!morAdapter.isConfigured() || !morAdapter.createOneTimeCheckout) {
+          throw switchedOff();
+        }
+        await manager(input.organizationId, input.user.id);
+        const result = await morAdapter.createOneTimeCheckout({
+          title: `${input.pack.name} top-up`,
+          description: `${input.pack.credits.toLocaleString()} prepaid credits`,
+          amountMinor: input.pack.pricePence,
+          currency: input.pack.currency,
+          customerEmail: input.user.email,
+          successUrl,
+          cancelUrl,
+          metadata: {
+            kind: "credit_topup",
+            organizationId: input.organizationId,
+            packId: input.pack.id,
+            credits: String(input.pack.credits),
+            userId: input.user.id,
+            email: input.user.email,
+          },
+        });
+        return {
+          id: result.providerSessionId
+            ? `${morAdapter.id}:${result.providerSessionId}`
+            : `${morAdapter.id}:topup_${input.pack.id}`,
+          url: result.url,
+        };
+      }
+
       const stripeGateway = live();
       const createTopUp =
         stripeGateway.createCreditTopUpCheckout?.bind(stripeGateway);
@@ -914,10 +972,6 @@ export function createBilling(
         member.name,
         input.user.email,
       );
-      const baseReturn = input.returnPath
-        ? `${env.APP_ORIGIN}${input.returnPath}`
-        : billingUrl(input.organizationId);
-      const sep = baseReturn.includes("?") ? "&" : "?";
       const session = await stripeCall(() =>
         createTopUp({
           organizationId: input.organizationId,
@@ -928,8 +982,8 @@ export function createBilling(
           credits: input.pack.credits,
           amount: input.pack.pricePence,
           currency: input.pack.currency,
-          successUrl: `${baseReturn}${sep}topup=success`,
-          cancelUrl: `${baseReturn}${sep}topup=cancelled`,
+          successUrl,
+          cancelUrl,
         }),
       );
       return session;

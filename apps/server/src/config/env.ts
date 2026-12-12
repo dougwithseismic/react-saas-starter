@@ -294,6 +294,10 @@ export const environmentSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(1).optional(),
   ),
+  LEMONSQUEEZY_ONETIME_VARIANT_ID: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).optional(),
+  ),
   // Whop Payments (MoR, PRD 178).
   WHOP_API_KEY: z.preprocess(
     (value) => (value === "" ? undefined : value),

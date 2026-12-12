@@ -942,7 +942,7 @@ export type StoreSessionInput = {
 export interface StoreCheckoutGateway {
   createSession(
     input: StoreSessionInput,
-  ): Promise<{ id: string; clientSecret: string }>;
+  ): Promise<{ id: string; clientSecret: string; checkoutUrl?: string }>;
   /**
    * Ends a session so it can't be paid: "expired" once it can't be (it was
    * open, or had already expired), "complete" when it was paid first.

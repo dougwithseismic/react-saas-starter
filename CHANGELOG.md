@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Sell credit top-ups, gift memberships & paid 1:1 bookings on Paddle, Lemon Squeezy, or Whop · New
+- **One-time payments without Stripe:** Sell prepaid credit top-up packs, prepaid gift memberships, paid 1:1 coaching sessions, and session packages directly through **Paddle**, **Lemon Squeezy**, or **Whop** — zero Stripe account required.
+- **Automatic fulfillment & refunds:** Completed checkouts automatically top up workspace credit balances, email gift links to recipients, confirm bookings with calendar invites, and support full or partial refunds from the admin panel.
+- Try it: **Organisation → Billing → Credits & Top-Ups**, `/gift`, and `/book`.
+
 ### Run subscriptions end to end on Paddle, Lemon Squeezy, or Whop — no Stripe required · Improved
 - **Zero-Stripe setup & status checks:** Choosing Paddle, Lemon Squeezy, or Whop now marks billing ready across **Admin → Setup**, `/status`, and Automations without needing a single Stripe key.
 - **Full subscription controls across every provider:** Customers on Paddle, Lemon Squeezy, and Whop can now view past invoices, pause their subscription for 30 days in the cancel-save flow, sync team seats, and switch from monthly to yearly billing cleanly — with billing screens automatically showing your active provider's name.
