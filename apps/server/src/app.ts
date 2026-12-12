@@ -132,6 +132,7 @@ import { isBot } from "./modules/experiments/visitor.js";
 import type { MetaEventsService } from "./modules/feeds/events.js";
 import { metaEventsFromEnv } from "./modules/feeds/index.js";
 import type { Feeds } from "./modules/feeds/service.js";
+import { createFlags, type Flags } from "./modules/flags/service.js";
 import {
   createDestinations,
   type Destinations,
@@ -261,6 +262,7 @@ export type AppOptions = {
   publicEvents?: Events;
   links?: Links;
   bookings?: Bookings;
+  flags?: Flags;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -525,6 +527,10 @@ function buildApp(
   // own, which nothing ticks.
   const givenLinks = options.links;
   const linkAdapters = options.linkAdapters ?? {};
+  // Runtime feature flags & gradual rollouts (PRD 166).
+  const flags =
+    options.flags ??
+    createFlags(db, { cacheMs: env.NODE_ENV === "test" ? 0 : 15_000 });
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
   events.onRecorded(experiments.recordEvent);
@@ -1113,6 +1119,7 @@ function buildApp(
       siteFacts,
       onSiteChange: (clear) => siteCaches.register(clear),
       scheduler: options.scheduler,
+      flags,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1123,6 +1130,7 @@ function buildApp(
     logger,
     entitlements: (organizationId) => billing.entitlements(organizationId),
     recordUsage: billing.recordUsage,
+    flags,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));

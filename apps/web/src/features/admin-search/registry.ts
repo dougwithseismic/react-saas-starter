@@ -180,6 +180,17 @@ export const screens: Record<string, Info> = {
     label: "Developers",
     words: ["hooks", "jobs", "outbox", "events", "cron", "code"],
   },
+  "/admin/flags": {
+    label: "Feature flags",
+    words: [
+      "flags",
+      "rollout",
+      "gradual rollout",
+      "kill switch",
+      "targeting",
+      "toggles",
+    ],
+  },
   "/admin/design": {
     label: "Design",
     words: ["design system", "components", "theme", "styles", "brand"],

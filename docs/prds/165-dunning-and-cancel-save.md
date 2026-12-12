@@ -23,3 +23,4 @@ Reduce involuntary and voluntary subscription churn by adding automated Day 0 / 
 - Schema & migration: `packages/db/drizzle/0180_billing-dunning-retention.sql` (`dunning_notices`, `cancellation_feedback`).
 - Server: `apps/server/src/modules/billing/dunning.ts`, `retention.ts`, `stripe.ts`, `service.ts`, `routes.ts`, scheduled every 5 min in `index.ts`.
 - Web: `apps/web/src/features/billing/banner.tsx`, `cancel-save-dialog.tsx`, `page.tsx`, `apps/web/src/features/admin/subscriptions.tsx`.
+- Live verification (2026-12-12, PR #378, `4a61ed2ca`): Railway `server` + `web` `SUCCESS`, `/health/ready` 200, `/api/admin/subscriptions/retention` 401 signed out, `/admin/subscriptions?tab=retention` verified in browser with 4 KPI cards (`Exit surveys: 0`, `Save rate: 0%`, `Saved MRR: £0.00`, `Active dunning invoices: 0`), both empty states, smooth tab switching, 0 console errors, 0 failed network requests.

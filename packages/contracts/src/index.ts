@@ -117,6 +117,7 @@ export * from "./experiments.js";
 export * from "./feature-catalogue.js";
 export * from "./feature-index.js";
 export * from "./feeds.js";
+export * from "./flags.js";
 export * from "./form-destinations.js";
 export * from "./form-layout.js";
 export * from "./form-quiz.js";

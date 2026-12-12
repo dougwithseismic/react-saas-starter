@@ -2,6 +2,21 @@
 
 ## 2026-12-12
 
+### Runtime feature flags & gradual rollouts (PRD 166) · New
+- Added a database-backed **runtime feature-flag system** (`feature_flags`) with instant kill
+  switches, deterministic percentage rollouts (`0–100%`), plan-tier targeting (`free`, `pro`,
+  `team`), and explicit organisation/user allow and deny lists evaluated in strict precedence
+  order (`evaluateFlag` in `@repo/contracts`).
+- Added `GET /api/flags` (public/session-aware with active organisation and live billing plan
+  resolution) and audited admin CRUD endpoints (`/api/admin/flags`, `/api/admin/flags/{key}`) with
+  an in-memory TTL cache invalidated immediately on writes.
+- Added `useFlag()` and `useFlags()` React hooks (`apps/web/src/features/flags/queries.ts`) plus
+  `requireFlag()` and `isFlagEnabled()` server helpers for buyer `/api/app/*` routes.
+- Added the **Admin → Flags** (`/admin/flags`) console with a searchable 10/page `DataTable`,
+  inline quick-toggle kill switches, rollout sliders, targeting rule editor, delete confirmation,
+  ⌘K command-bar indexing, and read-only viewer protection.
+- Try it: Admin → **Flags**.
+
 ### Failed-payment dunning, 1-click card updates & cancel-save pause flow (PRD 165) · New
 - Automated **failed-payment dunning emails** now schedule Day 0, Day 3 and Day 7 reminders to
   workspace owners and admins whenever a renewal payment fails, and cancel pending reminders the

@@ -6,11 +6,13 @@ export {
   type AppRouteEnv,
   type AppUser,
   appRoute,
+  isFlagEnabled,
   meterUsage,
   rateLimit,
   recordUsage,
   requireAdmin,
   requireEntitlement,
+  requireFlag,
   requireUser,
 } from "./app-routes.js";
 export {
