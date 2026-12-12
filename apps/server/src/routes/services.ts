@@ -51,6 +51,7 @@ import { createCourseImports } from "../modules/courses/imports.js";
 import { createCourses } from "../modules/courses/service.js";
 import { courseSources } from "../modules/courses/sources.js";
 import { createCourseTranslations } from "../modules/courses/translations.js";
+import { createCredits } from "../modules/credits/service.js";
 import { dataExportsFromEnv } from "../modules/data-export/service.js";
 import { createDesignManifest } from "../modules/design/manifest.js";
 import { createDesign } from "../modules/design/service.js";
@@ -370,6 +371,7 @@ export function resolveApiContext(
     orgWebhooks: givenOrgWebhooks,
     orgApiKeys: givenOrgApiKeys,
     health: givenHealth,
+    credits: givenCredits,
   } = options;
 
   const gate =
@@ -389,6 +391,14 @@ export function resolveApiContext(
     !!newsletter.provider.transport && !(await newsletter.sending.block());
   const orgWebhooks = givenOrgWebhooks ?? createOrgWebhooks(db, { logger });
   const health = givenHealth ?? createHealth(db, { notifications, logger });
+  const credits =
+    givenCredits ??
+    createCredits(db, {
+      logger,
+      notify: notifications.notify,
+      topUpConfigured: () => billing.topUpCheckoutEnabled(),
+      startTopUpCheckout: (input) => billing.startCreditTopUpCheckout(input),
+    });
   const orgApiKeys =
     givenOrgApiKeys ??
     createOrgApiKeys(db, {
@@ -656,6 +666,7 @@ export function resolveApiContext(
       admin,
       affiliates,
       billing,
+      credits,
       experiments,
       opportunities,
       pages,
@@ -806,6 +817,7 @@ export function resolveApiContext(
     orgWebhooks,
     orgApiKeys,
     health,
+    credits,
     eventRoom,
     publicEvents,
     automationFlows,

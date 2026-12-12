@@ -99,6 +99,7 @@ import { isCourseImportUpload } from "./modules/courses/import-routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
 import { createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
+import { type Credits, createCredits } from "./modules/credits/service.js";
 import type { DataExports } from "./modules/data-export/service.js";
 import { designMainRoutes } from "./modules/design/main-build.js";
 import { designSourceRoutes } from "./modules/design/source.js";
@@ -286,6 +287,7 @@ export type AppOptions = {
   orgWebhooks?: OrgWebhooks;
   notifications?: Notifications;
   health?: HealthService;
+  credits?: Credits;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -592,6 +594,15 @@ function buildApp(
   // visitor's audience record (PRD 95, part B).
   forms.onSubmitted(audience.properties.answered);
   forms.onRemoved(webhooks.formRemoved);
+  // Credit / token wallet & prepaid top-up packs (PRD 169).
+  const credits: Credits =
+    options.credits ??
+    createCredits(db, {
+      logger,
+      notify: notifications.notify,
+      topUpConfigured: (): boolean => billing.topUpCheckoutEnabled(),
+      startTopUpCheckout: (input) => billing.startCreditTopUpCheckout(input),
+    });
   // The app's events (PRD 105) go to its outbox, which the buyer's hooks
   // and outbound webhooks read (part B2).
   const appEvents: AppEvents =
@@ -602,6 +613,7 @@ function buildApp(
       beforeRun: signHookFileLinks(env),
       entitlements: (organizationId) => billing.entitlements(organizationId),
       notify: notifications.notify,
+      credits: credits.client,
     });
   appEvents.addConsumer(webhooks.outbox);
   // License keys (PRD 150): an order's and a plan's, with their events.
@@ -621,7 +633,7 @@ function buildApp(
       logger,
       analytics: events.sink,
     });
-  const billing =
+  const billing: Billing =
     givenBilling ??
     createWiredBilling(db, env, {
       logger,
@@ -638,6 +650,7 @@ function buildApp(
       affiliates,
       welcome: () => newsletter.welcome,
       orgWebhooks,
+      credits,
     });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
@@ -1179,6 +1192,7 @@ function buildApp(
       orgWebhooks,
       orgApiKeys,
       health,
+      credits,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1192,6 +1206,7 @@ function buildApp(
     flags,
     authenticateApiKey: orgApiKeys.authenticateKey,
     notify: notifications.notify,
+    credits: credits.client,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
   app.route("/api", handbookRoutes(auth, handbook));

@@ -19,6 +19,7 @@ import type { Components } from "../components/service.js";
 import type { CourseImports } from "../courses/imports.js";
 import type { Courses } from "../courses/service.js";
 import type { CourseTranslations } from "../courses/translations.js";
+import type { Credits } from "../credits/service.js";
 import type { Design } from "../design/service.js";
 import type { DesignTasks } from "../design-tasks/service.js";
 import type { DocsCoverageService } from "../docs/coverage.js";
@@ -104,6 +105,7 @@ export type AgentToolServices = {
   admin: Admin;
   affiliates: Affiliates;
   billing: Billing;
+  credits?: Pick<Credits, "client">;
   experiments: Experiments;
   // What to test next (PRD 65), ranked from the site's own data.
   opportunities: Opportunities;

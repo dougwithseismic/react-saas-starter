@@ -85,6 +85,8 @@ const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 const AdminFlagsPage = lazy(() => import("../features/flags/admin/page"));
 // Activation checklist, customer health radar & in-app NPS (PRD 170)
 const AdminHealthPage = lazy(() => import("../features/health/admin/page"));
+// Credit / token wallet & prepaid top-up packs (PRD 169)
+const AdminCreditsPage = lazy(() => import("../features/credits/admin/page"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
 const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
@@ -1752,6 +1754,12 @@ const adminHealth = createRoute({
   component: AdminHealthPage,
   validateSearch: (search) => adminHealthSearch.parse(search),
 });
+// Credit / token wallet & prepaid top-up packs (PRD 169)
+const adminCredits = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "credits",
+  component: AdminCreditsPage,
+});
 // The design workspace (PRD 107): every page and component on a canvas.
 const adminDesign = createRoute({
   getParentRoute: () => adminRoute,
@@ -2861,6 +2869,7 @@ const routeTree = root.addChildren([
     adminDevelopers,
     adminFlags,
     adminHealth,
+    adminCredits,
     adminDesign,
     adminDesignComponent,
     adminDesignBoard,

@@ -146,6 +146,13 @@ export type StorePlanSubscription = {
   at: Date;
 };
 
+// A prepaid credit top-up pack paid via Stripe Checkout (PRD 169).
+export type CreditTopUpSessionEvent = {
+  eventId: string;
+  session: Stripe.Checkout.Session;
+  at: Date;
+};
+
 export type BillingHookContext = {
   // Runs the task after the webhook transaction commits, and only then; use
   // it for analytics and other side effects that must not happen twice.
@@ -172,6 +179,7 @@ export type BillingHooks = {
   storeRefunded?: Array<Listener<StoreChargeRefunded>>;
   storePlanInvoice?: Array<Listener<StorePlanInvoice>>;
   storePlanSubscription?: Array<Listener<StorePlanSubscription>>;
+  creditTopUpSession?: Array<Listener<CreditTopUpSessionEvent>>;
 };
 
 // Several modules' listeners as one set, run in the order given.
@@ -187,5 +195,6 @@ export function combineHooks(...sets: BillingHooks[]): BillingHooks {
     storePlanSubscription: sets.flatMap(
       (set) => set.storePlanSubscription ?? [],
     ),
+    creditTopUpSession: sets.flatMap((set) => set.creditTopUpSession ?? []),
   };
 }

@@ -207,6 +207,7 @@ export function createAgentTools(
           entitlements: services.billing
             ? (organizationId) => services.billing.entitlements(organizationId)
             : undefined,
+          credits: services.credits?.client,
         },
         builtIn,
       )

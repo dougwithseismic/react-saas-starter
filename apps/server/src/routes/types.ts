@@ -20,6 +20,7 @@ import type { Components } from "../modules/components/service.js";
 import type { CourseImports } from "../modules/courses/imports.js";
 import type { Courses } from "../modules/courses/service.js";
 import type { CourseTranslations } from "../modules/courses/translations.js";
+import type { Credits } from "../modules/credits/service.js";
 import type { DataExports } from "../modules/data-export/service.js";
 import type { Design } from "../modules/design/service.js";
 import type { DesignTasks } from "../modules/design-tasks/service.js";
@@ -214,6 +215,8 @@ export type ApiRoutesOptions = {
   orgApiKeys?: OrgApiKeys;
   // Activation checklist, customer health radar & in-app NPS (PRD 170).
   health?: HealthService;
+  // Credit / token wallet & prepaid top-up packs (PRD 169).
+  credits?: Credits;
 };
 
 /** A cohesive domain registrar mounting a subset of routes onto the shared OpenAPIHono app. */

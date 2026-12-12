@@ -33,7 +33,10 @@ import type { z } from "zod";
 import type { Session } from "../../lib/context.js";
 import type { Logger } from "../../lib/logger.js";
 import { AgentToolFailure, inputJsonSchema } from "../agent-tools/registry.js";
+import type { CreditsClient } from "../credits/service.js";
 import type { NotifyResult } from "../notifications/service.js";
+
+export type { CreditsClient };
 
 export type HookLogger = Pick<Logger, "debug" | "info" | "warn" | "error">;
 
@@ -62,6 +65,8 @@ export type HookContext<N extends AppEventName = AppEventName> = {
   ): void;
   /** Sends an in-app (and optional email) notification respecting user preferences (PRD 168). */
   notify(input: CreateNotificationInput): Promise<NotifyResult>;
+  /** Credit wallet operations (PRD 169): inspect balance, spend, grant, or refund. */
+  credits: CreditsClient;
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
   event: {
@@ -128,6 +133,8 @@ export type JobContext = {
   track: HookContext["track"];
   /** Sends an in-app (and optional email) notification respecting user preferences (PRD 168). */
   notify: HookContext["notify"];
+  /** Credit wallet operations (PRD 169): inspect balance, spend, grant, or refund. */
+  credits: CreditsClient;
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
   job: {
@@ -191,6 +198,8 @@ export type ToolContext<A extends AgentToolAudience = AgentToolAudience> = {
   organizationId: string | null;
   /** An organisation's plan's features and limits right now. */
   entitlements(organizationId: string): Promise<Entitlements>;
+  /** Credit wallet operations (PRD 169): inspect balance, spend, grant, or refund. */
+  credits: CreditsClient;
   /**
    * `organizationId` and its plan, when the caller is a member and the plan
    * has `feature` (from `featureIds` in packages/contracts/src/billing.ts).

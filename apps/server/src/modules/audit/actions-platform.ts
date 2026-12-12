@@ -665,4 +665,10 @@ export const platformAuditRules: AuditRule[] = [
     action: "roadmap.deleted",
     target: { type: "roadmap_item", param: "id" },
   },
+  // Customer health radar (PRD 170).
+  {
+    method: "POST",
+    path: "/api/admin/health/refresh",
+    action: "health.refreshed",
+  },
 ];

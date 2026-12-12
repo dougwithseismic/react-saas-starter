@@ -138,6 +138,7 @@ export async function applyStripeEvent(
       return { applied: true, captures: context.captures, afterCommit };
     switch (event.type) {
       case "checkout.session.completed":
+        if (await creditTopUpSession(context, event.data.object)) break;
         // A store bundle that starts a subscription (PRD 93, part D2) is
         // both: its order is paid, and the workspace has subscribed.
         // A store payment plan (PRD 126) is the store's alone.
@@ -149,6 +150,7 @@ export async function applyStripeEvent(
           await checkoutCompleted(context, event.data.object);
         break;
       case "checkout.session.async_payment_succeeded":
+        if (await creditTopUpSession(context, event.data.object)) break;
         await storeSession(
           context,
           "async_payment_succeeded",
@@ -276,6 +278,23 @@ async function organizationFor(
     "Stripe event for an unknown organisation was skipped",
   );
   return null;
+}
+
+// A prepaid credit top-up pack checkout session (PRD 169): fulfilled once
+// Stripe confirms payment (`payment_status === "paid"`). True when it was one.
+async function creditTopUpSession(
+  context: Context,
+  session: Stripe.Checkout.Session,
+) {
+  if (session.metadata?.kind !== "credit_topup") return false;
+  if (session.payment_status !== "paid") return true;
+  for (const listener of context.hooks.creditTopUpSession ?? [])
+    await listener(
+      { eventId: context.event.id, session, at: context.at },
+      context.tx,
+      context.hookContext,
+    );
+  return true;
 }
 
 // A store order's session (PRD 93), told apart from a plan's checkout by

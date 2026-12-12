@@ -77,6 +77,7 @@ import type {
   BillingTransaction,
   InvoicePaid,
 } from "../billing/hooks.js";
+import { type CreditsClient, createCredits } from "../credits/service.js";
 import type { LicenseEventName } from "../licenses/service.js";
 import {
   createNotifications,
@@ -219,6 +220,8 @@ export type AppEventsOptions = {
   entitlements?: (organizationId: string) => Promise<Entitlements>;
   /** Unified notification center, for hooks' and jobs' `ctx.notify`. */
   notify?: Notifications["notify"];
+  /** Credit wallet operations, for hooks' and jobs' `ctx.credits` (PRD 169). */
+  credits?: CreditsClient;
   /** The visitor's country, from the header named in Site settings. */
   country?: (headers: Headers) => Promise<string | null>;
   /**
@@ -301,6 +304,9 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     options.entitlements ?? (async () => entitlementsFor("free"));
   const sendNotification: Notifications["notify"] =
     options.notify ?? createNotifications(db, { logger }).notify;
+  const credits: CreditsClient =
+    options.credits ??
+    createCredits(db, { logger, notify: sendNotification }).client;
 
   function failed(what: string, error: unknown) {
     logger.warn(
@@ -639,6 +645,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
       },
       track,
       notify: sendNotification,
+      credits,
       entitlements,
       event: {
         id: event.id,
@@ -1095,6 +1102,7 @@ export function createAppEvents(db: Database, options: AppEventsOptions = {}) {
     sendEmail,
     track,
     notify: sendNotification,
+    credits,
     entitlements,
   });
 

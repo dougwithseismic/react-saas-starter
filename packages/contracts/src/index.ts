@@ -84,6 +84,7 @@ export * from "./course-release.js";
 export * from "./course-results.js";
 export * from "./course-translations.js";
 export * from "./courses.js";
+export * from "./credits.js";
 export * from "./csv.js";
 export * from "./data-export.js";
 export * from "./data-fields.js";
