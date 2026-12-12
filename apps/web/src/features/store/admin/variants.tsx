@@ -431,6 +431,7 @@ export function VariantsTable({
         id: "variant",
         header: "Variant",
         enableSorting: false,
+        meta: { isRowHeader: true },
         cell: ({ row }) => (
           <span
             className={cn(

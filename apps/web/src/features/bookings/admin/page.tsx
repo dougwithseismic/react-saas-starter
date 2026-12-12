@@ -278,13 +278,8 @@ function BookingsList({
               icon={<CalendarClock className="size-5" />}
               title={
                 when === "upcoming"
-                  ? "No bookings to come."
+                  ? "No bookings to come. They show here as people book."
                   : "No past or cancelled bookings yet."
-              }
-              description={
-                when === "upcoming"
-                  ? "They show here as people book."
-                  : undefined
               }
             />
           }

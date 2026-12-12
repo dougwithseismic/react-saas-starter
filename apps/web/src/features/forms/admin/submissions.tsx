@@ -1062,6 +1062,7 @@ export function Submissions({ form }: { form: FormDetail }) {
               }
               onRowClick={(row) => open(row.id)}
               isRowSelected={(row) => row.id === search.open}
+              getRowProps={(row) => ({ "data-row": row.id })}
               emptyState={
                 <EmptyState
                   icon={<Inbox className="size-5" />}
