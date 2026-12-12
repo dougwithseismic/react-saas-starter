@@ -245,6 +245,7 @@ function Months({ data }: { data: RevenueReport }) {
       }),
       monthCol.accessor("new", {
         header: "New",
+        meta: { className: "max-sm:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             <Moved amount={info.getValue()} currency={currency} sign="+" />
@@ -253,6 +254,7 @@ function Months({ data }: { data: RevenueReport }) {
       }),
       monthCol.accessor("reactivation", {
         header: "Reactivated",
+        meta: { className: "max-md:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             <Moved amount={info.getValue()} currency={currency} sign="+" />
@@ -261,6 +263,7 @@ function Months({ data }: { data: RevenueReport }) {
       }),
       monthCol.accessor("expansion", {
         header: "Expansion",
+        meta: { className: "max-md:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             <Moved amount={info.getValue()} currency={currency} sign="+" />
@@ -269,6 +272,7 @@ function Months({ data }: { data: RevenueReport }) {
       }),
       monthCol.accessor("contraction", {
         header: "Contraction",
+        meta: { className: "max-md:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             <Moved amount={info.getValue()} currency={currency} sign="−" />
@@ -277,6 +281,7 @@ function Months({ data }: { data: RevenueReport }) {
       }),
       monthCol.accessor("churn", {
         header: "Churned",
+        meta: { className: "max-sm:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             <Moved amount={info.getValue()} currency={currency} sign="−" />

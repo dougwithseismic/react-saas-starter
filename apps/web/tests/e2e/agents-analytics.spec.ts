@@ -518,7 +518,8 @@ test("an admin reads the overview and the range and harness stay in the URL", as
   await expect(
     page.getByText(/^Changes compare the 29 whole days before today/),
   ).toBeVisible();
-  await page.getByRole("combobox", { name: "Harness" }).selectOption("Cursor");
+  await page.getByRole("combobox", { name: "Harness" }).click();
+  await page.getByRole("option", { name: "Cursor" }).click();
   await expect(page).toHaveURL(/harness=Cursor/);
   await expect
     .poll(() => requests)
@@ -534,7 +535,7 @@ test("an admin reads the overview and the range and harness stay in the URL", as
       name: "30d",
     }),
   ).toBeChecked();
-  await expect(page.getByRole("combobox", { name: "Harness" })).toHaveValue(
+  await expect(page.getByRole("combobox", { name: "Harness" })).toContainText(
     "Cursor",
   );
 

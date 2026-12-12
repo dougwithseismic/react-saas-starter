@@ -236,20 +236,39 @@ export default function AdminLivePage() {
       liveCol.accessor((row) => row.path ?? "", {
         id: "path",
         header: "Page",
+        meta: { className: "max-w-80 max-md:max-w-[160px]" },
         cell: ({ row }) => {
           const item = row.original;
+          const country = item.country ? countryName(item.country) : null;
+          const pages = item.pages === 1 ? "1 page" : `${item.pages} pages`;
           return (
-            <span
-              className="block max-w-72 truncate font-mono text-[12px] text-foreground"
-              title={item.path ?? ""}
-            >
-              {item.path ?? "—"}
+            <span className="grid min-w-0 gap-0.5">
+              <span
+                className="truncate font-mono text-[12px] text-foreground"
+                title={item.path ?? ""}
+              >
+                {item.path ?? "—"}
+              </span>
+              <span className="whitespace-normal text-[11px] text-muted-foreground md:hidden">
+                {[
+                  pages,
+                  cameFrom(item),
+                  country,
+                  item.device && devices[item.device].label,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span className="sm:hidden">
+                <Who user={item.user} />
+              </span>
             </span>
           );
         },
       }),
       liveCol.accessor("pages", {
         header: "Pages",
+        meta: { className: "max-md:hidden" },
         cell: (info) => (
           <span className="block text-right tabular-nums">
             {info.getValue()}
@@ -259,6 +278,7 @@ export default function AdminLivePage() {
       liveCol.accessor((row) => cameFrom(row), {
         id: "from",
         header: "From",
+        meta: { className: "max-md:hidden" },
         cell: (info) => (
           <span className="block max-w-50 truncate">{info.getValue()}</span>
         ),
@@ -266,6 +286,7 @@ export default function AdminLivePage() {
       liveCol.accessor((row) => (row.country ? countryName(row.country) : ""), {
         id: "country",
         header: "Country",
+        meta: { className: "max-md:hidden" },
         cell: ({ row }) =>
           row.original.country ? (
             countryName(row.original.country)
@@ -276,6 +297,7 @@ export default function AdminLivePage() {
       liveCol.accessor((row) => (row.device ? devices[row.device].label : ""), {
         id: "device",
         header: "Device",
+        meta: { className: "max-md:hidden" },
         cell: ({ row }) => <Device device={row.original.device} />,
       }),
       liveCol.accessor(
@@ -299,6 +321,7 @@ export default function AdminLivePage() {
       liveCol.accessor((row) => row.user?.name ?? "Visitor", {
         id: "who",
         header: "Who",
+        meta: { className: "max-sm:hidden" },
         cell: ({ row }) => <Who user={row.original.user} />,
       }),
       liveCol.display({
