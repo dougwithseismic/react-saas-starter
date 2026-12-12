@@ -1204,3 +1204,22 @@ export const jobRunQuerySchema = z.object({
   status: z.enum(jobRunStatuses).optional(),
 });
 export type JobRunQuery = z.infer<typeof jobRunQuerySchema>;
+
+/** Runtime health snapshot for one periodic background server task (PRD 163). */
+export const backgroundWorkerSchema = z.object({
+  name: z.string(),
+  intervalMs: z.number().int().positive(),
+  overlap: z.enum(["skip", "allow"]),
+  running: z.boolean(),
+  runCount: z.number().int().nonnegative(),
+  errorCount: z.number().int().nonnegative(),
+  lastRunAt: z.string().nullable(),
+  lastDurationMs: z.number().int().nonnegative().nullable(),
+  /** Admins only; null for viewers or when healthy. */
+  lastError: z.string().nullable(),
+});
+export type BackgroundWorker = z.infer<typeof backgroundWorkerSchema>;
+export const backgroundWorkerListSchema = z.object({
+  workers: z.array(backgroundWorkerSchema),
+});
+export type BackgroundWorkerList = z.infer<typeof backgroundWorkerListSchema>;

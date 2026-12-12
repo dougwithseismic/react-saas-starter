@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-12
+
+### Live background workers monitor & cleaner server architecture (PRD 163, part A) · Improved
+- Added a **Workers** tab to **Admin → Developers** showing live health for every periodic server
+  sweep, queue and pruner (status, interval, run count, errors, last duration and admin-only error
+  details), refreshing every 15 seconds.
+- Consolidated all periodic server tasks onto one overlap-guarded scheduler with leak-free graceful
+  shutdown, fixing eight background timers that previously stayed active during shutdown.
+- Unified billing webhook hook wiring so paid newsletter welcome emails now fire reliably in
+  production alongside tests, and eliminated redundant startup logger allocations.
+- Try it: Admin → Developers → **Workers**.
+
 ## 2026-12-11
 
 ### First-party tracking reverse proxy (`/api/t/*`) & Admin Events upgrade (PRD 162, part C) · New

@@ -37,14 +37,19 @@ others.
 2. In development, Vite (`apps/web/vite.config.ts`) proxies `/api`, `/docs/api`, `/openapi.json` and
    `/health` to `API_URL` (default `http://localhost:4301`). In production, Caddy
    (`deploy/Caddyfile`) does the same, so the app and the API share one origin.
-3. `apps/server/src/index.ts` reads the env, builds the services and serves `createApp` from
-   `apps/server/src/app.ts`. `withClientIp` sets the client address from `X-Forwarded-For` only
-   when the socket peer is in `TRUSTED_PROXY_IPS`.
+3. `apps/server/src/index.ts` reads the env, builds the services (sharing canonical billing hook
+   wiring from `modules/billing/wiring.ts`), schedules background sweeps through
+   `lib/scheduler.ts` (`createTaskScheduler`), and serves `createApp` from `apps/server/src/app.ts`
+   using its typed `AppOptions` object. `withClientIp` sets the client address from
+   `X-Forwarded-For` only when the socket peer is in `TRUSTED_PROXY_IPS`.
 4. `createApp` adds request IDs, request logging, secure headers, CORS for `APP_ORIGIN`, a 1 MB
    body limit and the error handler, then mounts `apiRoutes` from
-   `apps/server/src/routes/index.ts`. Media library uploads (`isUpload` in
-   `modules/media/routes.ts`) skip the 1 MB limit for their own 100 MB one, and files under
-   `/media/` may be embedded by other sites (`Cross-Origin-Resource-Policy: cross-origin`).
+   `apps/server/src/routes/index.ts` (passing one shared Pino `logger` instance). Declarative
+   registries in `apps/server/src/lib/registries.ts` compose upload body-limit bypasses
+   (`matchAnyRequest`), cross-origin media paths (`matchAnyPath`), admin preview openers
+   (`anyAsync`), and site-wide cache invalidation (`createCacheRegistry`). Media library uploads
+   (`isUpload` in `modules/media/routes.ts`) skip the 1 MB limit for their own 100 MB one, and
+   files under `/media/` may be embedded by other sites (`Cross-Origin-Resource-Policy: cross-origin`).
 5. `apiRoutes` mounts each module's routes: `/api/auth` (Better Auth), account, billing,
    affiliates, admin, pages, experiments and health.
 6. A module's routes check access with middleware (`authenticated` or `requireAdmin` in
@@ -100,8 +105,11 @@ for it in `design-system/components.tsx`.
 
 ## Where it lives
 
-- `apps/server/src/app.ts`: middleware stack and route mounting.
-- `apps/server/src/index.ts`: start-up, service wiring, shutdown and the hourly commission approval.
+- `apps/server/src/app.ts`: middleware stack, `AppOptions` composition and route mounting.
+- `apps/server/src/index.ts`: start-up, service wiring, background task registration and graceful shutdown.
+- `apps/server/src/lib/scheduler.ts`: `createTaskScheduler` for overlap-guarded, `.unref()`ed periodic server tasks with leak-free `stopAll()` shutdown.
+- `apps/server/src/lib/registries.ts`: `createCacheRegistry`, `matchAnyRequest`, `matchAnyPath` and `anyAsync` registries used by `app.ts`.
+- `apps/server/src/modules/billing/wiring.ts`: `createWiredBilling` and `buildBillingHooks`, the single source of truth for billing's webhook listeners across `index.ts` and `app.ts`.
 - `apps/server/src/routes/index.ts`: the list of mounted modules.
 - `apps/server/src/config/env.ts`: `environmentSchema`, every server variable.
 - `apps/server/src/modules/`: one folder per module (`routes.ts`, `service.ts`, helpers).

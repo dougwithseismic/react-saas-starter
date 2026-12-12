@@ -1311,6 +1311,27 @@ export const settings: readonly SettingInfo[] = [
     words: ["tiktok events api", "test event code"],
   },
   {
+    key: "ga4",
+    label: "Google Analytics 4 (Measurement Protocol)",
+    page: "/admin/store/feeds/events",
+    trail: ["Ad platform events"],
+    words: ["ga4", "google analytics", "measurement protocol", "debug mode"],
+  },
+  {
+    key: "sgtm",
+    label: "Server-Side GTM",
+    page: "/admin/store/feeds/events",
+    trail: ["Ad platform events"],
+    words: ["sgtm", "google tag manager", "server-side", "preview header"],
+  },
+  {
+    key: "tracking.proxy",
+    label: "First-party tracking proxy",
+    page: "/admin/store/feeds/events",
+    trail: ["Ad platform events"],
+    words: ["proxy", "datalayer", "posthog", "gtm", "gtag", "first-party"],
+  },
+  {
     key: "mcpAnalytics",
     label: "Agent analytics settings",
     page: "/admin/agents/analytics",

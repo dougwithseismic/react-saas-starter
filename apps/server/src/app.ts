@@ -22,7 +22,14 @@ import { type Environment, environmentSchema } from "./config/env.js";
 import { CLIENT_IP_HEADER } from "./lib/client-ip.js";
 import type { AppEnv } from "./lib/context.js";
 import { createLogger, type Logger } from "./lib/logger.js";
+import {
+  anyAsync,
+  createCacheRegistry,
+  matchAnyPath,
+  matchAnyRequest,
+} from "./lib/registries.js";
 import { requestSession } from "./lib/request-session.js";
+import type { TaskScheduler } from "./lib/scheduler.js";
 import {
   impersonationGuard,
   requirePasskeyStepUp,
@@ -61,20 +68,20 @@ import { annotationPaths } from "./modules/annotations/routes.js";
 import { answersSource } from "./modules/answers/seo.js";
 import { createAnswers } from "./modules/answers/service.js";
 import { type Audience, createAudience } from "./modules/audience/service.js";
-import { auditBillingHooks } from "./modules/audit/billing.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
 import type { Auth } from "./modules/auth/auth.js";
-import { createEmailSender, emailConfigured } from "./modules/auth/email.js";
+import { createEmailSender } from "./modules/auth/email.js";
 import type { AutomationFlows } from "./modules/automations/flows.js";
 import {
   type Automations,
   createAutomations,
 } from "./modules/automations/service.js";
-import { combineHooks } from "./modules/billing/hooks.js";
-import { type Billing, createBilling } from "./modules/billing/service.js";
+import type { Billing } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
+import { createWiredBilling } from "./modules/billing/wiring.js";
 import { bookingDrawn } from "./modules/bookings/routes.js";
+import type { Bookings } from "./modules/bookings/service.js";
 import { createSiteBookings } from "./modules/bookings/site.js";
 import { changelogRoutes } from "./modules/changelog/routes.js";
 import { changelogFeedRoutes } from "./modules/changelog/rss.js";
@@ -86,7 +93,7 @@ import { componentPresencePaths } from "./modules/components/routes.js";
 import { createComponents } from "./modules/components/service.js";
 import { isCourseImportUpload } from "./modules/courses/import-routes.js";
 import { courseOpens } from "./modules/courses/routes.js";
-import { courseOrderGrants, createCourses } from "./modules/courses/service.js";
+import { createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
 import type { DataExports } from "./modules/data-export/service.js";
 import { designMainRoutes } from "./modules/design/main-build.js";
@@ -117,7 +124,6 @@ import { createPublicEvents } from "./modules/events/public.js";
 import { eventOpens } from "./modules/events/routes.js";
 import type { Events } from "./modules/events/service.js";
 import { eventSources } from "./modules/events/sources.js";
-import { createTickets } from "./modules/events/tickets.js";
 import {
   createExperiments,
   type Experiments,
@@ -172,7 +178,6 @@ import { isPodcastFile } from "./modules/newsletter/podcast-routes.js";
 import { newsletterOpens } from "./modules/newsletter/routes.js";
 import { newsletterSources } from "./modules/newsletter/sources.js";
 import { createPostTranslations } from "./modules/newsletter/translations.js";
-import { paidWelcomeHooks } from "./modules/newsletter/welcome.js";
 import { commentPaths } from "./modules/pages/comment-routes.js";
 import {
   createPageComments,
@@ -216,7 +221,6 @@ import {
 import { createSiteStyles } from "./modules/site-styles/service.js";
 import { statusFeedRoutes } from "./modules/status/rss.js";
 import { createStatus, type StatusService } from "./modules/status/service.js";
-import { storeOrderHooks } from "./modules/store/orders.js";
 import { storeOpens } from "./modules/store/routes.js";
 import { checkoutOn, createStore } from "./modules/store/service.js";
 import { storeSources } from "./modules/store/sources.js";
@@ -226,124 +230,301 @@ import { isSupportImportUpload } from "./modules/support/team-routes.js";
 import { localWebhooksAllowed } from "./modules/webhooks/address.js";
 import { createWebhooks, type Webhooks } from "./modules/webhooks/service.js";
 import { apiRoutes } from "./routes/index.js";
+export type AppOptions = {
+  logger?: Logger;
+  /** Without one, billing is wired with every starter listener in lock-safe order. */
+  billing?: Billing;
+  affiliates?: Affiliates;
+  experiments?: Experiments;
+  events?: EventStore;
+  audience?: Audience;
+  attribution?: Attribution;
+  alerts?: Alerts;
+  webhooks?: Webhooks;
+  forms?: Forms;
+  destinations?: Destinations;
+  automations?: Automations;
+  pageSchedules?: PageSchedulesService;
+  comments?: PageComments;
+  siteStatus?: SiteStatusService;
+  newsletter?: Newsletter;
+  appEvents?: AppEvents;
+  meta?: MetaEventsService;
+  feeds?: Feeds;
+  mcpAnalytics?: McpAnalytics;
+  status?: StatusService;
+  dataExports?: DataExports;
+  ads?: Ads;
+  realtime?: Realtime;
+  automationFlows?: AutomationFlows;
+  support?: Support;
+  publicEvents?: Events;
+  links?: Links;
+  bookings?: Bookings;
+  scheduler?: Pick<TaskScheduler, "snapshot">;
+  linkAdapters?: {
+    domain?: ShortDomainAdapters;
+    fetch?: typeof globalThis.fetch;
+  };
+};
+
+// Routes that accept larger uploads than the global 1 MB JSON body limit.
+const isUploadRequest = matchAnyRequest([
+  isUpload,
+  isFormUpload,
+  isCommunityUpload,
+  isCourseImportUpload,
+  isNewsletterImportUpload,
+  isDesignTaskUpload,
+  isReviewShotsUpload,
+  isGlossaryImportUpload,
+  isSupportUpload,
+  isSupportImportUpload,
+]);
+
+// Paths that serve public assets allowed to be embedded cross-origin.
+const isCrossOriginMedia = matchAnyPath([
+  isMediaFile,
+  isPodcastFile,
+  isEmailFont,
+]);
+
+// Public RSS/Atom feeds gated while the site is in coming-soon or maintenance mode.
+const rssFeedPaths = [
+  answersFeedPath,
+  changelogFeedPath,
+  newsletterFeedPath,
+  statusFeedPath,
+  docsChangesFeedPath,
+] as const;
+
+function isLogger(value: unknown): value is Logger {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { info?: unknown }).info === "function" &&
+    typeof (value as { warn?: unknown }).warn === "function"
+  );
+}
+
+function positionalToAppOptions(
+  logger: Logger | undefined,
+  rest: unknown[],
+): AppOptions {
+  return {
+    logger,
+    billing: rest[0] as Billing | undefined,
+    affiliates: rest[1] as Affiliates | undefined,
+    experiments: rest[2] as Experiments | undefined,
+    events: rest[3] as EventStore | undefined,
+    audience: rest[4] as Audience | undefined,
+    attribution: rest[5] as Attribution | undefined,
+    alerts: rest[6] as Alerts | undefined,
+    webhooks: rest[7] as Webhooks | undefined,
+    forms: rest[8] as Forms | undefined,
+    destinations: rest[9] as Destinations | undefined,
+    automations: rest[10] as Automations | undefined,
+    pageSchedules: rest[11] as PageSchedulesService | undefined,
+    comments: rest[12] as PageComments | undefined,
+    siteStatus: rest[13] as SiteStatusService | undefined,
+    newsletter: rest[14] as Newsletter | undefined,
+    appEvents: rest[15] as AppEvents | undefined,
+    meta: rest[16] as MetaEventsService | undefined,
+    feeds: rest[17] as Feeds | undefined,
+    mcpAnalytics: rest[18] as McpAnalytics | undefined,
+    status: rest[19] as StatusService | undefined,
+    dataExports: rest[20] as DataExports | undefined,
+    ads: rest[21] as Ads | undefined,
+    realtime: rest[22] as Realtime | undefined,
+    automationFlows: rest[23] as AutomationFlows | undefined,
+    support: rest[24] as Support | undefined,
+    publicEvents: rest[25] as Events | undefined,
+    links: rest[26] as Links | undefined,
+    linkAdapters: rest[27] as AppOptions["linkAdapters"],
+  };
+}
+
 export function createApp(
   db: Database,
   auth: Auth,
   env: Environment,
-  logger: Logger = createLogger(env),
-  // Without one, billing is made with the affiliate program's and the
-  // experiments' listeners.
+  options?: AppOptions,
+): ReturnType<typeof buildApp>;
+export function createApp(
+  db: Database,
+  auth: Auth,
+  env: Environment,
+  logger?: Logger,
   givenBilling?: Billing,
-  affiliates: Affiliates = createAffiliates(db, env, { logger }),
-  experiments: Experiments = createExperiments(db, {
-    logger,
-    appOrigin: env.APP_ORIGIN,
-  }),
-  events: EventStore = createEventStore(db, { logger }),
-  audience: Audience = createAudience(db, env, { logger }),
-  attribution: Attribution = createAttribution(db, { logger }),
-  alerts: Alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger }),
-  // Outbound webhooks (PRD 67), one of the event outbox's readers (PRD 105).
-  webhooks: Webhooks = createWebhooks(db, {
-    logger,
-    allowLocal: localWebhooksAllowed(env),
-    beforeSend: signFileLinks(env),
-  }),
-  // Forms (PRD 73). Submissions are stored events for experiment goals.
-  forms: Forms = createForms(db, {
-    events,
-    logger,
-    ownHost: new URL(env.APP_ORIGIN).hostname.replace(/^www\./, ""),
-    turnstile:
-      env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
-        ? {
-            siteKey: env.TURNSTILE_SITE_KEY,
-            secretKey: env.TURNSTILE_SECRET_KEY,
-          }
-        : undefined,
-    files: createFormFiles(db, {
-      ...storageFromEnv(env),
-      secret: env.BETTER_AUTH_SECRET,
-      origin: env.APP_ORIGIN,
+  affiliates?: Affiliates,
+  experiments?: Experiments,
+  events?: EventStore,
+  audience?: Audience,
+  attribution?: Attribution,
+  alerts?: Alerts,
+  webhooks?: Webhooks,
+  forms?: Forms,
+  destinations?: Destinations,
+  automations?: Automations,
+  givenPageSchedules?: PageSchedulesService,
+  comments?: PageComments,
+  givenSiteStatus?: SiteStatusService,
+  givenNewsletter?: Newsletter,
+  givenAppEvents?: AppEvents,
+  meta?: MetaEventsService,
+  givenFeeds?: Feeds,
+  givenMcpAnalytics?: McpAnalytics,
+  status?: StatusService,
+  givenDataExports?: DataExports,
+  ads?: Ads,
+  givenRealtime?: Realtime,
+  givenAutomationFlows?: AutomationFlows,
+  givenSupport?: Support,
+  givenPublicEvents?: Events,
+  givenLinks?: Links,
+  linkAdapters?: AppOptions["linkAdapters"],
+): ReturnType<typeof buildApp>;
+export function createApp(
+  db: Database,
+  auth: Auth,
+  env: Environment,
+  loggerOrOptions?: Logger | AppOptions,
+  ...positional: unknown[]
+) {
+  const options: AppOptions =
+    positional.length === 0 &&
+    loggerOrOptions !== undefined &&
+    !isLogger(loggerOrOptions)
+      ? loggerOrOptions
+      : positionalToAppOptions(
+          loggerOrOptions as Logger | undefined,
+          positional,
+        );
+  return buildApp(db, auth, env, options);
+}
+
+function buildApp(
+  db: Database,
+  auth: Auth,
+  env: Environment,
+  options: AppOptions,
+) {
+  const logger = options.logger ?? createLogger(env);
+  const givenBilling = options.billing;
+  const affiliates =
+    options.affiliates ?? createAffiliates(db, env, { logger });
+  const experiments =
+    options.experiments ??
+    createExperiments(db, {
       logger,
-    }),
-  }),
+      appOrigin: env.APP_ORIGIN,
+    });
+  const events = options.events ?? createEventStore(db, { logger });
+  const audience = options.audience ?? createAudience(db, env, { logger });
+  const attribution = options.attribution ?? createAttribution(db, { logger });
+  const alerts =
+    options.alerts ?? createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
+  // Outbound webhooks (PRD 67), one of the event outbox's readers (PRD 105).
+  const webhooks =
+    options.webhooks ??
+    createWebhooks(db, {
+      logger,
+      allowLocal: localWebhooksAllowed(env),
+      beforeSend: signFileLinks(env),
+    });
+  // Forms (PRD 73). Submissions are stored events for experiment goals.
+  const forms =
+    options.forms ??
+    createForms(db, {
+      events,
+      logger,
+      ownHost: new URL(env.APP_ORIGIN).hostname.replace(/^www\./, ""),
+      turnstile:
+        env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY
+          ? {
+              siteKey: env.TURNSTILE_SITE_KEY,
+              secretKey: env.TURNSTILE_SECRET_KEY,
+            }
+          : undefined,
+      files: createFormFiles(db, {
+        ...storageFromEnv(env),
+        secret: env.BETTER_AUTH_SECRET,
+        origin: env.APP_ORIGIN,
+        logger,
+      }),
+    });
   // Where each answer goes (PRD 74): email, Slack, auto-replies, the
   // newsletter, and the form's webhooks.
-  destinations: Destinations = createDestinations(db, env, {
-    webhooks,
-    audience,
-    alerts,
-    logger,
-    policy: { allowLocal: localWebhooksAllowed(env) },
-  }),
+  const destinations =
+    options.destinations ??
+    createDestinations(db, env, {
+      webhooks,
+      audience,
+      alerts,
+      logger,
+      policy: { allowLocal: localWebhooksAllowed(env) },
+    });
   // Automations (PRD 82): the weekly report and the publish notification.
   // Paid invoices reach it through billing, for the report's revenue.
-  automations: Automations = createAutomations(db, env, {
-    alerts,
-    logger,
-    policy: { allowLocal: localWebhooksAllowed(env) },
-  }),
+  const automations =
+    options.automations ??
+    createAutomations(db, env, {
+      alerts,
+      logger,
+      policy: { allowLocal: localWebhooksAllowed(env) },
+    });
   // Scheduled publishing (PRD 81, part B). The server's runs it every
   // minute; without one, the app makes its own, which nothing runs.
-  givenPageSchedules?: PageSchedulesService,
+  const givenPageSchedules = options.pageSchedules;
   // Comments in the page editor (PRD 83): mentions email admins.
-  comments: PageComments = createPageComments(db, env, { logger }),
+  const comments = options.comments ?? createPageComments(db, env, { logger });
   // Coming soon and maintenance mode (PRD 92). The server's checks for a
   // launch time every minute; without one, the app makes its own.
-  givenSiteStatus?: SiteStatusService,
+  const givenSiteStatus = options.siteStatus;
   // The newsletter (PRD 100). The server's sends from its ticker; without
   // one, the app makes its own, which nothing ticks.
-  givenNewsletter?: Newsletter,
+  const givenNewsletter = options.newsletter;
   // The buyer's hooks and guards (PRD 105). The server's runs the code in
   // apps/server/src/app/ and is shared with createAuth; without one, the
   // app makes its own with none, and events still reach the outbox.
-  givenAppEvents?: AppEvents,
+  const givenAppEvents = options.appEvents;
   // Meta's events (PRD 103): Purchase from billing's webhook, the rest from
   // the browser. The server's sends what's queued every half minute.
-  meta: MetaEventsService = metaEventsFromEnv(db, env, logger),
+  const meta = options.meta ?? metaEventsFromEnv(db, env, logger);
   // Product feeds (PRD 103). The server's builds on its schedule; without
   // one, the routes make their own.
-  givenFeeds?: Feeds,
+  const givenFeeds = options.feeds;
   // MCP analytics (PRD 113): the call log, its rollups and PostHog. Tests
   // give one with a fake PostHog client; without one, the routes make
   // their own from the environment, with the buyer's beforeSend.
-  givenMcpAnalytics?: McpAnalytics,
+  const givenMcpAnalytics = options.mcpAnalytics;
   // The status page (PRD 72). The server's runs the checks every minute;
   // without one, the app makes its own, which nothing ticks.
-  status: StatusService = createStatus(db, { logger }),
+  const status = options.status ?? createStatus(db, { logger });
   // Export your data (PRD 71): the server's, whose queue it sweeps.
-  givenDataExports?: DataExports,
+  const givenDataExports = options.dataExports;
   // Ad spend and return on ad spend (PRD 103, part B). The server's imports
   // from Meta daily; without one, the app makes its own from the
   // environment, which nothing ticks.
-  ads: Ads = adsFromEnv(db, env, logger),
+  const ads = options.ads ?? adsFromEnv(db, env, logger);
   // The real-time channel (PRD 118, part A). The server's is closed at
   // shutdown, which ends its streams; without one, the routes make their
   // own.
-  givenRealtime?: Realtime,
+  const givenRealtime = options.realtime;
   // Automations for people (PRD 123, part A). The server's is ticked every
   // minute; without one, the routes make their own, which nothing ticks.
-  givenAutomationFlows?: AutomationFlows,
+  const givenAutomationFlows = options.automationFlows;
   // Support chat (PRD 140). The server's emails unread replies every
   // minute; without one, the routes make their own.
-  givenSupport?: Support,
+  const givenSupport = options.support;
   // Events for anyone (PRD 147). The server's emails registrations'
   // reminders every minute; without one, the app makes its own.
-  givenPublicEvents?: Events,
+  const givenPublicEvents = options.publicEvents;
   // Short links and QR codes (PRD 148). The server's applies swaps every
   // minute and checks destinations daily; without one, the app makes its
   // own, which nothing ticks.
-  givenLinks?: Links,
-  // The short domain's host and probe, and the fetch links are read from
-  // other tools with (PRD 148, part C). Tests give fakes: nothing calls
-  // Railway, DNS or a link tool from a test. Without them, the
-  // environment's (Railway's API when it's set, else added by hand).
-  linkAdapters: {
-    domain?: ShortDomainAdapters;
-    fetch?: typeof globalThis.fetch;
-  } = {},
-) {
+  const givenLinks = options.links;
+  const linkAdapters = options.linkAdapters ?? {};
   // Stored events count experiments' event goals (PRD 32) and keep each
   // visitor's first touch (PRD 38).
   events.onRecorded(experiments.recordEvent);
@@ -373,85 +554,30 @@ export function createApp(
   const audit = createAudit(db, { logger });
   // Bookings (PRD 153): the store's order writer's side, and whether a
   // type's page is drawn by the editor (PRD 156, part D).
-  const bookings = createSiteBookings(db, env, {
-    gateway: (): StoreCheckoutGateway | null | undefined =>
-      billing.storeGateway,
-    logger,
-    analytics: events.sink,
-  });
+  const bookings =
+    options.bookings ??
+    createSiteBookings(db, env, {
+      gateway: (): StoreCheckoutGateway | null | undefined =>
+        billing.storeGateway,
+      logger,
+      analytics: events.sink,
+    });
   const billing =
     givenBilling ??
-    createBilling(db, env, {
+    createWiredBilling(db, env, {
       logger,
-      hooks: combineHooks(
-        experiments.hooks,
-        attribution.hooks,
-        alerts.hooks,
-        automations.hooks,
-        auditBillingHooks(audit),
-        // The store's order writer (PRD 93): paid, expired and refunded orders.
-        storeOrderHooks({
-          appOrigin: env.APP_ORIGIN,
-          events,
-          sendEmail: createEmailSender(env),
-          emailReady: emailConfigured(env),
-          experiments,
-          logger,
-          onPaid: appEvents.orderPaid,
-          onRefunded: appEvents.orderRefunded,
-          onFulfilled: appEvents.orderFulfilled,
-          downloadSecret: env.BETTER_AUTH_SECRET,
-          // Courses in a bundle (PRD 93, part D1) or sold alone (PRD 99, part C1).
-          enrolCourses: courseOrderGrants({
-            events,
-            onMoment: (moment, userId, properties) =>
-              appEvents.courseMoment(moment, userId, properties),
-          }),
-          // An event's tickets (PRD 147, part B): valid once paid.
-          tickets: createTickets(db, {
-            origin: env.APP_ORIGIN,
-            secret: env.BETTER_AUTH_SECRET,
-            sendEmail: createEmailSender(env),
-            emailReady: emailConfigured(env),
-            gateway: (): StoreCheckoutGateway | null | undefined =>
-              billing.storeGateway,
-            logger,
-          }).orderSide,
-          // License keys (PRD 150): made when it's paid, revoked by a full
-          // refund.
-          licenses: licenses.orderSide,
-          // Bookings (PRD 153): a paid session confirmed, or refunded when
-          // its slot went first.
-          bookings: bookings.orderSide,
-          db,
-          // A refund or lost chargeback of a bundle that started a subscription
-          // (part D2) ends it at Stripe, after the webhook's transaction.
-          cancelSubscription: (input): Promise<void> =>
-            billing.storeGateway?.cancelSubscription?.(input) ??
-            Promise.reject(new Error("Stripe isn't set up")),
-          // A payment plan stopped short (PRD 126) has its open invoices
-          // voided.
-          voidInvoice: (input): Promise<void> =>
-            billing.storeGateway?.voidInvoice?.(input) ??
-            Promise.reject(new Error("Stripe isn't set up")),
-        }),
-        // A plan's license key (PRD 150, part B): made when the workspace
-        // gets a plan that gives one, and said to stop when it ends.
-        licenses.hooks,
-        appEvents.hooks,
-        // Meta's Purchase (PRD 103), once the order writer has marked it paid.
-        meta.hooks,
-        // The paid welcome emails (PRD 100, part B), from the newsletter made below.
-        paidWelcomeHooks(() => newsletter.welcome),
-        // The affiliate program's last (PRD 138): a commission under a cap
-        // takes a lock per affiliate, and taking it after every other
-        // listener's locks keeps two webhooks for one buyer (a course sale
-        // and an invoice) from deadlocking. Then commissions on courses sold
-        // alone (PRD 99, part C1), from the order the writer above has just
-        // marked paid or refunded.
-        affiliates.hooks,
-        affiliates.orderHooks,
-      ),
+      experiments,
+      attribution,
+      alerts,
+      automations,
+      audit,
+      events,
+      appEvents,
+      licenses,
+      bookings,
+      meta,
+      affiliates,
+      welcome: () => newsletter.welcome,
     });
   const app = new OpenAPIHono<AppEnv>();
   app.use("*", requestId());
@@ -491,9 +617,7 @@ export function createApp(
   app.use("*", (c, next) =>
     (isGlossaryEmbed(c.req.path)
       ? glossaryEmbedHeaders
-      : isMediaFile(c.req.path) ||
-          isPodcastFile(c.req.path) ||
-          isEmailFont(c.req.path)
+      : isCrossOriginMedia(c.req.path)
         ? mediaHeaders
         : pageHeaders)(c, next),
   );
@@ -538,18 +662,7 @@ export function createApp(
   // 109) and review boards' screenshots (PRD 112) carry their own, larger
   // limits.
   app.use("*", (c, next) =>
-    isUpload(c.req.method, c.req.path) ||
-    isFormUpload(c.req.method, c.req.path) ||
-    isCommunityUpload(c.req.method, c.req.path) ||
-    isCourseImportUpload(c.req.method, c.req.path) ||
-    isNewsletterImportUpload(c.req.method, c.req.path) ||
-    isDesignTaskUpload(c.req.method, c.req.path) ||
-    isReviewShotsUpload(c.req.method, c.req.path) ||
-    isGlossaryImportUpload(c.req.method, c.req.path) ||
-    isSupportUpload(c.req.method, c.req.path) ||
-    isSupportImportUpload(c.req.method, c.req.path)
-      ? next()
-      : smallBodies(c, next),
+    isUploadRequest(c.req.method, c.req.path) ? next() : smallBodies(c, next),
   );
   app.onError(errorHandler(logger));
   app.use("/api/*", readOnlyAccounts(auth));
@@ -716,26 +829,25 @@ export function createApp(
     address: pages.address,
     secure: env.NODE_ENV === "production",
   });
-  // Caches inside the API's routes (the overlays visitors are shown),
-  // cleared with the rest.
-  const siteCaches: (() => void)[] = [];
-  const clearSite = () => {
-    for (const clear of siteCaches) clear();
-    renderer.clear();
-    published.clear();
-    redirects.clear();
-    siteRedirects.clear();
-    siteFiles.clear();
-    siteSearch.clear();
-    pages.forgetFolderPasswords();
-    pages.folderAccess.forget();
-    pages.lessons.forget();
+  // Site-wide cache registry: every public page/navigation cache registers
+  // here so any publish, schedule or admin write invalidates them together.
+  const siteCaches = createCacheRegistry([
+    () => renderer.clear(),
+    () => published.clear(),
+    () => redirects.clear(),
+    () => siteRedirects.clear(),
+    () => siteFiles.clear(),
+    () => siteSearch.clear(),
+    () => pages.forgetFolderPasswords(),
+    () => pages.folderAccess.forget(),
+    () => pages.lessons.forget(),
     // A component published or deleted inside a page's publish, or by a
     // schedule, shows on the next render.
-    components.forget();
+    () => components.forget(),
     // A page renamed or kept open changes what stays open.
-    siteStatus.forget();
-  };
+    () => siteStatus.forget(),
+  ]);
+  const clearSite = () => siteCaches.clearAll();
   const clearRendered: MiddlewareHandler = async (c, next) => {
     await next();
     if (c.req.method !== "GET" && c.res.ok) clearSite();
@@ -805,11 +917,7 @@ export function createApp(
   for (const source of designSourceIds)
     app.use(`/api/agent/tools/choose_${source}_design`, clearRendered);
   // The RSS feeds are the site's while it isn't live (PRD 92), not the API's.
-  app.use(answersFeedPath, gate.feed);
-  app.use(changelogFeedPath, gate.feed);
-  app.use(newsletterFeedPath, gate.feed);
-  app.use(statusFeedPath, gate.feed);
-  app.use(docsChangesFeedPath, gate.feed);
+  for (const feedPath of rssFeedPaths) app.use(feedPath, gate.feed);
   // Admin → Docs. Files are re-read on each request in development, so an
   // edit to `docs/handbook` shows on the next page load.
   const handbook = createHandbook({
@@ -899,6 +1007,13 @@ export function createApp(
       analytics: events.sink,
     });
   const openEvent = eventOpens(publicEvents, auth);
+  // Admin preview openers for unpublished store items, courses, posts and events.
+  const adminPreviewOpened = anyAsync([
+    openStore,
+    openCourse,
+    openPost,
+    openEvent,
+  ]);
   // Every public address, which an admin's redirect never shadows.
   const siteSources = [
     pagesSource(published),
@@ -943,6 +1058,7 @@ export function createApp(
   const routes = app.route(
     "/",
     apiRoutes(db, auth, env, billing, affiliates, experiments, {
+      logger,
       seoSources: [docsSource(publicDocs)],
       handbook,
       publicDocs,
@@ -995,7 +1111,8 @@ export function createApp(
       shortDomain,
       linkSwitch: createLinkSwitch({ fetch: linkAdapters.fetch }),
       siteFacts,
-      onSiteChange: (clear) => siteCaches.push(clear),
+      onSiteChange: (clear) => siteCaches.register(clear),
+      scheduler: options.scheduler,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1190,14 +1307,7 @@ export function createApp(
         view: (path, c) => gate.viewAt(c, path),
       },
       opened: async (path, c) => {
-        // A product or category not on sale yet, for an admin (PRD 93).
-        if (await openStore(path, c)) return true;
-        // A draft course, or a lesson of one, for an admin (PRD 99).
-        if (await openCourse(path, c)) return true;
-        // A newsletter post not on the web yet, for an admin (PRD 100).
-        if (await openPost(path, c)) return true;
-        // An event not published yet, for an admin (PRD 147).
-        if (await openEvent(path, c)) return true;
+        if (await adminPreviewOpened(path, c)) return true;
         if (!access.mayAllow(c)) return false;
         // Most pages ask for nothing: the cached list says so without a
         // query, and only a protected one reads its password's hash. For an

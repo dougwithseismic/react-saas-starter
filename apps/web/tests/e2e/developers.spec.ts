@@ -297,6 +297,36 @@ async function stub(
   await page.route("**/api/admin/developers/jobs", (route) =>
     route.fulfill({ json: { jobs } }),
   );
+  await page.route("**/api/admin/developers/workers", (route) =>
+    route.fulfill({
+      json: {
+        workers: [
+          {
+            name: "newsletter.tick",
+            intervalMs: 20_000,
+            overlap: "skip",
+            running: false,
+            runCount: 42,
+            errorCount: 0,
+            lastRunAt: "2026-12-12T03:00:00.000Z",
+            lastDurationMs: 14,
+            lastError: null,
+          },
+          {
+            name: "feeds.tick",
+            intervalMs: 120_000,
+            overlap: "skip",
+            running: false,
+            runCount: 12,
+            errorCount: 1,
+            lastRunAt: "2026-12-12T02:58:00.000Z",
+            lastDurationMs: 88,
+            lastError: role === "admin" ? "Error: upstream 503" : null,
+          },
+        ],
+      },
+    }),
+  );
   await page.route(/\/api\/admin\/developers\/jobs\/runs(\?.*)?$/, (route) => {
     const url = new URL(route.request().url());
     const job = url.searchParams.get("job");
@@ -1250,4 +1280,20 @@ test("Replay says why it can't, and a viewer reads the log without payloads", as
   await expect(
     dialog.getByRole("button", { name: "Replay event" }),
   ).toHaveCount(0);
+});
+
+test("Workers tab shows periodic server background workers and masks errors for viewers", async ({
+  page,
+}) => {
+  await stub(page, { ...logged, role: "admin" });
+  await page.goto("/admin/developers?tab=workers");
+  await expect(page.getByText("newsletter.tick")).toBeVisible();
+  await expect(page.getByText("feeds.tick")).toBeVisible();
+  await expect(page.getByText("1 failing")).toBeVisible();
+  await expect(page.getByText("Error: upstream 503")).toBeVisible();
+
+  await stub(page, { ...logged, role: "viewer" });
+  await page.goto("/admin/developers?tab=workers");
+  await expect(page.getByText("newsletter.tick")).toBeVisible();
+  await expect(page.getByText("Error: upstream 503")).toHaveCount(0);
 });

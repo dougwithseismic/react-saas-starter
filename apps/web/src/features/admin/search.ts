@@ -303,6 +303,7 @@ export const integrationsSearch = z.object({
 export const developerTabs = [
   "hooks",
   "jobs",
+  "workers",
   "delivery",
   "guards",
   "extensions",

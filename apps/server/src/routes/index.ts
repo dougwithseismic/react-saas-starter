@@ -2,8 +2,9 @@ import { OpenAPIHono } from "@hono/zod-openapi";
 import type { Database } from "@repo/db";
 import { type Environment, environmentSchema } from "../config/env.js";
 import type { AppEnv } from "../lib/context.js";
-import { createLogger } from "../lib/logger.js";
+import { createLogger, type Logger } from "../lib/logger.js";
 import { requestSession } from "../lib/request-session.js";
+import type { TaskScheduler } from "../lib/scheduler.js";
 import { accountRoutes } from "../modules/account/routes.js";
 import { adminRoutes } from "../modules/admin/routes.js";
 import { createAdmin } from "../modules/admin/service.js";
@@ -427,6 +428,7 @@ export function apiRoutes(
   affiliates: Affiliates,
   experiments: Experiments = createExperiments(db),
   {
+    logger = createLogger(env),
     siteSettings = createSiteSettings(db),
     siteStyles = createSiteStyles(db),
     components = createComponents(db),
@@ -443,7 +445,7 @@ export function apiRoutes(
     dataExports = dataExportsFromEnv(db, env, {
       billing,
       audit,
-      logger: createLogger(env),
+      logger,
     }),
     site = siteInfo(publishedPages(pages), siteSettings, siteStyles, () =>
       supportSettingsOf(db),
@@ -456,7 +458,7 @@ export function apiRoutes(
       languages: () => siteSettings.current(),
     }),
     redirects = publishedRedirects([pages, answers, glossary]),
-    audience = createAudience(db, env, { logger: createLogger(env) }),
+    audience = createAudience(db, env, { logger }),
     attribution = createAttribution(db),
     alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN }),
     pageRules = createPageRules(db, { gateFor: pages.gateFor }),
@@ -473,12 +475,12 @@ export function apiRoutes(
       ...storageFromEnv(env),
       secret: env.BETTER_AUTH_SECRET,
       publicUrl: env.S3_PUBLIC_URL,
-      logger: createLogger(env),
+      logger,
       components,
     }),
     destinations = createDestinations(db, env, { webhooks, audience, alerts }),
     automations = createAutomations(db, env, { alerts }),
-    comments = createPageComments(db, env, { logger: createLogger(env) }),
+    comments = createPageComments(db, env, { logger }),
     presence = createPagePresence(db),
     siteRedirects: givenRedirects,
     siteFiles = createSiteFiles(db),
@@ -518,7 +520,7 @@ export function apiRoutes(
       appOrigin: env.APP_ORIGIN,
       siteName: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
-      logger: createLogger(env),
+      logger,
     }),
     googleFonts = createGoogleFonts({ media }),
     newsletter: givenNewsletter,
@@ -526,13 +528,13 @@ export function apiRoutes(
     automationFlows: givenAutomationFlows,
     support: givenSupport,
     appEvents = createAppEvents(db, { events }),
-    meta = metaEventsFromEnv(db, env, createLogger(env)),
+    meta = metaEventsFromEnv(db, env, logger),
     feeds = feedsFor(db, env, meta, {
       siteName: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
-      logger: createLogger(env),
+      logger,
     }),
-    ads = adsFromEnv(db, env, createLogger(env)),
+    ads = adsFromEnv(db, env, logger),
     readers = createReaders(db, {
       auth,
       secret: env.BETTER_AUTH_SECRET,
@@ -545,7 +547,7 @@ export function apiRoutes(
       manifest: createDesignManifest({
         file: env.DESIGN_MANIFEST,
         rebuild: env.NODE_ENV === "development",
-        logger: createLogger(env),
+        logger,
       }),
       media: (site) => media.siteManifest(site),
       expand: (value) => expandDrafts(value, components),
@@ -566,7 +568,7 @@ export function apiRoutes(
       tasks: designTasks,
     }),
     // Member profiles (PRD 101, part A2), which the community shows.
-    profiles = createProfiles(db, { media, logger: createLogger(env) }),
+    profiles = createProfiles(db, { media, logger }),
     community = createCommunity(db, {
       profiles,
       membersHomePath: () =>
@@ -605,12 +607,12 @@ export function apiRoutes(
     // shutdown and its old events pruned; tests close their own.
     realtime = createRealtime(db, {
       url: env.DATABASE_URL,
-      logger: createLogger(env),
+      logger,
     }),
     // Direct messages (PRD 118, part A), live on the real-time channel.
     messages = createMessages(db, { community, profiles, realtime }),
     mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
-      logger: createLogger(env),
+      logger,
       beforeSend: appEvents.app.analytics.beforeSend,
     }),
     status = createStatus(db),
@@ -628,7 +630,7 @@ export function apiRoutes(
     linkSwitch = createLinkSwitch(),
     links = createLinks(db, {
       origin: env.APP_ORIGIN,
-      logger: createLogger(env),
+      logger,
       shortHost: shortDomain.live,
     }),
     qrCodes = createQrCodes(
@@ -638,7 +640,10 @@ export function apiRoutes(
     ),
     siteFacts,
     onSiteChange,
+    scheduler,
   }: {
+    // Shared logger for every module mounted below (one Pino instance per app).
+    logger?: Logger;
     // Reusable components (PRD 78); `pages` expands their instances.
     components?: Components;
     pages?: Pages;
@@ -762,6 +767,8 @@ export function apiRoutes(
     // Hears of caches in here to clear with the rendered pages after a
     // change to the site (the overlays visitors are shown).
     onSiteChange?: (clear: () => void) => void;
+    // Periodic server background task scheduler, for live health inspection (PRD 163).
+    scheduler?: Pick<TaskScheduler, "snapshot">;
   } = {},
 ) {
   const gate =
@@ -779,7 +786,7 @@ export function apiRoutes(
   const newsletter: Newsletter =
     givenNewsletter ??
     createNewsletter(db, env, {
-      logger: createLogger(env),
+      logger,
       audience,
       audit,
     });
@@ -804,7 +811,7 @@ export function apiRoutes(
     givenPublicEvents ??
     createPublicEvents(db, env, {
       subscribe: (input) => audience.subscribe(input),
-      logger: createLogger(env),
+      logger,
       // Paid tickets (part B) on the store's Stripe checkout.
       gateway: () => billing.storeGateway,
       siteTitle: () =>
@@ -825,7 +832,7 @@ export function apiRoutes(
       block: () => newsletter.sending.block(),
       // An abandoned checkout's code (PRD 151) is a store discount.
       storeGateway: () => billing.storeGateway,
-      logger: createLogger(env),
+      logger,
     });
   // Jobs automations and schedules leave for the site's agent (PRD 152):
   // the database only, so the tick in src/index.ts has its own.
@@ -845,7 +852,7 @@ export function apiRoutes(
     givenSupport?.files ??
     createSupportFiles(db, {
       ...storageFromEnv(env),
-      logger: createLogger(env),
+      logger,
     });
   // Support from Admin → Live (PRD 141, part B): the team's presence for
   // the bubble, and hellos waiting for a visitor's tab.
@@ -863,7 +870,7 @@ export function apiRoutes(
       origin: env.APP_ORIGIN,
       teamName: () =>
         siteSettings.current().then((saved) => saved.name || env.APP_NAME),
-      logger: createLogger(env),
+      logger,
       teamHere: team.here,
     });
   const supportCookies = {
@@ -1182,7 +1189,7 @@ export function apiRoutes(
       bookings: siteBookings,
     },
     {
-      logger: createLogger(env),
+      logger,
       mcpUrl: env.MCP_URL,
       analytics: mcpAnalytics,
       onWrite: (call) => {
@@ -1221,7 +1228,7 @@ export function apiRoutes(
         createOrganizationLogos(db, auth, {
           ...storageFromEnv(env),
           secret: env.BETTER_AUTH_SECRET,
-          logger: createLogger(env),
+          logger,
         }),
       ),
     )
@@ -1261,7 +1268,7 @@ export function apiRoutes(
             orders: storeOrders,
             community,
           },
-          { logger: createLogger(env) },
+          { logger },
         ),
         community,
       ),
@@ -1278,7 +1285,7 @@ export function apiRoutes(
     .route("/api", peopleSegmentRoutes(auth, peopleSegments))
     .route("/api", automationRoutes(auth, automations))
     .route("/api", webhookRoutes(auth, webhooks))
-    .route("/api", hookRoutes(auth, appEvents))
+    .route("/api", hookRoutes(auth, appEvents, scheduler))
     .route("/", mediaRoutes(auth, media))
     .route(
       "/api",
@@ -1316,17 +1323,14 @@ export function apiRoutes(
           glossary.forget();
           courses.lessons.forget();
           await store.installSamples(actorId).catch((error: unknown) => {
-            createLogger(env).warn(
-              { err: error },
-              "Adding the sample products failed",
-            );
+            logger.warn({ err: error }, "Adding the sample products failed");
           });
           // The sample community, events and polls and the first newsletter
           // issue, extras like the products, so /community and the
           // newsletter aren't empty on a fresh install.
           await installTemplateCommunity(db, actorId).catch(
             (error: unknown) => {
-              createLogger(env).warn(
+              logger.warn(
                 { err: error },
                 "Adding the sample community and newsletter failed",
               );
@@ -1487,7 +1491,7 @@ export function apiRoutes(
         pages,
         audience,
         env,
-        logger: createLogger(env),
+        logger,
         history: emailHistory(emailVersions),
         paywallFor: (access) =>
           paywalls.paywallFor(access.paywall, access.rule),
@@ -1573,7 +1577,7 @@ export function apiRoutes(
         env,
         auth,
         meta,
-        logger: createLogger(env),
+        logger,
       }),
     )
     .route("/api", adsRoutes(auth, ads))
@@ -1723,7 +1727,7 @@ export function apiRoutes(
         metrics,
         env,
         attribution,
-        createSpeed(db, { logger: createLogger(env) }),
+        createSpeed(db, { logger }),
         {
           countryHeader,
           chat: createLiveChat(db, { hellos, secret: supportCookies.secret }),

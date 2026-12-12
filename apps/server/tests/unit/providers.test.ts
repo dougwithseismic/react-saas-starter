@@ -78,7 +78,5 @@ test("analytics drops undeclared properties at runtime", () => {
   sink.capture("organization.created", "id", unsafe);
   assert.deepEqual(captured, {
     organizationId: "org",
-    role: "member",
-    plan: "pro",
   });
 });

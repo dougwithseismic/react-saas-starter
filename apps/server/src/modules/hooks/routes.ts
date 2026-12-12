@@ -1,6 +1,7 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   appJobListSchema,
+  backgroundWorkerListSchema,
   developersOverviewSchema,
   hookReplayRequestSchema,
   hookReplayResultSchema,
@@ -24,6 +25,7 @@ import {
   json,
   signedIn,
 } from "../../lib/openapi.js";
+import type { TaskScheduler } from "../../lib/scheduler.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import type { Auth } from "../auth/auth.js";
 import type { AppEvents } from "./service.js";
@@ -44,7 +46,11 @@ const jobParams = z.object({ job: z.string().max(100) });
  * Viewers read it all but payloads, errors and what a guard was given;
  * only admins retry, send a test event, replay an event or run a job.
  */
-export function hookRoutes(auth: Auth, appEvents: AppEvents) {
+export function hookRoutes(
+  auth: Auth,
+  appEvents: AppEvents,
+  scheduler?: Pick<TaskScheduler, "snapshot">,
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -304,5 +310,30 @@ export function hookRoutes(auth: Auth, appEvents: AppEvents) {
       }),
       async (c) =>
         c.json(await appEvents.jobs.runNow(c.req.valid("param").job), 201),
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/developers/workers",
+        tags,
+        security: signedIn,
+        responses: {
+          200: {
+            description:
+              "Periodic background tasks registered on this server's task scheduler, with run counts, durations and error state. Viewers get no error strings",
+            content: json(backgroundWorkerListSchema),
+          },
+          ...adminErrors,
+        },
+      }),
+      (c) =>
+        c.json(
+          {
+            workers: scheduler
+              ? scheduler.snapshot(full(c.get("session").user.role))
+              : [],
+          },
+          200,
+        ),
     );
 }

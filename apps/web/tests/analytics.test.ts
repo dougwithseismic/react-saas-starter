@@ -15,10 +15,14 @@ it("drops credential properties and sensitive invitation URL state", () => {
     apiSecret: "secret",
     count: 1,
   });
-  expect(track).toHaveBeenCalledWith("account_action_completed", {
-    action: "profile",
-    count: 1,
-  });
+  expect(track).toHaveBeenCalledWith(
+    "account_action_completed",
+    {
+      action: "profile",
+      count: 1,
+    },
+    expect.any(String),
+  );
   expect(analyticsPath("/invitations/private-id?token=secret#hash")).toBe(
     "/invitations/:id",
   );
@@ -83,5 +87,5 @@ it("isolates a failing plugin while delivering to the next plugin", () => {
     { name: "working", track },
   ]);
   expect(() => analytics.track("event")).not.toThrow();
-  expect(track).toHaveBeenCalledWith("event", {});
+  expect(track).toHaveBeenCalledWith("event", {}, expect.any(String));
 });

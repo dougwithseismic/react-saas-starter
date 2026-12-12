@@ -26,7 +26,8 @@ import { GuardsCard } from "./developers-guards";
 import { HooksCard, RunDetail, RunsCard } from "./developers-hooks";
 import { JobsSection } from "./developers-jobs";
 import { ToolsCard } from "./developers-tools";
-import { developersOptions, jobsOptions } from "./queries";
+import { WorkersSection } from "./developers-workers";
+import { developersOptions, jobsOptions, workersOptions } from "./queries";
 import type { DeveloperTab } from "./search";
 
 function resolveTab(search: {
@@ -45,6 +46,7 @@ function resolveTab(search: {
 export default function AdminDevelopersPage() {
   const overview = useQuery(developersOptions);
   const jobs = useQuery(jobsOptions);
+  const workers = useQuery(workersOptions);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const search = useSearch({ from: "/admin/developers" });
@@ -55,6 +57,10 @@ export default function AdminDevelopersPage() {
     ? overview.data.events.reduce((sum, event) => sum + event.hooks.length, 0)
     : null;
   const jobCount = jobs.data ? jobs.data.jobs.length : null;
+  const workerCount = workers.data ? workers.data.workers.length : null;
+  const failingWorkers = workers.data
+    ? workers.data.workers.filter((w) => Boolean(w.lastError)).length
+    : 0;
   const activeGuardCount = overview.data
     ? overview.data.guards.filter((guard) => guard.registered).length
     : null;
@@ -94,6 +100,17 @@ export default function AdminDevelopersPage() {
                   <Badge variant="neutral">{jobCount}</Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="workers" className="gap-1.5">
+                Workers
+                {failingWorkers > 0 ? (
+                  <Badge variant="destructive">{failingWorkers}</Badge>
+                ) : (
+                  workerCount !== null &&
+                  workerCount > 0 && (
+                    <Badge variant="neutral">{workerCount}</Badge>
+                  )
+                )}
+              </TabsTrigger>
               <TabsTrigger value="delivery">Delivery log</TabsTrigger>
               <TabsTrigger value="guards" className="gap-1.5">
                 Guards
@@ -117,6 +134,7 @@ export default function AdminDevelopersPage() {
                 </>
               )}
               {tab === "jobs" && <JobsSection readOnly={readOnly} />}
+              {tab === "workers" && <WorkersSection />}
               {tab === "delivery" && (
                 <DeliveryLogCard overview={overview.data} readOnly={readOnly} />
               )}
