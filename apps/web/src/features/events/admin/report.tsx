@@ -11,21 +11,13 @@ import {
   type EventsReport,
   formatPrice,
 } from "@repo/contracts";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TrendChart,
-} from "@repo/ui";
+import { createDataTableColumnHelper, DataTable, TrendChart } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { ExportLink } from "../../admin/export-link";
-import { EmptyRow, Tile } from "../../admin/list";
+import { Tile } from "../../admin/list";
 import { count, percent, shortDay } from "../../experiments/queries";
 import { eventReportCsvHref, eventReportOptions } from "../report-queries";
 
@@ -33,6 +25,13 @@ type Sections = Pick<
   EventReport,
   "currency" | "totals" | "days" | "discounts" | "sources" | "campaigns"
 > & { checkIn: EventReport["checkIn"] | EventsReport["checkIn"] };
+
+const discountCol =
+  createDataTableColumnHelper<Sections["discounts"][number]>();
+const sourceCol = createDataTableColumnHelper<Sections["sources"][number]>();
+const campaignCol =
+  createDataTableColumnHelper<Sections["campaigns"][number]>();
+const tierCol = createDataTableColumnHelper<EventReport["tiers"][number]>();
 
 const viaWords: Record<EventReport["sources"][number]["via"], string> = {
   utm: "UTM source",
@@ -141,168 +140,238 @@ export function SalesChart({ data, label }: { data: Sections; label: string }) {
 }
 
 export function DiscountsTable({ data }: { data: Sections }) {
+  const columns = useMemo(
+    () => [
+      discountCol.accessor("code", {
+        header: "Discount",
+        cell: ({ row }) => {
+          const discount = row.original;
+          return (
+            <span className="text-foreground">
+              {discount.group ? (
+                discount.code
+              ) : (
+                <span className="font-mono">{discount.code}</span>
+              )}
+            </span>
+          );
+        },
+      }),
+      discountCol.accessor("tickets", {
+        header: () => <span className="block text-right">Tickets</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      discountCol.accessor("orders", {
+        header: () => <span className="block text-right">Orders</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      discountCol.accessor("off", {
+        header: () => <span className="block text-right">Money off</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()
+              ? formatPrice(info.getValue(), data.currency)
+              : "—"}
+          </span>
+        ),
+      }),
+    ],
+    [data.currency],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Discount</TableHead>
-          <TableHead className="w-24 text-right">Tickets</TableHead>
-          <TableHead className="w-24 text-right max-sm:hidden">
-            Orders
-          </TableHead>
-          <TableHead className="w-28 text-right">Money off</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.discounts.length === 0 ? (
-          <EmptyRow columns={4}>No discounts used.</EmptyRow>
-        ) : (
-          data.discounts.map((discount) => (
-            <TableRow key={discount.code}>
-              <TableCell className="max-w-0 truncate text-foreground">
-                {discount.group ? (
-                  discount.code
-                ) : (
-                  <span className="font-mono">{discount.code}</span>
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(discount.tickets)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(discount.orders)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {discount.off ? formatPrice(discount.off, data.currency) : "—"}
-              </TableCell>
-            </TableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-4">
+      <DataTable
+        data={data.discounts}
+        columns={columns}
+        getRowId={(discount) => discount.code}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Discounts"
+        emptyState="No discounts used."
+      />
+    </div>
   );
 }
 
 export function SourcesTable({ data }: { data: Sections }) {
+  const columns = useMemo(
+    () => [
+      sourceCol.accessor("source", {
+        header: "Source",
+        cell: ({ row }) => {
+          const source = row.original;
+          return (
+            <span>
+              <span className="text-foreground">{source.source}</span>{" "}
+              <span className="text-(--fr-text-muted)">
+                {source.via === "direct" || source.via === "door"
+                  ? null
+                  : viaWords[source.via]}
+              </span>
+            </span>
+          );
+        },
+      }),
+      sourceCol.accessor("tickets", {
+        header: () => <span className="block text-right">Tickets</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      sourceCol.accessor("orders", {
+        header: () => <span className="block text-right">Orders</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      sourceCol.accessor("revenue", {
+        header: () => <span className="block text-right">Revenue</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(info.getValue(), data.currency)}
+          </span>
+        ),
+      }),
+    ],
+    [data.currency],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Source</TableHead>
-          <TableHead className="w-24 text-right">Tickets</TableHead>
-          <TableHead className="w-24 text-right max-sm:hidden">
-            Orders
-          </TableHead>
-          <TableHead className="w-28 text-right">Revenue</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.sources.length === 0 ? (
-          <EmptyRow columns={4}>No sales yet.</EmptyRow>
-        ) : (
-          data.sources.map((source) => (
-            <TableRow key={`${source.via}:${source.source}`}>
-              <TableCell className="max-w-0 truncate">
-                <span className="text-foreground">{source.source}</span>{" "}
-                <span className="text-(--fr-text-muted)">
-                  {source.via === "direct" || source.via === "door"
-                    ? null
-                    : viaWords[source.via]}
-                </span>
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(source.tickets)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(source.orders)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatPrice(source.revenue, data.currency)}
-              </TableCell>
-            </TableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-4">
+      <DataTable
+        data={data.sources}
+        columns={columns}
+        getRowId={(source) => `${source.via}:${source.source}`}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Where buyers came from"
+        emptyState="No sales yet."
+      />
+    </div>
   );
 }
 
 export function CampaignsTable({ data }: { data: Sections }) {
+  const columns = useMemo(
+    () => [
+      campaignCol.accessor("campaign", {
+        header: "Campaign",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      campaignCol.accessor("tickets", {
+        header: () => <span className="block text-right">Tickets</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      campaignCol.accessor("orders", {
+        header: () => <span className="block text-right">Orders</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      campaignCol.accessor("revenue", {
+        header: () => <span className="block text-right">Revenue</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(info.getValue(), data.currency)}
+          </span>
+        ),
+      }),
+    ],
+    [data.currency],
+  );
   if (!data.campaigns.length) return null;
   return (
     <ReportSection title="Campaigns" hint="By the UTM campaign tag">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Campaign</TableHead>
-            <TableHead className="w-24 text-right">Tickets</TableHead>
-            <TableHead className="w-24 text-right max-sm:hidden">
-              Orders
-            </TableHead>
-            <TableHead className="w-28 text-right">Revenue</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.campaigns.map((campaign) => (
-            <TableRow key={campaign.campaign}>
-              <TableCell className="max-w-0 truncate text-foreground">
-                {campaign.campaign}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(campaign.tickets)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(campaign.orders)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatPrice(campaign.revenue, data.currency)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="px-5 pb-4">
+        <DataTable
+          data={data.campaigns}
+          columns={columns}
+          getRowId={(campaign) => campaign.campaign}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Campaigns"
+        />
+      </div>
     </ReportSection>
   );
 }
 
 function TiersTable({ data }: { data: EventReport }) {
+  const columns = useMemo(
+    () => [
+      tierCol.accessor("name", {
+        header: "Tier",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      tierCol.accessor("tickets", {
+        header: () => <span className="block text-right">Sold</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      tierCol.accessor("revenue", {
+        header: () => <span className="block text-right">Revenue</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(info.getValue(), data.currency)}
+          </span>
+        ),
+      }),
+      tierCol.accessor("checkedIn", {
+        header: () => <span className="block text-right">Checked in</span>,
+        cell: ({ row }) => {
+          const tier = row.original;
+          return (
+            <span className="block text-right tabular-nums">
+              {tier.tickets
+                ? `${count(tier.checkedIn)} (${percent(tier.checkedIn / tier.tickets, 0)})`
+                : "—"}
+            </span>
+          );
+        },
+      }),
+    ],
+    [data.currency],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Tier</TableHead>
-          <TableHead className="w-24 text-right">Sold</TableHead>
-          <TableHead className="w-28 text-right">Revenue</TableHead>
-          <TableHead className="w-28 text-right max-sm:hidden">
-            Checked in
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.tiers.length === 0 ? (
-          <EmptyRow columns={4}>No ticket tiers yet.</EmptyRow>
-        ) : (
-          data.tiers.map((tier) => (
-            <TableRow key={tier.id}>
-              <TableCell className="max-w-0 truncate text-foreground">
-                {tier.name}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(tier.tickets)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatPrice(tier.revenue, data.currency)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {tier.tickets
-                  ? `${count(tier.checkedIn)} (${percent(tier.checkedIn / tier.tickets, 0)})`
-                  : "—"}
-              </TableCell>
-            </TableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-4">
+      <DataTable
+        data={data.tiers}
+        columns={columns}
+        getRowId={(tier) => tier.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Tiers"
+        emptyState="No ticket tiers yet."
+      />
+    </div>
   );
 }
 

@@ -35,16 +35,12 @@ import {
   Badge,
   Button,
   CheckboxField,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
   RadioCards,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -110,42 +106,62 @@ const actionTone: Record<
   skip: "warning",
 };
 
+const importRowCol = createDataTableColumnHelper<NewsletterImportRow>();
+const importRowColumns = [
+  importRowCol.accessor("line", {
+    header: "Line",
+    cell: (info) => (
+      <span className="text-muted-foreground tabular-nums">
+        {info.getValue() || "–"}
+      </span>
+    ),
+  }),
+  importRowCol.accessor("label", {
+    header: "Row",
+    cell: ({ row }) => (
+      <span className="block max-w-60 truncate">
+        {row.original.label}
+        <span className="block truncate text-[11px] text-muted-foreground sm:hidden">
+          {row.original.detail}
+        </span>
+      </span>
+    ),
+  }),
+  importRowCol.accessor("action", {
+    header: "What happens",
+    cell: (info) => (
+      <Badge variant={actionTone[info.getValue()]}>
+        {actionWords[info.getValue()]}
+      </Badge>
+    ),
+  }),
+  importRowCol.accessor("detail", {
+    header: "Detail",
+    cell: (info) => (
+      <span
+        className="block max-w-72 truncate text-muted-foreground"
+        title={info.getValue()}
+      >
+        {info.getValue()}
+      </span>
+    ),
+  }),
+];
+
 function Rows({ rows, label }: { rows: NewsletterImportRow[]; label: string }) {
   if (!rows.length) return null;
   return (
-    <Table aria-label={label}>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-16">Line</TableHead>
-          <TableHead>Row</TableHead>
-          <TableHead className="w-28">What happens</TableHead>
-          <TableHead className="max-sm:hidden">Detail</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow key={`${row.line}-${row.label}-${row.detail}`}>
-            <TableCell className="tabular-nums text-muted-foreground">
-              {row.line || "–"}
-            </TableCell>
-            <TableCell className="max-w-0 truncate">
-              {row.label}
-              <span className="block truncate text-muted-foreground text-[11px] sm:hidden">
-                {row.detail}
-              </span>
-            </TableCell>
-            <TableCell>
-              <Badge variant={actionTone[row.action]}>
-                {actionWords[row.action]}
-              </Badge>
-            </TableCell>
-            <TableCell className="max-w-0 truncate text-muted-foreground max-sm:hidden">
-              <span title={row.detail}>{row.detail}</span>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={importRowColumns}
+      getRowId={(row, index) =>
+        `${row.line}-${row.label}-${row.detail}-${index}`
+      }
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel={label}
+    />
   );
 }
 
@@ -255,6 +271,36 @@ const claimWords: [keyof SubscriptionClaimCounts, string][] = [
   ["failed", "refused by Stripe"],
 ];
 
+const historyCol = createDataTableColumnHelper<NewsletterImport>();
+const historyColumns = [
+  historyCol.accessor("createdAt", {
+    header: "When",
+    cell: (info) => (
+      <span className="whitespace-nowrap text-muted-foreground tabular-nums">
+        {new Date(info.getValue()).toLocaleString()}
+      </span>
+    ),
+  }),
+  historyCol.accessor("platform", {
+    header: "What",
+    cell: ({ row }) => (
+      <span className="block max-w-52 truncate">
+        {newsletterImportPlatformNames[row.original.platform]}{" "}
+        {row.original.kind}
+      </span>
+    ),
+  }),
+  historyCol.accessor((row) => importCounts(row.counts), {
+    id: "result",
+    header: "Result",
+    cell: (info) => (
+      <span className="block max-w-72 truncate text-muted-foreground">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+];
+
 function History() {
   const query = useQuery(newsletterImportsOptions);
   const imports = query.data?.imports ?? [];
@@ -269,30 +315,15 @@ function History() {
         moved ? `Paid subscriptions brought over: ${moved}.` : undefined
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>When</TableHead>
-            <TableHead>What</TableHead>
-            <TableHead className="max-sm:hidden">Result</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {imports.map((row: NewsletterImport) => (
-            <TableRow key={row.id}>
-              <TableCell className="whitespace-nowrap text-muted-foreground">
-                {new Date(row.createdAt).toLocaleString()}
-              </TableCell>
-              <TableCell className="max-w-0 truncate">
-                {newsletterImportPlatformNames[row.platform]} {row.kind}
-              </TableCell>
-              <TableCell className="max-w-0 truncate text-muted-foreground max-sm:hidden">
-                {importCounts(row.counts)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={imports}
+        columns={historyColumns}
+        getRowId={(row) => row.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Earlier imports"
+      />
     </SettingsCard>
   );
 }

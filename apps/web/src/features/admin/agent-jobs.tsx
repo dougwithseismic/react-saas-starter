@@ -213,47 +213,56 @@ function ScheduleForm({
       </Field>
       <div className="grid grid-cols-3 gap-3 max-sm:grid-cols-1">
         <Field label="How often" htmlFor={ids.cadence}>
-          <select
-            id={ids.cadence}
-            className="w-full min-w-0"
+          <Select
             value={draft.cadence}
-            onChange={(event) =>
-              set({ cadence: event.target.value as "daily" | "weekly" })
+            onValueChange={(value) =>
+              set({ cadence: value as "daily" | "weekly" })
             }
           >
-            <option value="daily">Every day</option>
-            <option value="weekly">Every week</option>
-          </select>
+            <SelectTrigger id={ids.cadence} className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="daily">Every day</SelectItem>
+              <SelectItem value="weekly">Every week</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
         {draft.cadence === "weekly" && (
           <Field label="Day">
-            <select
-              aria-label="Day"
-              className="w-full min-w-0"
-              value={draft.weekday}
-              onChange={(event) => set({ weekday: Number(event.target.value) })}
+            <Select
+              value={String(draft.weekday)}
+              onValueChange={(value) => set({ weekday: Number(value) })}
             >
-              {weekdayNames.map((name, day) => (
-                <option key={name} value={day}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger aria-label="Day" className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {weekdayNames.map((name, day) => (
+                  <SelectItem key={name} value={String(day)}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
         )}
         <Field label="At" hint="The site has no time zone setting.">
-          <select
-            aria-label="At"
-            className="w-full min-w-0"
-            value={draft.hour}
-            onChange={(event) => set({ hour: Number(event.target.value) })}
+          <Select
+            value={String(draft.hour)}
+            onValueChange={(value) => set({ hour: Number(value) })}
           >
-            {hours.map((hour) => (
-              <option key={hour} value={hour}>
-                {hourText(hour)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label="At" className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {hours.map((hour) => (
+                <SelectItem key={hour} value={String(hour)}>
+                  {hourText(hour)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
       </div>
       <CheckboxField

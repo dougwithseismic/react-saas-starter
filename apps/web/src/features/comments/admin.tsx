@@ -32,6 +32,11 @@ import {
   Input,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   SettingsPage,
   Switch,
@@ -60,8 +65,7 @@ import {
 } from "./queries";
 import type { AdminCommentsSearch } from "./search";
 
-const selectClass =
-  "h-7.5 min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
+const allFilter = "__all__";
 
 const when = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -176,42 +180,52 @@ function ListView({
         </p>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <select
-            aria-label="State"
-            className={selectClass}
-            value={search.state ?? ""}
-            onChange={(event) =>
+          <Select
+            value={search.state ?? allFilter}
+            onValueChange={(value) =>
               go({
-                state: (event.target.value ||
-                  undefined) as AdminCommentsSearch["state"],
+                state:
+                  value === allFilter
+                    ? undefined
+                    : (value as AdminCommentsSearch["state"]),
               })
             }
           >
-            <option value="">Every state</option>
-            <option value="reported">Reported</option>
-            {(Object.keys(stateLabels) as (keyof typeof stateLabels)[]).map(
-              (state) => (
-                <option key={state} value={state}>
-                  {stateLabels[state]}
-                </option>
-              ),
-            )}
-          </select>
-          <select
-            aria-label="Where"
-            className={selectClass}
-            value={search.kind ?? ""}
-            onChange={(event) =>
+            <SelectTrigger aria-label="State" className="w-auto min-w-36">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={allFilter}>Every state</SelectItem>
+              <SelectItem value="reported">Reported</SelectItem>
+              {(Object.keys(stateLabels) as (keyof typeof stateLabels)[]).map(
+                (state) => (
+                  <SelectItem key={state} value={state}>
+                    {stateLabels[state]}
+                  </SelectItem>
+                ),
+              )}
+            </SelectContent>
+          </Select>
+          <Select
+            value={search.kind ?? allFilter}
+            onValueChange={(value) =>
               go({
-                kind: (event.target.value ||
-                  undefined) as AdminCommentsSearch["kind"],
+                kind:
+                  value === allFilter
+                    ? undefined
+                    : (value as AdminCommentsSearch["kind"]),
               })
             }
           >
-            <option value="">Lessons and posts</option>
-            <option value="lesson">Lessons</option>
-            <option value="post">Posts</option>
-          </select>
+            <SelectTrigger aria-label="Where" className="w-auto min-w-40">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={allFilter}>Lessons and posts</SelectItem>
+              <SelectItem value="lesson">Lessons</SelectItem>
+              <SelectItem value="post">Posts</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       )}
       {list.isPending ? (

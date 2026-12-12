@@ -22,6 +22,8 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -29,25 +31,20 @@ import {
   Field,
   Input,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useCallback, useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { queryClient } from "../../../lib/query-client";
-import { EmptyRow } from "../../admin/list";
 import { ImageField } from "../../store/admin/shared";
 import { adminRecommendationsOptions, recommendationsApi } from "../queries";
 import { count } from "./shared";
+
+const recCol = createDataTableColumnHelper<AdminRecommendation>();
 
 const recommendationApi = (id: string) =>
   `${recommendationsApi}/${encodeURIComponent(id)}`;
@@ -221,16 +218,116 @@ export function RecommendationsCard({ readOnly }: { readOnly: boolean }) {
     },
   });
   const data = query.data;
-  const rows = data?.recommendations ?? [];
+  const rows = useMemo(
+    () => data?.recommendations ?? [],
+    [data?.recommendations],
+  );
   const full = !!data && rows.length >= data.max;
-  const move = (from: number, to: number) => {
-    const ids = rows.map((row) => row.id);
-    const [id] = ids.splice(from, 1);
-    if (!id) return;
-    ids.splice(to, 0, id);
-    reorder.mutate(ids);
-  };
-  const columns = readOnly ? 2 : 3;
+  const move = useCallback(
+    (from: number, to: number) => {
+      const ids = rows.map((row) => row.id);
+      const [id] = ids.splice(from, 1);
+      if (!id) return;
+      ids.splice(to, 0, id);
+      reorder.mutate(ids);
+    },
+    [rows, reorder],
+  );
+  const columns = useMemo(() => {
+    const base = [
+      recCol.accessor("name", {
+        header: "Newsletter",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="flex max-w-80 items-center gap-2.5">
+              {item.image && (
+                <img
+                  src={item.image}
+                  alt=""
+                  className="size-7 shrink-0 rounded-md border border-border object-cover"
+                />
+              )}
+              <span className="grid min-w-0">
+                <span className="truncate text-foreground" title={item.name}>
+                  {item.name}
+                </span>
+                <span className="truncate text-muted-foreground">
+                  {recommendationHost(item.url)}
+                </span>
+              </span>
+            </span>
+          );
+        },
+      }),
+      recCol.accessor("clicks", {
+        header: () => <span className="block text-right">Clicks</span>,
+        enableSorting: false,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+    ];
+    if (readOnly) return base;
+    return [
+      ...base,
+      recCol.display({
+        id: "actions",
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          const index = rows.findIndex((each) => each.id === item.id);
+          return (
+            <div className="text-right">
+              <span className="inline-flex gap-0.5">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={index <= 0 || reorder.isPending}
+                  onClick={() => move(index, index - 1)}
+                  aria-label={`Move ${item.name} up`}
+                >
+                  <ArrowUp />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  disabled={
+                    index < 0 || index === rows.length - 1 || reorder.isPending
+                  }
+                  onClick={() => move(index, index + 1)}
+                  aria-label={`Move ${item.name} down`}
+                >
+                  <ArrowDown />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setEditing(item)}
+                  aria-label={`Change ${item.name}`}
+                  title="Change"
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setDeleting(item)}
+                  aria-label={`Remove ${item.name}`}
+                  title="Remove"
+                >
+                  <Trash2 />
+                </Button>
+              </span>
+            </div>
+          );
+        },
+      }),
+    ];
+  }, [readOnly, rows, reorder.isPending, move]);
   return (
     <SettingsCard
       title="Recommendations"
@@ -238,101 +335,18 @@ export function RecommendationsCard({ readOnly }: { readOnly: boolean }) {
     >
       {query.isError ? (
         <QueryError error={query.error} retry={() => query.refetch()} />
-      ) : !data ? (
-        <Loading />
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Newsletter</TableHead>
-              <TableHead className="w-16 text-right">Clicks</TableHead>
-              {/* Four icon buttons, so a phone still has room for the name. */}
-              {!readOnly && <TableHead className="w-34" />}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 ? (
-              <EmptyRow columns={columns}>
-                No recommendations yet. Add a newsletter your readers would
-                like.
-              </EmptyRow>
-            ) : (
-              rows.map((row, index) => (
-                <TableRow key={row.id}>
-                  <TableCell className="max-w-0">
-                    <span className="flex items-center gap-2.5">
-                      {row.image && (
-                        <img
-                          src={row.image}
-                          alt=""
-                          className="size-7 shrink-0 rounded-md border border-border object-cover"
-                        />
-                      )}
-                      <span className="grid min-w-0">
-                        <span
-                          className="truncate text-foreground"
-                          title={row.name}
-                        >
-                          {row.name}
-                        </span>
-                        <span className="truncate text-muted-foreground">
-                          {recommendationHost(row.url)}
-                        </span>
-                      </span>
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(row.clicks)}
-                  </TableCell>
-                  {!readOnly && (
-                    <TableCell className="text-right">
-                      <span className="inline-flex gap-0.5">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          disabled={index === 0 || reorder.isPending}
-                          onClick={() => move(index, index - 1)}
-                          aria-label={`Move ${row.name} up`}
-                        >
-                          <ArrowUp />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          disabled={
-                            index === rows.length - 1 || reorder.isPending
-                          }
-                          onClick={() => move(index, index + 1)}
-                          aria-label={`Move ${row.name} down`}
-                        >
-                          <ArrowDown />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => setEditing(row)}
-                          aria-label={`Change ${row.name}`}
-                          title="Change"
-                        >
-                          <Pencil />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => setDeleting(row)}
-                          aria-label={`Remove ${row.name}`}
-                          title="Remove"
-                        >
-                          <Trash2 />
-                        </Button>
-                      </span>
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          data={rows}
+          columns={columns}
+          getRowId={(row) => row.id}
+          dense
+          pageSize={recommendationLimits.count}
+          hideFooterWhenSinglePage
+          loading={query.isPending || query.isFetching}
+          ariaLabel="Newsletter recommendations"
+          emptyState="No recommendations yet. Add a newsletter your readers would like."
+        />
       )}
       {!readOnly && data && (
         <div>

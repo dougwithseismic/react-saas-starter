@@ -9,10 +9,19 @@ import {
   payoutSchema,
   type StatementRow,
 } from "@repo/contracts";
-import { Button, Feedback, Panel } from "@repo/ui";
+import {
+  Button,
+  Feedback,
+  Panel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { useCallback, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { api, post } from "../../lib/api";
@@ -470,6 +479,7 @@ function StatementLine({
   selected: boolean;
 }) {
   const client = useQueryClient();
+  const methodId = useId();
   const [method, setMethod] = useState<PayoutMethod>(
     row.affiliate.payoutMethod,
   );
@@ -550,21 +560,24 @@ function StatementLine({
           >
             Show payout details
           </Button>
-          <label>
-            Paid by
-            <select
+          <div className="grid gap-1">
+            <label htmlFor={methodId}>Paid by</label>
+            <Select
               value={method}
-              onChange={(event) =>
-                setMethod(event.target.value as PayoutMethod)
-              }
+              onValueChange={(value) => setMethod(value as PayoutMethod)}
             >
-              {payoutMethods.map((item) => (
-                <option key={item} value={item}>
-                  {payoutMethodLabels[item]}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id={methodId} className="w-auto min-w-32">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {payoutMethods.map((item) => (
+                  <SelectItem key={item} value={item}>
+                    {payoutMethodLabels[item]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <label>
             Reference (optional)
             <input

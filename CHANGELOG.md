@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Unified DataTables across Events, Newsletter, Audience, Affiliates, Links & Paywalls + Admin Select polish (PRD 171, part D2) · Improved
+- Migrated all remaining legacy `<Table>` surfaces across **Admin → Events** (`list`, `report`), **Admin → Newsletter** (`posts`, `results`, `sending`, `grow`, `recommendations`, `import`), **Admin → Audience** (`subscribers`, `enquiries`, `downloads`), **Admin → Affiliates → Commissions**, **Admin → Links** (`list`, `stats`, `rotation`), **Admin → Paywalls** (`overview`, `results`), **Admin → Agents** (`tools`, `recent calls`), and **Admin → Support → Import** onto `@repo/ui`'s `DataTable` with server pagination, loading skeletons, dense report tables, and preserved URL params, bulk selection, CSV exports, and drawers.
+- Replaced all remaining native HTML `<select>` controls across **Admin → Affiliates**, **Affiliate Groups**, **Agents Intents**, **Agent Jobs**, **Automations** (`conditions`, `people`, `admin`), **Admin → Docs** mobile page picker, **Admin → Community** (`page`, `join`, `profile-fields`), **Admin → Comments**, **Admin → Reviews**, **Admin → Events** (`list`, `editor`, `shared`), and **Admin → Newsletter** (`fields`) with accessible `@repo/ui` `Select` controls.
+- Added a static regression guard (`apps/web/tests/admin-tables-guard.test.ts`) enforcing zero legacy `<Table>` or native `<select>` regressions across the entire admin panel.
+
 ### Unified DataTables across Content, Store, Bookings, Courses & Forms (PRD 171, part D1) · Improved
 - Upgraded **Admin → Pages**, **Admin → Docs → Coverage**, **Admin → Answers** (Answers, Authors, Topics), **Admin → Glossary** (terms + CSV import preview), and **Admin → Media** (list view) from legacy `<Table>` layouts to `@repo/ui`'s `DataTable` with sortable columns, integrated search, loading skeletons, and preserved folder trees, bulk selection, and inspectors.
 - Upgraded **Admin → Store** (**Products**, **Orders**, **Categories**, **Discounts**, inline **Variants** matrix, **Feeds** + feed preview with `KpiGrid`/`KpiCard`, and **Licenses** + key activations) onto `DataTable` with server-side `manualPagination` and controlled URL-backed `?q=` search where applicable.

@@ -16,15 +16,11 @@ import {
 import {
   Button,
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
   ShareBar,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -35,8 +31,9 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
-import { EmptyRow, Tile } from "../admin/list";
+import { Tile } from "../admin/list";
 import { count, percent, shortDay } from "../experiments/queries";
 import { linkOptions, linkStatsOptions, linkVariantsOptions } from "./queries";
 import { LinkState, linkName, moneyText, shortText } from "./shared";
@@ -49,6 +46,12 @@ const shortMonth = (month: string) =>
     timeZone: "UTC",
   });
 
+const topRowCol = createDataTableColumnHelper<LinkStats["referrers"][number]>();
+const variantRowCol =
+  createDataTableColumnHelper<
+    LinkVariantResults["tests"][number]["variants"][number]
+  >();
+
 function Top({
   title,
   rows,
@@ -60,39 +63,104 @@ function Top({
   label?: (name: string) => string;
   total: number;
 }) {
+  const columns = useMemo(
+    () => [
+      topRowCol.accessor("name", {
+        header: title,
+        cell: (info) => (
+          <span className="block max-w-52 truncate text-foreground">
+            {label(info.getValue())}
+          </span>
+        ),
+      }),
+      topRowCol.accessor("count", {
+        header: () => <span className="block text-right">Visits</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      topRowCol.accessor((row) => (total ? row.count / total : 0), {
+        id: "share",
+        header: () => <span className="block text-right">Share</span>,
+        cell: ({ row }) => (
+          <span className="block text-right text-(--fr-text-muted) tabular-nums">
+            {total ? percent(row.original.count / total, 0) : "—"}
+          </span>
+        ),
+      }),
+    ],
+    [label, title, total],
+  );
   return (
     <section aria-label={title} className="min-w-0">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{title}</TableHead>
-            <TableHead className="w-20 text-right">Visits</TableHead>
-            <TableHead className="w-16 text-right">Share</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <EmptyRow columns={3}>None in this range.</EmptyRow>
-          ) : (
-            rows.map((row) => (
-              <TableRow key={row.name}>
-                <TableCell className="max-w-0 truncate text-foreground">
-                  {label(row.name)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(row.count)}
-                </TableCell>
-                <TableCell className="text-right text-(--fr-text-muted) tabular-nums">
-                  {total ? percent(row.count / total, 0) : "—"}
-                </TableCell>
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.name}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel={title}
+        emptyState="None in this range."
+      />
     </section>
   );
 }
+
+const variantColumns = [
+  variantRowCol.accessor("name", {
+    header: "Variant",
+    cell: ({ row }) => (
+      <span className="block max-w-52 truncate text-foreground">
+        {row.original.key.toUpperCase()} · {row.original.name}
+      </span>
+    ),
+  }),
+  variantRowCol.accessor("visitors", {
+    header: () => <span className="block text-right">People</span>,
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  variantRowCol.accessor("conversions", {
+    header: () => <span className="block text-right">Converted</span>,
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  variantRowCol.accessor(
+    (variant) =>
+      variant.visitors ? variant.conversions / variant.visitors : -1,
+    {
+      id: "rate",
+      header: () => <span className="block text-right">Rate</span>,
+      cell: ({ row }) => {
+        const variant = row.original;
+        return (
+          <span className="block text-right text-(--fr-text-muted) tabular-nums">
+            {variant.visitors
+              ? percent(variant.conversions / variant.visitors, 1)
+              : "—"}
+          </span>
+        );
+      },
+    },
+  ),
+  variantRowCol.accessor("pinnedVisitors", {
+    header: () => <span className="block text-right">Pinned</span>,
+    cell: (info) => (
+      <span className="block text-right text-(--fr-text-muted) tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+];
 
 /**
  * The tests on the link's pages (PRD 149), by variant: the people it
@@ -124,42 +192,15 @@ function PageTest({ test }: { test: LinkVariantResults["tests"][number] }) {
               : "This link leaves the variant to the test."}
         </span>
       </div>
-      <div className="min-w-0 overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Variant</TableHead>
-              <TableHead className="w-20 text-right">People</TableHead>
-              <TableHead className="w-24 text-right">Converted</TableHead>
-              <TableHead className="w-16 text-right">Rate</TableHead>
-              <TableHead className="w-20 text-right">Pinned</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {test.variants.map((variant) => (
-              <TableRow key={variant.key}>
-                <TableCell className="max-w-0 truncate text-foreground">
-                  {variant.key.toUpperCase()} · {variant.name}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(variant.visitors)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(variant.conversions)}
-                </TableCell>
-                <TableCell className="text-right text-(--fr-text-muted) tabular-nums">
-                  {variant.visitors
-                    ? percent(variant.conversions / variant.visitors, 1)
-                    : "—"}
-                </TableCell>
-                <TableCell className="text-right text-(--fr-text-muted) tabular-nums">
-                  {count(variant.pinnedVisitors)}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable
+        data={test.variants}
+        columns={variantColumns}
+        getRowId={(variant) => variant.key}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel={`Test: ${test.name}`}
+      />
     </section>
   );
 }

@@ -22,6 +22,8 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -40,12 +42,6 @@ import {
   Segmented,
   SegmentedItem,
   Sparkline,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
@@ -60,19 +56,11 @@ import {
   Plus,
   Reply,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useState } from "react";
+import { type FormEvent, type ReactNode, useMemo, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { ExportLink } from "../admin/export-link";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  Pager,
-  SelectableRow,
-  Tile,
-} from "../admin/list";
+import { Fact, Inspector, ListToolbar, Tile } from "../admin/list";
 import { formatDate } from "../billing/copy";
 import { count, percent, shortDay } from "../experiments/queries";
 import {
@@ -384,6 +372,43 @@ function SubscriberInspector({
   );
 }
 
+const subscriberCol = createDataTableColumnHelper<Subscriber>();
+const subscriberColumns = [
+  subscriberCol.accessor("email", {
+    header: "Email",
+    cell: (info) => (
+      <span className="block max-w-64 truncate text-foreground">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  subscriberCol.accessor("status", {
+    header: "Status",
+    cell: (info) => (
+      <Badge variant={statusBadge[info.getValue()]}>
+        {subscriberStatusLabels[info.getValue()]}
+      </Badge>
+    ),
+  }),
+  subscriberCol.accessor("source", {
+    header: "Source",
+  }),
+  subscriberCol.accessor("createdAt", {
+    header: "Signed up",
+    cell: (info) => (
+      <span className="whitespace-nowrap">{formatDate(info.getValue())}</span>
+    ),
+  }),
+  subscriberCol.accessor("downloads", {
+    header: () => <span className="block text-right">Downloads</span>,
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {info.getValue() || "—"}
+      </span>
+    ),
+  }),
+];
+
 function SubscribersTab({
   search,
   sources,
@@ -421,16 +446,6 @@ function SubscribersTab({
       }
       error={list.isError ? list.error : undefined}
       retry={() => list.refetch()}
-      pager={
-        list.data && (
-          <Pager
-            page={list.data.page}
-            pageSize={list.data.pageSize}
-            total={list.data.total}
-            onPage={(page) => filter({ page }, true)}
-          />
-        )
-      }
       inspector={
         selected && (
           <SubscriberInspector
@@ -441,51 +456,32 @@ function SubscribersTab({
         )
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Email</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="max-md:hidden">Source</TableHead>
-            <TableHead className="max-sm:hidden">Signed up</TableHead>
-            <TableHead className="text-right max-lg:hidden">
-              Downloads
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.data?.subscribers.length === 0 && (
-            <EmptyRow columns={5}>
-              {filtered
-                ? "No subscribers match these filters."
-                : "No subscribers yet. Signups from the footer and the Email signup block land here."}
-            </EmptyRow>
-          )}
-          {list.data?.subscribers.map((item) => (
-            <SelectableRow
-              key={item.id}
-              selected={search.selected === item.id}
-              onSelect={() => select(item.id)}
-            >
-              <TableCell className="max-w-64 truncate text-foreground">
-                {item.email}
-              </TableCell>
-              <TableCell>
-                <Badge variant={statusBadge[item.status]}>
-                  {subscriberStatusLabels[item.status]}
-                </Badge>
-              </TableCell>
-              <TableCell className="max-md:hidden">{item.source}</TableCell>
-              <TableCell className="whitespace-nowrap max-sm:hidden">
-                {formatDate(item.createdAt)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-lg:hidden">
-                {item.downloads || "—"}
-              </TableCell>
-            </SelectableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="px-5 pb-5">
+        <DataTable
+          data={list.data?.subscribers ?? []}
+          columns={subscriberColumns}
+          getRowId={(item) => item.id}
+          ariaLabel="Subscribers"
+          loading={list.isPending || list.isFetching}
+          manualPagination={
+            list.data
+              ? {
+                  page: list.data.page,
+                  pageSize: list.data.pageSize,
+                  total: list.data.total,
+                  onPageChange: (page) => filter({ page }, true),
+                }
+              : undefined
+          }
+          onRowClick={(item) => select(item.id)}
+          isRowSelected={(item) => search.selected === item.id}
+          emptyState={
+            filtered
+              ? "No subscribers match these filters."
+              : "No subscribers yet. Signups from the footer and the Email signup block land here."
+          }
+        />
+      </div>
     </TabFrame>
   );
 }
@@ -576,6 +572,60 @@ function EnquiryInspector({
   );
 }
 
+const enquiryCol = createDataTableColumnHelper<Enquiry>();
+const enquiryColumns = [
+  enquiryCol.accessor("name", {
+    header: "From",
+    cell: ({ row }) => {
+      const item = row.original;
+      return (
+        <span className="block max-w-56">
+          <span
+            className={`block truncate ${item.status === "new" ? "font-[550] text-foreground" : "text-foreground"}`}
+          >
+            {item.name}
+          </span>
+          <span className="block truncate text-(--fr-text-muted)">
+            {item.email}
+          </span>
+        </span>
+      );
+    },
+  }),
+  enquiryCol.accessor("message", {
+    header: "Message",
+    cell: ({ row }) => {
+      const item = row.original;
+      return (
+        <span className="line-clamp-2 max-w-96 whitespace-normal text-muted-foreground">
+          {item.topic && (
+            <span className="text-foreground">{item.topic} · </span>
+          )}
+          {item.message}
+        </span>
+      );
+    },
+  }),
+  enquiryCol.accessor("createdAt", {
+    header: "Received",
+    cell: (info) => (
+      <span className="whitespace-nowrap">{formatWhen(info.getValue())}</span>
+    ),
+  }),
+  enquiryCol.accessor("status", {
+    header: () => <span className="block text-right">Status</span>,
+    cell: (info) => (
+      <div className="text-right">
+        {info.getValue() === "new" ? (
+          <Badge variant="tint">New</Badge>
+        ) : (
+          <Badge variant="neutral">Handled</Badge>
+        )}
+      </div>
+    ),
+  }),
+];
+
 function EnquiriesTab({ search, select, filter }: TabProps) {
   const list = useQuery(enquiriesOptions(search));
   const items = list.data?.enquiries ?? [];
@@ -610,16 +660,6 @@ function EnquiriesTab({ search, select, filter }: TabProps) {
       }
       error={list.isError ? list.error : undefined}
       retry={() => list.refetch()}
-      pager={
-        list.data && (
-          <Pager
-            page={list.data.page}
-            pageSize={list.data.pageSize}
-            total={list.data.total}
-            onPage={(page) => filter({ page }, true)}
-          />
-        )
-      }
       inspector={
         selected && (
           <EnquiryInspector
@@ -632,61 +672,32 @@ function EnquiriesTab({ search, select, filter }: TabProps) {
         )
       }
     >
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>From</TableHead>
-            <TableHead className="max-md:hidden">Message</TableHead>
-            <TableHead className="max-sm:hidden">Received</TableHead>
-            <TableHead className="text-right">Status</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {items.length === 0 && list.data && (
-            <EmptyRow columns={4}>
-              {filtered
-                ? "No enquiries match."
-                : "No enquiries yet. Messages from the contact form land here and are emailed to you."}
-            </EmptyRow>
-          )}
-          {items.map((item) => (
-            <SelectableRow
-              key={item.id}
-              selected={search.selected === item.id}
-              onSelect={() => select(item.id)}
-            >
-              <TableCell className="max-w-56">
-                <span
-                  className={`block truncate ${item.status === "new" ? "font-[550] text-foreground" : "text-foreground"}`}
-                >
-                  {item.name}
-                </span>
-                <span className="block truncate text-(--fr-text-muted)">
-                  {item.email}
-                </span>
-              </TableCell>
-              <TableCell className="max-w-96 max-md:hidden">
-                <span className="line-clamp-2 text-muted-foreground">
-                  {item.topic && (
-                    <span className="text-foreground">{item.topic} · </span>
-                  )}
-                  {item.message}
-                </span>
-              </TableCell>
-              <TableCell className="whitespace-nowrap max-sm:hidden">
-                {formatWhen(item.createdAt)}
-              </TableCell>
-              <TableCell className="text-right">
-                {item.status === "new" ? (
-                  <Badge variant="tint">New</Badge>
-                ) : (
-                  <Badge variant="neutral">Handled</Badge>
-                )}
-              </TableCell>
-            </SelectableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="px-5 pb-5">
+        <DataTable
+          data={items}
+          columns={enquiryColumns}
+          getRowId={(item) => item.id}
+          ariaLabel="Enquiries"
+          loading={list.isPending || list.isFetching}
+          manualPagination={
+            list.data
+              ? {
+                  page: list.data.page,
+                  pageSize: list.data.pageSize,
+                  total: list.data.total,
+                  onPageChange: (page) => filter({ page }, true),
+                }
+              : undefined
+          }
+          onRowClick={(item) => select(item.id)}
+          isRowSelected={(item) => search.selected === item.id}
+          emptyState={
+            filtered
+              ? "No enquiries match."
+              : "No enquiries yet. Messages from the contact form land here and are emailed to you."
+          }
+        />
+      </div>
     </TabFrame>
   );
 }
@@ -989,6 +1000,8 @@ function DownloadInspector({
   );
 }
 
+const downloadCol = createDataTableColumnHelper<Download>();
+
 function DownloadsTab({ search, select }: TabProps) {
   const list = useQuery(downloadsOptions);
   const [dialog, setDialog] = useState<{ draft: DownloadDraft } | null>(null);
@@ -1006,6 +1019,58 @@ function DownloadsTab({ search, select }: TabProps) {
       select(download.id);
     },
   });
+  const columns = useMemo(
+    () => [
+      downloadCol.accessor("title", {
+        header: "Download",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block max-w-72">
+              <span className="block truncate text-foreground">
+                {item.title}
+              </span>
+              <code className="block truncate text-(--fr-text-muted)">
+                {item.slug}
+              </code>
+            </span>
+          );
+        },
+      }),
+      downloadCol.accessor("requests", {
+        header: () => <span className="block text-right">Requests</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      downloadCol.accessor(
+        (row) => (row.requests ? row.opened / row.requests : -1),
+        {
+          id: "opened",
+          header: () => <span className="block text-right">Opened</span>,
+          cell: ({ row }) => {
+            const item = row.original;
+            return (
+              <span className="block text-right tabular-nums">
+                {item.requests ? percent(item.opened / item.requests, 0) : "—"}
+              </span>
+            );
+          },
+        },
+      ),
+      downloadCol.accessor("createdAt", {
+        header: "Created",
+        cell: (info) => (
+          <span className="whitespace-nowrap">
+            {formatDate(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
   return (
     <TabFrame
       bar={
@@ -1065,45 +1130,18 @@ function DownloadsTab({ search, select }: TabProps) {
           />
         </div>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Download</TableHead>
-              <TableHead className="text-right">Requests</TableHead>
-              <TableHead className="text-right max-sm:hidden">Opened</TableHead>
-              <TableHead className="max-md:hidden">Created</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => (
-              <SelectableRow
-                key={item.id}
-                selected={search.selected === item.id}
-                onSelect={() => select(item.id)}
-              >
-                <TableCell className="max-w-72">
-                  <span className="block truncate text-foreground">
-                    {item.title}
-                  </span>
-                  <code className="block truncate text-(--fr-text-muted)">
-                    {item.slug}
-                  </code>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(item.requests)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums max-sm:hidden">
-                  {item.requests
-                    ? percent(item.opened / item.requests, 0)
-                    : "—"}
-                </TableCell>
-                <TableCell className="whitespace-nowrap max-md:hidden">
-                  {formatDate(item.createdAt)}
-                </TableCell>
-              </SelectableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <div className="px-5 pt-2 pb-5">
+          <DataTable
+            data={items}
+            columns={columns}
+            getRowId={(item) => item.id}
+            pageSize={10}
+            ariaLabel="Downloads"
+            loading={list.isPending || list.isFetching}
+            onRowClick={(item) => select(item.id)}
+            isRowSelected={(item) => search.selected === item.id}
+          />
+        </div>
       )}
       {dialog && (
         <NewDownloadDialog

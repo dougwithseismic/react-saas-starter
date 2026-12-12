@@ -41,6 +41,11 @@ import {
   Field,
   Input,
   PrefixedInput,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   SettingsPage,
   Textarea,
@@ -64,8 +69,8 @@ import { BansCard, DraftsCard, ModerationCard } from "./moderation";
 import { MoveButtons, swap } from "./move";
 import { ProfileFieldsCard } from "./profile-fields";
 
-const selectClass =
-  "h-7.5 w-full min-w-0 rounded-md border border-transparent bg-input px-[5px] text-(--fr-input-text) outline-none focus:border-(--fr-input-border-active)";
+const noGroup = "__none__";
+const everySpace = "__all__";
 
 /**
  * The rule kinds a space can use: everyone here is signed in already, and
@@ -255,68 +260,74 @@ function SpaceDialog({
             />
           </Field>
           <Field label="Kind" htmlFor={ids.type} hint={spaceTypeHints[type]}>
-            <select
-              id={ids.type}
-              className={selectClass}
+            <Select
               value={type}
-              onChange={(event) => {
-                setType(event.target.value as SpaceType);
+              onValueChange={(value) => {
+                setType(value as SpaceType);
                 setError(null);
               }}
             >
-              {spaceTypes.map((each) => (
-                <option
-                  key={each}
-                  value={each}
-                  disabled={each === "course" && data.courses.length === 0}
-                >
-                  {spaceTypeLabels[each]}
-                  {each === "course" && data.courses.length === 0
-                    ? " (add a course first)"
-                    : ""}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.type} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {spaceTypes.map((each) => (
+                  <SelectItem
+                    key={each}
+                    value={each}
+                    disabled={each === "course" && data.courses.length === 0}
+                  >
+                    {spaceTypeLabels[each]}
+                    {each === "course" && data.courses.length === 0
+                      ? " (add a course first)"
+                      : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           {type === "course" ? (
             <Field label="Course" htmlFor={ids.course}>
-              <select
-                id={ids.course}
-                className={selectClass}
-                value={course}
-                onChange={(event) => setCourse(event.target.value)}
-              >
-                {data.courses.map((each) => (
-                  <option key={each.id} value={each.id}>
-                    {each.title}
-                  </option>
-                ))}
-              </select>
+              <Select value={course || undefined} onValueChange={setCourse}>
+                <SelectTrigger id={ids.course} className="w-full min-w-0">
+                  <SelectValue placeholder="Pick a course" />
+                </SelectTrigger>
+                <SelectContent>
+                  {data.courses.map((each) => (
+                    <SelectItem key={each.id} value={each.id}>
+                      {each.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
           ) : (
             <div className="grid gap-2">
               <Field label="Who can read it" htmlFor={ids.access}>
-                <select
-                  id={ids.access}
-                  className={selectClass}
+                <Select
                   value={kind}
-                  onChange={(event) => {
-                    const next = event.target.value as SpaceRuleKind;
+                  onValueChange={(value) => {
+                    const next = value as SpaceRuleKind;
                     setKind(next);
                     if (next !== "level")
                       setRule(accessRuleOf(next as AccessRuleKind, rule));
                   }}
                 >
-                  {spaceRuleKinds.map((each) => (
-                    <option key={each} value={each}>
-                      {each === "signedIn"
-                        ? "Every member"
-                        : each === "level"
-                          ? "Members at a level"
-                          : accessRuleKindLabels[each]}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id={ids.access} className="w-full min-w-0">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {spaceRuleKinds.map((each) => (
+                      <SelectItem key={each} value={each}>
+                        {each === "signedIn"
+                          ? "Every member"
+                          : each === "level"
+                            ? "Members at a level"
+                            : accessRuleKindLabels[each]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </Field>
               {kind === "level" ? (
                 <Field
@@ -324,18 +335,21 @@ function SpaceDialog({
                   htmlFor={ids.level}
                   hint="Members reach it by earning points. Admins and the space's moderators always read it."
                 >
-                  <select
-                    id={ids.level}
-                    className={selectClass}
-                    value={level}
-                    onChange={(event) => setLevel(Number(event.target.value))}
+                  <Select
+                    value={String(level)}
+                    onValueChange={(value) => setLevel(Number(value))}
                   >
-                    {unlockLevels.map((each) => (
-                      <option key={each} value={each}>
-                        Level {each} and above
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id={ids.level} className="w-full min-w-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {unlockLevels.map((each) => (
+                        <SelectItem key={each} value={String(each)}>
+                          Level {each} and above
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
               ) : (
                 <RuleFields rule={rule} onChange={setRule} />
@@ -343,37 +357,45 @@ function SpaceDialog({
             </div>
           )}
           <Field label="Group" htmlFor={ids.group}>
-            <select
-              id={ids.group}
-              className={selectClass}
-              value={groupId ?? ""}
-              onChange={(event) => setGroupId(event.target.value || null)}
+            <Select
+              value={groupId ?? noGroup}
+              onValueChange={(value) =>
+                setGroupId(value === noGroup ? null : value)
+              }
             >
-              <option value="">No group</option>
-              {data.groups.map((group) => (
-                <option key={group.id} value={group.id}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.group} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={noGroup}>No group</SelectItem>
+                {data.groups.map((group) => (
+                  <SelectItem key={group.id} value={group.id}>
+                    {group.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Field
             label="Slow mode"
             htmlFor={ids.slow}
             hint="How long a member waits between posts and replies here. Moderators and admins aren't slowed."
           >
-            <select
-              id={ids.slow}
-              className={selectClass}
-              value={slowMode}
-              onChange={(event) => setSlowMode(Number(event.target.value))}
+            <Select
+              value={String(slowMode)}
+              onValueChange={(value) => setSlowMode(Number(value))}
             >
-              {slowModeChoices.map((seconds) => (
-                <option key={seconds} value={seconds}>
-                  {slowModeLabel(seconds)}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.slow} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {slowModeChoices.map((seconds) => (
+                  <SelectItem key={seconds} value={String(seconds)}>
+                    {slowModeLabel(seconds)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <JoinSettingsFields
             join={join}
@@ -830,19 +852,24 @@ function ModeratorsCard({
             />
           </Field>
           <Field label="Moderates" htmlFor={ids.space}>
-            <select
-              id={ids.space}
-              className={selectClass}
-              value={spaceId}
-              onChange={(event) => setSpaceId(event.target.value)}
+            <Select
+              value={spaceId || everySpace}
+              onValueChange={(value) =>
+                setSpaceId(value === everySpace ? "" : value)
+              }
             >
-              <option value="">Every space</option>
-              {data.spaces.map((space) => (
-                <option key={space.id} value={space.id}>
-                  {space.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={ids.space} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={everySpace}>Every space</SelectItem>
+                {data.spaces.map((space) => (
+                  <SelectItem key={space.id} value={space.id}>
+                    {space.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
           <Button type="submit" variant="secondary" loading={add.isPending}>
             Add moderator

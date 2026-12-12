@@ -55,6 +55,11 @@ import {
   RadioCards,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   SettingsCard,
   Textarea,
   toast,
@@ -112,7 +117,6 @@ import {
   RecordingField,
   ReplayDialog,
   ScopeChoice,
-  selectClass,
   useRefreshEvents,
 } from "./shared";
 import { EventTickets } from "./tickets";
@@ -549,22 +553,29 @@ function EventEditor({
                     htmlFor={ids.space}
                     hint="Who can read the space sees the event and answers."
                   >
-                    <select
-                      id={ids.space}
-                      className={selectClass}
-                      value={draft.spaceId}
-                      onChange={(change) => set("spaceId", change.target.value)}
+                    <Select
+                      value={draft.spaceId || "__none__"}
+                      onValueChange={(value) =>
+                        set("spaceId", value === "__none__" ? "" : value)
+                      }
                     >
-                      {spaces.length === 0 && (
-                        <option value="">Add a space first</option>
-                      )}
-                      {spaces.map((space) => (
-                        <option key={space.id} value={space.id}>
-                          {space.emoji ? `${space.emoji} ` : ""}
-                          {space.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger id={ids.space} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {spaces.length === 0 && (
+                          <SelectItem value="__none__">
+                            Add a space first
+                          </SelectItem>
+                        )}
+                        {spaces.map((space) => (
+                          <SelectItem key={space.id} value={space.id}>
+                            {space.emoji ? `${space.emoji} ` : ""}
+                            {space.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                 ) : null}
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -691,20 +702,21 @@ function EventEditor({
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="Time zone" htmlFor={ids.zone}>
-                    <select
-                      id={ids.zone}
-                      className={selectClass}
+                    <Select
                       value={draft.timeZone}
-                      onChange={(change) =>
-                        set("timeZone", change.target.value)
-                      }
+                      onValueChange={(value) => set("timeZone", value)}
                     >
-                      {zones.map((zone) => (
-                        <option key={zone} value={zone}>
-                          {zone.replace(/_/g, " ")}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger id={ids.zone} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {zones.map((zone) => (
+                          <SelectItem key={zone} value={zone}>
+                            {zone.replace(/_/g, " ")}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                   <Field
                     label="Doors open"
@@ -735,21 +747,27 @@ function EventEditor({
                         : undefined
                     }
                   >
-                    <select
-                      id={ids.repeat}
-                      className={selectClass}
-                      value={draft.repeat}
-                      onChange={(change) =>
-                        set("repeat", change.target.value as EventRepeat | "")
+                    <Select
+                      value={draft.repeat || "__none__"}
+                      onValueChange={(value) =>
+                        set(
+                          "repeat",
+                          value === "__none__" ? "" : (value as EventRepeat),
+                        )
                       }
                     >
-                      <option value="">Doesn't repeat</option>
-                      {eventRepeats.map((every) => (
-                        <option key={every} value={every}>
-                          {eventRepeatLabels[every]}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger id={ids.repeat} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">Doesn't repeat</SelectItem>
+                        {eventRepeats.map((every) => (
+                          <SelectItem key={every} value={every}>
+                            {eventRepeatLabels[every]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                 )}
                 {(draft.repeat && !event) || following ? (
@@ -776,20 +794,21 @@ function EventEditor({
 
               <SettingsCard title="Where">
                 <Field label="Place" htmlFor={ids.place}>
-                  <select
-                    id={ids.place}
-                    className={selectClass}
+                  <Select
                     value={draft.place}
-                    onChange={(change) =>
-                      set("place", change.target.value as EventPlace)
-                    }
+                    onValueChange={(value) => set("place", value as EventPlace)}
                   >
-                    {eventPlaces.map((place) => (
-                      <option key={place} value={place}>
-                        {eventPlaceLabels[place]}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger id={ids.place} className="w-full min-w-0">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {eventPlaces.map((place) => (
+                        <SelectItem key={place} value={place}>
+                          {eventPlaceLabels[place]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </Field>
                 {placeHasVenue(draft.place) && (
                   <>
@@ -989,19 +1008,24 @@ function EventEditor({
                     optional
                     hint="Shown in the community, and they can start the live room."
                   >
-                    <select
-                      id={ids.host}
-                      className={selectClass}
-                      value={draft.hostId}
-                      onChange={(change) => set("hostId", change.target.value)}
+                    <Select
+                      value={draft.hostId || "__none__"}
+                      onValueChange={(value) =>
+                        set("hostId", value === "__none__" ? "" : value)
+                      }
                     >
-                      <option value="">No host shown</option>
-                      {data.hosts.map((host) => (
-                        <option key={host.id} value={host.id}>
-                          {host.name}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger id={ids.host} className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">No host shown</SelectItem>
+                        {data.hosts.map((host) => (
+                          <SelectItem key={host.id} value={host.id}>
+                            {host.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </Field>
                 )}
               </SettingsCard>

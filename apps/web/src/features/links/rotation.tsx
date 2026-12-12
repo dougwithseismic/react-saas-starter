@@ -22,22 +22,18 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
   Segmented,
   SegmentedItem,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, Trophy, X } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { post } from "../../lib/api";
 import { GoalBuilder } from "../experiments/goal-builder";
 import { count, percent } from "../experiments/queries";
@@ -122,8 +118,103 @@ function Results({
     onError: (error) => toast.error(error.message),
   });
   const data = results.data;
+  const revenue = data?.reward === "revenue";
+  type ArmRow = NonNullable<typeof data>["arms"][number];
+  const columns = useMemo(() => {
+    const col = createDataTableColumnHelper<ArmRow>();
+    const base = [
+      col.accessor("key", {
+        header: "Destination",
+        cell: ({ row }) => {
+          const arm = row.original;
+          return (
+            <span className="flex min-w-0 max-w-56 items-center gap-1.5">
+              <span className="shrink-0 font-[550] text-foreground">
+                {letter(arm.key)}
+              </span>
+              <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+                {named(arm.destination)}
+              </span>
+              {data?.winner === arm.key && (
+                <Trophy
+                  aria-label="Winner"
+                  className="size-3.5 shrink-0 text-(--fr-success)"
+                />
+              )}
+            </span>
+          );
+        },
+      }),
+      col.accessor("visitors", {
+        header: () => <span className="block text-right">Visitors</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      col.accessor((arm) => (revenue ? arm.revenuePerVisitor : arm.rate), {
+        id: "goal",
+        header: () => (
+          <span className="block text-right">
+            {revenue ? "Per visitor" : "Reached goal"}
+          </span>
+        ),
+        cell: ({ row }) => {
+          const arm = row.original;
+          return (
+            <span className="block text-right tabular-nums">
+              {revenue
+                ? data?.currency
+                  ? formatPrice(
+                      Math.round(arm.revenuePerVisitor),
+                      data.currency,
+                    )
+                  : "—"
+                : `${count(arm.conversions)} · ${percent(arm.rate)}`}
+            </span>
+          );
+        },
+      }),
+      col.accessor("best", {
+        header: () => <span className="block text-right">Chance best</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {percent(info.getValue(), 0)}
+          </span>
+        ),
+      }),
+      col.accessor("share", {
+        header: () => <span className="block text-right">Share now</span>,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {percent(info.getValue(), 0)}
+          </span>
+        ),
+      }),
+    ];
+    if (readOnly) return base;
+    return [
+      ...base,
+      col.display({
+        id: "actions",
+        header: () => <span className="sr-only">Send everyone</span>,
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setPicking(row.original)}
+            >
+              Send everyone
+            </Button>
+          </div>
+        ),
+      }),
+    ];
+  }, [data?.currency, data?.winner, readOnly, revenue]);
   if (!data?.on || data.arms.length === 0) return null;
-  const revenue = data.reward === "revenue";
   const short = data.arms.filter(
     (arm) => arm.weight > 0 && arm.visitors < data.minVisitors,
   ).length;
@@ -142,83 +233,15 @@ function Results({
             : ""}
         </span>
       </span>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Destination</TableHead>
-              <TableHead className="text-right">Visitors</TableHead>
-              <TableHead className="text-right">
-                {revenue ? "Per visitor" : "Reached goal"}
-              </TableHead>
-              <TableHead className="text-right max-sm:hidden">
-                Chance best
-              </TableHead>
-              <TableHead className="text-right max-sm:hidden">
-                Share now
-              </TableHead>
-              {!readOnly && (
-                <TableHead>
-                  <span className="sr-only">Send everyone</span>
-                </TableHead>
-              )}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.arms.map((arm) => (
-              <TableRow key={arm.key}>
-                <TableCell className="max-w-56">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="shrink-0 font-[550] text-foreground">
-                      {letter(arm.key)}
-                    </span>
-                    <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-                      {named(arm.destination)}
-                    </span>
-                    {data.winner === arm.key && (
-                      <Trophy
-                        aria-label="Winner"
-                        className="size-3.5 shrink-0 text-(--fr-success)"
-                      />
-                    )}
-                  </span>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(arm.visitors)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {revenue
-                    ? data.currency
-                      ? formatPrice(
-                          Math.round(arm.revenuePerVisitor),
-                          data.currency,
-                        )
-                      : "—"
-                    : `${count(arm.conversions)} · ${percent(arm.rate)}`}
-                </TableCell>
-                <TableCell className="text-right tabular-nums max-sm:hidden">
-                  {percent(arm.best, 0)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums max-sm:hidden">
-                  {percent(arm.share, 0)}
-                </TableCell>
-                {!readOnly && (
-                  <TableCell className="text-right">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setPicking(arm)}
-                    >
-                      Send everyone
-                    </Button>
-                  </TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <DataTable
+        data={data.arms}
+        columns={columns}
+        getRowId={(arm) => arm.key}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Link rotation results"
+      />
       <span className="text-(--fr-text-muted)" aria-live="polite">
         {verdict}
       </span>

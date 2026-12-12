@@ -25,10 +25,20 @@ import {
   type UpdateGroup,
   updateGroupSchema,
 } from "@repo/contracts";
-import { Button, ConfirmAction, Feedback, Panel } from "@repo/ui";
+import {
+  Button,
+  ConfirmAction,
+  Feedback,
+  Panel,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useId, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import {
@@ -120,9 +130,13 @@ export function GroupForm({
   submitLabel: string;
   onSubmit: (input: CreateGroup | UpdateGroup) => void;
 }) {
+  const applicationsId = useId();
   const [ownRate, setOwnRate] = useState(Boolean(group?.rate));
   const [ownCookie, setOwnCookie] = useState(group?.cookieDays != null);
   const [codes, setCodes] = useState(Boolean(group?.couponDiscount));
+  const [applications, setApplications] = useState<GroupApplicationMode>(
+    group?.applications ?? "review",
+  );
   const [error, setError] = useState("");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -150,7 +164,7 @@ export function GroupForm({
           }
         : null,
       cookieDays: ownCookie ? Number(text("cookieDays")) : null,
-      applications: text("applications") as GroupApplicationMode,
+      applications,
       landingPath: text("landingPath"),
       maxLinks: Number(text("maxLinks")),
       couponDiscount: codes
@@ -349,19 +363,27 @@ export function GroupForm({
         )}
       </fieldset>
       <div className="grid grid-cols-3 gap-3 max-md:grid-cols-1">
-        <label>
-          How people join
-          <select
+        <div className="grid gap-1">
+          <label htmlFor={applicationsId}>How people join</label>
+          <Select
             name="applications"
-            defaultValue={group?.applications ?? "review"}
+            value={applications}
+            onValueChange={(value) =>
+              setApplications(value as GroupApplicationMode)
+            }
           >
-            {groupApplicationModes.map((mode) => (
-              <option key={mode} value={mode}>
-                {applicationModeLabels[mode]}
-              </option>
-            ))}
-          </select>
-        </label>
+            <SelectTrigger id={applicationsId} className="w-full min-w-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {groupApplicationModes.map((mode) => (
+                <SelectItem key={mode} value={mode}>
+                  {applicationModeLabels[mode]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <label>
           Main link lands on
           <input

@@ -21,14 +21,10 @@ import {
 import {
   Alert,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -96,6 +92,27 @@ export function importLines(result: SupportImportResult): string[] {
   return lines;
 }
 
+const badRowCol =
+  createDataTableColumnHelper<SupportImportResult["bad"][number]>();
+const badRowColumns = [
+  badRowCol.accessor("line", {
+    header: "Line",
+    cell: (info) => (
+      <span className="text-muted-foreground tabular-nums">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  badRowCol.accessor("reason", {
+    header: "Why",
+    cell: (info) => (
+      <span className="whitespace-normal">
+        {supportImportReasonWords[info.getValue()]}
+      </span>
+    ),
+  }),
+];
+
 function BadRows({ result }: { result: SupportImportResult }) {
   if (result.badRows === 0) return null;
   const more = result.badRows - result.bad.length;
@@ -104,26 +121,15 @@ function BadRows({ result }: { result: SupportImportResult }) {
       <h3 className="font-[550] text-foreground">
         {plural(result.badRows, "row", "rows")} can't be used
       </h3>
-      <Table aria-label="Rows that can't be used">
-        <TableHeader>
-          <TableRow>
-            <TableHead className="w-14">Line</TableHead>
-            <TableHead>Why</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {result.bad.map((row) => (
-            <TableRow key={row.line}>
-              <TableCell className="text-muted-foreground tabular-nums">
-                {row.line}
-              </TableCell>
-              <TableCell className="whitespace-normal">
-                {supportImportReasonWords[row.reason]}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={result.bad}
+        columns={badRowColumns}
+        getRowId={(row) => String(row.line)}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Rows that can't be used"
+      />
       {more > 0 && (
         <p className="text-[11px] text-muted-foreground">
           And {plural(more, "more row", "more rows")}, counted above.
