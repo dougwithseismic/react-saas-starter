@@ -24,13 +24,9 @@ import {
   ChanceMeter,
   ChartLegend,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   seriesColor,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
@@ -48,7 +44,7 @@ import {
 } from "../video/curve";
 import { lengthOr, playFrom, useMediaState } from "../video/media-state";
 import { adminVideoOptions, adminVideosOptions } from "../video/queries";
-import { ClickableRow, EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 import { VideoPreview } from "./video-preview";
 
 const nameOf = (video: VideoSummary) =>
@@ -63,21 +59,75 @@ const legend = [
   { id: "skipped", name: "Skipped", index: series.skipped },
 ];
 
-function Heads() {
-  return (
-    <TableHeader>
-      <TableRow>
-        <TableHead className="w-full">Video</TableHead>
-        <TableHead className="text-right">Views</TableHead>
-        <TableHead className="text-right max-md:hidden">Viewers</TableHead>
-        <TableHead className="text-right">Avg watched</TableHead>
-        <TableHead className="text-right max-md:hidden">Depth</TableHead>
-        <TableHead className="text-right">Finish</TableHead>
-        <TableHead className="text-right max-md:hidden">Skip ahead</TableHead>
-      </TableRow>
-    </TableHeader>
-  );
-}
+const videoCol = createDataTableColumnHelper<VideoSummary>();
+
+const videoColumns = [
+  videoCol.accessor((row) => nameOf(row), {
+    id: "video",
+    header: "Video",
+    cell: ({ row }) => {
+      const item = row.original;
+      return (
+        <span className="text-foreground">
+          {nameOf(item)}
+          <span className="text-(--fr-text-muted)">
+            {" "}
+            · {videoKeyProviders[item.provider]}
+            {item.duration ? ` · ${videoClock(item.duration)}` : ""}
+          </span>
+        </span>
+      );
+    },
+  }),
+  videoCol.accessor("views", {
+    header: "Views",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  videoCol.accessor("viewers", {
+    header: "Viewers",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  videoCol.accessor("averageWatched", {
+    header: "Avg watched",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {videoClock(info.getValue())}
+      </span>
+    ),
+  }),
+  videoCol.accessor("averageDepth", {
+    header: "Depth",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {percent(info.getValue())}
+      </span>
+    ),
+  }),
+  videoCol.accessor("completion", {
+    header: "Finish",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {percent(info.getValue())}
+      </span>
+    ),
+  }),
+  videoCol.accessor("skipRate", {
+    header: "Skip ahead",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {percent(info.getValue())}
+      </span>
+    ),
+  }),
+];
 
 /** A time in the notes: plays the video from there. */
 function At({
@@ -434,58 +484,30 @@ export function VideosView({
         Depth is the furthest point reached by playing, never by skipping;
         admins' own plays aren't counted. Choose one for its curves.
       </p>
-      <section aria-label="Videos" className="mt-3 border-border border-t">
-        <Table>
-          <Heads />
-          <TableBody>
-            {data.videos.length === 0 ? (
-              <EmptyRow columns={7}>
-                No video played in this window yet. Plays of a Video block on a
-                live page count here.
-              </EmptyRow>
-            ) : (
-              data.videos.map((row) => (
-                <ClickableRow
-                  key={row.video}
-                  aria-selected={video === row.video}
-                  className={
-                    video === row.video ? "bg-(--fr-hover)" : undefined
-                  }
-                  onActivate={() =>
-                    onVideo(video === row.video ? undefined : row.video)
-                  }
-                >
-                  <TableCell className="max-w-0 truncate text-foreground max-sm:whitespace-normal">
-                    {nameOf(row)}
-                    <span className="text-(--fr-text-muted)">
-                      {" "}
-                      · {videoKeyProviders[row.provider]}
-                      {row.duration ? ` · ${videoClock(row.duration)}` : ""}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(row.views)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {count(row.viewers)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {videoClock(row.averageWatched)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {percent(row.averageDepth)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {percent(row.completion)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {percent(row.skipRate)}
-                  </TableCell>
-                </ClickableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      <section
+        aria-label="Videos"
+        className="mt-3 border-border border-t px-5 py-4"
+      >
+        <DataTable
+          data={data.videos}
+          columns={videoColumns}
+          getRowId={(row) => row.video}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Videos"
+          searchPlaceholder="Search videos…"
+          searchLabel="Search videos"
+          globalFilterFn={(row, query) =>
+            nameOf(row).toLowerCase().includes(query) ||
+            videoKeyProviders[row.provider].toLowerCase().includes(query)
+          }
+          onRowClick={(row) =>
+            onVideo(video === row.video ? undefined : row.video)
+          }
+          isRowSelected={(row) => video === row.video}
+          emptyState="No video played in this window yet. Plays of a Video block on a live page count here."
+        />
       </section>
       {video && (
         <section

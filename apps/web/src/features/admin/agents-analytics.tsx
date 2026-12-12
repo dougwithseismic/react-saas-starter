@@ -31,17 +31,18 @@ import {
   Badge,
   Button,
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   Feedback,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Sparkline,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import {
@@ -52,7 +53,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import {
@@ -73,14 +74,7 @@ import {
 import { Intents, Missing, type Navigate } from "./agents-intents";
 import { SampleActivityNotice } from "./agents-samples";
 import { AgentsTabs, Connection, when } from "./agents-shared";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  SelectableRow,
-  Tile,
-} from "./list";
+import { Fact, Inspector, ListToolbar, Tile } from "./list";
 import {
   type AgentAnalyticsSearch,
   agentAnalyticsViews,
@@ -346,33 +340,31 @@ function Overview({
 
 // -------------------------------------------------------------------- Tools
 
-/**
- * A row that opens its drawer, or a plain one for "(other)": the names past
- * the busiest 100, added up, which have no drawer.
- */
-function UsageRow({
-  other,
-  selected = false,
-  onSelect,
-  children,
-}: {
-  other: boolean;
-  selected?: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}) {
-  if (other) return <TableRow>{children}</TableRow>;
-  return (
-    <SelectableRow selected={selected} onSelect={onSelect}>
-      {children}
-    </SelectableRow>
-  );
-}
 const otherBadge = (
   <Badge variant="outline" title="Names past the busiest 100, added up">
     Added up
   </Badge>
 );
+
+const toolCol = createDataTableColumnHelper<McpToolUsage>();
+const clientCol = createDataTableColumnHelper<McpClientUsage>();
+const sessionCol = createDataTableColumnHelper<McpSession>();
+
+/** Sync row accessibility state (`aria-selected` for Inspector focus return,
+ *  and non-focusable `(other)` summary rows) onto the rendered `<tr>`. */
+function syncRowAttrs(
+  node: HTMLElement | null,
+  { selected = false, other = false }: { selected?: boolean; other?: boolean },
+) {
+  const tr = node?.closest("tr");
+  if (!tr) return;
+  if (other) {
+    tr.removeAttribute("tabindex");
+    tr.classList.remove("cursor-pointer");
+  }
+  if (selected) tr.setAttribute("aria-selected", "true");
+  else tr.removeAttribute("aria-selected");
+}
 
 const sorts: Record<
   McpToolSort | "calls",
@@ -398,87 +390,133 @@ function ToolsTable({
   compact?: boolean;
   onSelect: (tool: string) => void;
 }) {
-  const wide = compact ? "hidden" : "";
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Tool</TableHead>
-          <TableHead className="text-right">Calls</TableHead>
-          <TableHead className="text-right">Error rate</TableHead>
-          <TableHead className={`text-right max-md:hidden ${wide}`}>
-            p50
-          </TableHead>
-          <TableHead className="text-right">p95</TableHead>
-          <TableHead className={`max-xl:hidden ${wide}`}>Top harness</TableHead>
-          <TableHead className={`max-lg:hidden ${wide}`}>Last error</TableHead>
-          <TableHead className={`w-24 max-md:hidden ${wide}`}>Trend</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {tools.length === 0 && (
-          <EmptyRow columns={8}>No calls in this range.</EmptyRow>
-        )}
-        {tools.map((tool) => (
-          <UsageRow
-            key={tool.tool}
-            other={tool.tool === mcpOtherName}
-            selected={selected === tool.tool}
-            onSelect={() => onSelect(tool.tool)}
-          >
-            <TableCell className="max-w-[220px] max-sm:max-w-[150px]">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <code className="truncate font-mono text-[11px] text-foreground">
-                  {tool.tool}
-                </code>
-                {tool.tool === mcpOtherName
-                  ? otherBadge
-                  : !tool.known && <Badge variant="outline">Not a tool</Badge>}
+  const columns = useMemo(() => {
+    const base = [
+      toolCol.accessor("tool", {
+        header: "Tool",
+        cell: ({ row }) => {
+          const tool = row.original;
+          const isOther = tool.tool === mcpOtherName;
+          return (
+            <span
+              ref={(node) =>
+                syncRowAttrs(node, {
+                  selected: selected === tool.tool,
+                  other: isOther,
+                })
+              }
+              className="flex min-w-0 items-center gap-1.5"
+            >
+              <code className="truncate font-mono text-[11px] text-foreground">
+                {tool.tool}
+              </code>
+              {isOther
+                ? otherBadge
+                : !tool.known && <Badge variant="outline">Not a tool</Badge>}
+            </span>
+          );
+        },
+      }),
+      toolCol.accessor("calls", {
+        header: "Calls",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      toolCol.accessor("errorRate", {
+        header: "Error rate",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {row.original.errors ? rate(row.original) : "—"}
+          </span>
+        ),
+      }),
+    ];
+    const p95 = toolCol.accessor((row) => row.p95Ms ?? -1, {
+      id: "p95Ms",
+      header: "p95",
+      cell: ({ row }) => (
+        <span className="block text-right tabular-nums">
+          {duration(row.original.p95Ms)}
+        </span>
+      ),
+    });
+    if (compact) return [...base, p95];
+    return [
+      ...base,
+      toolCol.accessor((row) => row.p50Ms ?? -1, {
+        id: "p50Ms",
+        header: "p50",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {duration(row.original.p50Ms)}
+          </span>
+        ),
+      }),
+      p95,
+      toolCol.accessor((row) => row.topHarness ?? "", {
+        id: "topHarness",
+        header: "Top harness",
+        cell: ({ row }) => row.original.topHarness ?? "—",
+      }),
+      toolCol.accessor((row) => row.lastError?.at ?? "", {
+        id: "lastError",
+        header: "Last error",
+        cell: ({ row }) => {
+          const lastError = row.original.lastError;
+          return lastError ? (
+            <span title={lastError.message ?? undefined}>
+              {mcpErrorTypeLabels[lastError.type]} ·{" "}
+              <span className="text-(--fr-text-muted)">
+                {when(lastError.at)}
               </span>
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(tool.calls)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {tool.errors ? rate(tool) : "—"}
-            </TableCell>
-            <TableCell
-              className={`text-right tabular-nums max-md:hidden ${wide}`}
-            >
-              {duration(tool.p50Ms)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {duration(tool.p95Ms)}
-            </TableCell>
-            <TableCell className={`max-xl:hidden ${wide}`}>
-              {tool.topHarness ?? "—"}
-            </TableCell>
-            <TableCell
-              className={`max-w-[260px] truncate max-lg:hidden ${wide}`}
-            >
-              {tool.lastError ? (
-                <span title={tool.lastError.message ?? undefined}>
-                  {mcpErrorTypeLabels[tool.lastError.type]} ·{" "}
-                  <span className="text-(--fr-text-muted)">
-                    {when(tool.lastError.at)}
-                  </span>
-                </span>
-              ) : (
-                <span className="text-(--fr-text-muted)">None</span>
-              )}
-            </TableCell>
-            <TableCell className={`max-md:hidden ${wide}`}>
-              <Sparkline
-                label={`${tool.tool}'s calls over the range`}
-                values={tool.series}
-                height={20}
-                partial
-              />
-            </TableCell>
-          </UsageRow>
-        ))}
-      </TableBody>
-    </Table>
+            </span>
+          ) : (
+            <span className="text-(--fr-text-muted)">None</span>
+          );
+        },
+      }),
+      toolCol.display({
+        id: "trend",
+        header: "Trend",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="w-20">
+            <Sparkline
+              label={`${row.original.tool}'s calls over the range`}
+              values={row.original.series}
+              height={20}
+              partial
+            />
+          </div>
+        ),
+      }),
+    ];
+  }, [compact, selected]);
+
+  return (
+    <DataTable
+      data={tools}
+      columns={columns}
+      getRowId={(row) => row.tool}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Tools"
+      searchPlaceholder={compact ? undefined : "Search tools…"}
+      searchLabel="Search tools"
+      globalFilterFn={(row, query) =>
+        row.tool.toLowerCase().includes(query) ||
+        (row.topHarness ?? "").toLowerCase().includes(query)
+      }
+      onRowClick={(row) => {
+        if (row.tool !== mcpOtherName) onSelect(row.tool);
+      }}
+      isRowSelected={(row) => selected === row.tool}
+      emptyState="No calls in this range."
+    />
   );
 }
 
@@ -492,8 +530,12 @@ function Tools({
   navigate: Navigate;
 }) {
   const sort = search.sort ?? "calls";
-  const tools = [...usage.tools].sort(
-    (a, b) => sorts[sort].order(a, b) || a.tool.localeCompare(b.tool),
+  const tools = useMemo(
+    () =>
+      [...usage.tools].sort(
+        (a, b) => sorts[sort].order(a, b) || a.tool.localeCompare(b.tool),
+      ),
+    [usage.tools, sort],
   );
   return (
     <section aria-label="Tools">
@@ -523,11 +565,13 @@ function Tools({
           ))}
         </Segmented>
       </div>
-      <ToolsTable
-        tools={tools}
-        selected={search.tool}
-        onSelect={(tool) => navigate((prev) => ({ ...prev, tool }))}
-      />
+      <div className="px-5 pb-5">
+        <ToolsTable
+          tools={tools}
+          selected={search.tool}
+          onSelect={(tool) => navigate((prev) => ({ ...prev, tool }))}
+        />
+      </div>
     </section>
   );
 }
@@ -739,24 +783,69 @@ function ClientsTable({
   compact?: boolean;
   onSelect: (harness: string) => void;
 }) {
-  const wide = compact ? "hidden" : "";
   // Listings are counted by UTC day, so from the start of `from`'s.
   const since = from.endsWith("T00:00:00.000Z")
     ? ""
     : ` since ${shortDay(from.slice(0, 10))}`;
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Harness</TableHead>
-          <TableHead className="max-sm:hidden">Version</TableHead>
-          <TableHead className="text-right">Calls</TableHead>
-          <TableHead className="text-right">Error rate</TableHead>
-          <TableHead className={`text-right max-md:hidden ${wide}`}>
-            p95
-          </TableHead>
-          <TableHead
-            className={`text-right max-lg:hidden ${wide}`}
+  const columns = useMemo(() => {
+    const base = [
+      clientCol.accessor("harness", {
+        header: "Harness",
+        cell: ({ row }) => {
+          const client = row.original;
+          const isOther = client.harness === mcpOtherName;
+          return (
+            <span
+              ref={(node) => syncRowAttrs(node, { other: isOther })}
+              className="text-foreground"
+            >
+              {client.harness}
+              {isOther && <> {otherBadge}</>}
+            </span>
+          );
+        },
+      }),
+      clientCol.accessor((row) => row.clientVersion ?? "", {
+        id: "clientVersion",
+        header: "Version",
+        cell: ({ row }) => (
+          <span className="font-mono text-[11px]">
+            {row.original.clientVersion ?? "—"}
+          </span>
+        ),
+      }),
+      clientCol.accessor("calls", {
+        header: "Calls",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      clientCol.accessor("errorRate", {
+        header: "Error rate",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {row.original.errors ? rate(row.original) : "—"}
+          </span>
+        ),
+      }),
+    ];
+    if (compact) return base;
+    return [
+      ...base,
+      clientCol.accessor((row) => row.p95Ms ?? -1, {
+        id: "p95Ms",
+        header: "p95",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {duration(row.original.p95Ms)}
+          </span>
+        ),
+      }),
+      clientCol.accessor("lists", {
+        header: () => (
+          <span
             title={
               since
                 ? "tools/list, server/discover and initialize, counted per UTC day"
@@ -764,67 +853,60 @@ function ClientsTable({
             }
           >
             Listings{since}
-          </TableHead>
-          <TableHead className={`max-xl:hidden ${wide}`}>
-            Fails most on
-          </TableHead>
-          <TableHead className={`max-md:hidden ${wide}`}>Last seen</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {clients.length === 0 && (
-          <EmptyRow columns={8}>No clients in this range.</EmptyRow>
-        )}
-        {clients.map((client) => (
-          <UsageRow
-            key={`${client.harness}\n${client.clientVersion ?? ""}`}
-            other={client.harness === mcpOtherName}
-            onSelect={() => onSelect(client.harness)}
-          >
-            <TableCell className="max-w-[200px] truncate text-foreground">
-              {client.harness}
-              {client.harness === mcpOtherName && <> {otherBadge}</>}
-            </TableCell>
-            <TableCell className="font-mono text-[11px] max-sm:hidden">
-              {client.clientVersion ?? "—"}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(client.calls)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {client.errors ? rate(client) : "—"}
-            </TableCell>
-            <TableCell
-              className={`text-right tabular-nums max-md:hidden ${wide}`}
-            >
-              {duration(client.p95Ms)}
-            </TableCell>
-            <TableCell
-              className={`text-right tabular-nums max-lg:hidden ${wide}`}
-            >
-              {count(client.lists)}
-            </TableCell>
-            <TableCell className={`max-xl:hidden ${wide}`}>
-              {client.failingTool ? (
-                <span>
-                  <code className="font-mono text-[11px]">
-                    {client.failingTool.tool}
-                  </code>{" "}
-                  <span className="text-(--fr-text-muted) tabular-nums">
-                    ({count(client.failingTool.errors)})
-                  </span>
-                </span>
-              ) : (
-                <span className="text-(--fr-text-muted)">—</span>
-              )}
-            </TableCell>
-            <TableCell className={`tabular-nums max-md:hidden ${wide}`}>
-              {when(client.lastSeen)}
-            </TableCell>
-          </UsageRow>
-        ))}
-      </TableBody>
-    </Table>
+          </span>
+        ),
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      clientCol.accessor((row) => row.failingTool?.errors ?? 0, {
+        id: "failingTool",
+        header: "Fails most on",
+        cell: ({ row }) => {
+          const failing = row.original.failingTool;
+          return failing ? (
+            <span>
+              <code className="font-mono text-[11px]">{failing.tool}</code>{" "}
+              <span className="text-(--fr-text-muted) tabular-nums">
+                ({count(failing.errors)})
+              </span>
+            </span>
+          ) : (
+            <span className="text-(--fr-text-muted)">—</span>
+          );
+        },
+      }),
+      clientCol.accessor("lastSeen", {
+        header: "Last seen",
+        cell: (info) => (
+          <span className="tabular-nums">{when(info.getValue())}</span>
+        ),
+      }),
+    ];
+  }, [compact, since]);
+
+  return (
+    <DataTable
+      data={clients}
+      columns={columns}
+      getRowId={(row) => `${row.harness}\n${row.clientVersion ?? ""}`}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Clients"
+      searchPlaceholder={compact ? undefined : "Search clients…"}
+      searchLabel="Search clients"
+      globalFilterFn={(row, query) =>
+        row.harness.toLowerCase().includes(query) ||
+        (row.clientVersion ?? "").toLowerCase().includes(query)
+      }
+      onRowClick={(row) => {
+        if (row.harness !== mcpOtherName) onSelect(row.harness);
+      }}
+      emptyState="No clients in this range."
+    />
   );
 }
 
@@ -852,6 +934,98 @@ function Sessions({
   search: AgentAnalyticsSearch;
   navigate: Navigate;
 }) {
+  const columns = useMemo(
+    () => [
+      sessionCol.accessor("endedAt", {
+        header: "Last call",
+        cell: ({ row }) => (
+          <span
+            ref={(node) =>
+              syncRowAttrs(node, {
+                selected: search.session === row.original.key,
+              })
+            }
+            className="whitespace-nowrap tabular-nums"
+          >
+            {when(row.original.endedAt)}
+          </span>
+        ),
+      }),
+      sessionCol.accessor((row) => row.harness ?? "Unknown", {
+        id: "harness",
+        header: "Harness",
+        cell: ({ row }) => (
+          <span>
+            {row.original.harness ?? "Unknown"}
+            {row.original.clientVersion && (
+              <span className="text-(--fr-text-muted)">
+                {" "}
+                {row.original.clientVersion}
+              </span>
+            )}
+          </span>
+        ),
+      }),
+      sessionCol.accessor((row) => callerOf(row), {
+        id: "caller",
+        header: "Caller",
+        cell: (info) => info.getValue(),
+      }),
+      sessionCol.accessor((row) => row.intent ?? "", {
+        id: "intent",
+        header: "Intent",
+        cell: ({ row }) =>
+          row.original.intent ? (
+            <span
+              className="block max-w-64 truncate"
+              title={row.original.intent}
+            >
+              {row.original.intent}
+            </span>
+          ) : (
+            <span className="text-(--fr-text-muted)">—</span>
+          ),
+      }),
+      sessionCol.accessor("calls", {
+        header: "Calls",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      sessionCol.accessor("errors", {
+        header: "Errors",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue() ? count(info.getValue()) : "—"}
+          </span>
+        ),
+      }),
+      sessionCol.accessor((row) => row.tools.join(", "), {
+        id: "tools",
+        header: "Tools",
+        cell: (info) => (
+          <span className="block max-w-56 truncate font-mono text-[11px]">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      sessionCol.accessor(
+        (row) => Date.parse(row.endedAt) - Date.parse(row.startedAt),
+        {
+          id: "length",
+          header: "Length",
+          cell: ({ row }) => (
+            <span className="block text-right whitespace-nowrap tabular-nums">
+              {lengthOf(row.original)}
+            </span>
+          ),
+        },
+      ),
+    ],
+    [search.session],
+  );
   if (sessions.isError)
     return (
       <div className="p-5">
@@ -891,70 +1065,30 @@ function Sessions({
           </Badge>
         )}
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Last call</TableHead>
-            <TableHead>Harness</TableHead>
-            <TableHead className="max-md:hidden">Caller</TableHead>
-            <TableHead className="max-lg:hidden">Intent</TableHead>
-            <TableHead className="text-right">Calls</TableHead>
-            <TableHead className="text-right max-sm:hidden">Errors</TableHead>
-            <TableHead className="max-xl:hidden">Tools</TableHead>
-            <TableHead className="text-right max-md:hidden">Length</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {sessions.data.sessions.length === 0 && (
-            <EmptyRow columns={8}>No agent sessions in this range.</EmptyRow>
-          )}
-          {sessions.data.sessions.map((session) => (
-            <SelectableRow
-              key={session.key}
-              selected={search.session === session.key}
-              onSelect={() =>
-                navigate((prev) => ({ ...prev, session: session.key }))
-              }
-            >
-              <TableCell className="tabular-nums">
-                {when(session.endedAt)}
-              </TableCell>
-              <TableCell className="max-w-[180px] truncate">
-                {session.harness ?? "Unknown"}
-                {session.clientVersion && (
-                  <span className="text-(--fr-text-muted)">
-                    {" "}
-                    {session.clientVersion}
-                  </span>
-                )}
-              </TableCell>
-              <TableCell className="max-w-[220px] truncate max-md:hidden">
-                {callerOf(session)}
-              </TableCell>
-              <TableCell
-                className="max-w-[260px] truncate max-lg:hidden"
-                title={session.intent ?? undefined}
-              >
-                {session.intent ?? (
-                  <span className="text-(--fr-text-muted)">—</span>
-                )}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(session.calls)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {session.errors ? count(session.errors) : "—"}
-              </TableCell>
-              <TableCell className="max-w-[220px] truncate font-mono text-[11px] max-xl:hidden">
-                {session.tools.join(", ")}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-md:hidden">
-                {lengthOf(session)}
-              </TableCell>
-            </SelectableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="px-5 pb-5">
+        <DataTable
+          data={sessions.data.sessions}
+          columns={columns}
+          getRowId={(row) => row.key}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Sessions"
+          searchPlaceholder="Search harness, caller, intent or tool…"
+          searchLabel="Search sessions"
+          globalFilterFn={(row, query) =>
+            (row.harness ?? "Unknown").toLowerCase().includes(query) ||
+            callerOf(row).toLowerCase().includes(query) ||
+            (row.intent ?? "").toLowerCase().includes(query) ||
+            row.tools.some((tool) => tool.toLowerCase().includes(query))
+          }
+          onRowClick={(row) =>
+            navigate((prev) => ({ ...prev, session: row.key }))
+          }
+          isRowSelected={(row) => search.session === row.key}
+          emptyState="No agent sessions in this range."
+        />
+      </div>
     </section>
   );
 }
@@ -1296,24 +1430,30 @@ export default function AdminAgentAnalyticsPage() {
                 </SegmentedItem>
               ))}
             </Segmented>
-            <select
-              aria-label="Harness"
-              className="w-auto min-w-36 max-w-56"
-              value={search.harness ?? ""}
-              onChange={(event) =>
+            <Select
+              value={search.harness ?? "__all__"}
+              onValueChange={(value) =>
                 navigate((prev) => ({
                   ...prev,
-                  harness: event.target.value || undefined,
+                  harness: value === "__all__" ? undefined : value,
                 }))
               }
             >
-              <option value="">Every harness</option>
-              {harnesses.map((harness) => (
-                <option key={harness} value={harness}>
-                  {harness}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                aria-label="Harness"
+                className="h-8 w-auto min-w-36 max-w-56 text-[12px]"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">Every harness</SelectItem>
+                {harnesses.map((harness) => (
+                  <SelectItem key={harness} value={harness}>
+                    {harness}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           {!!data?.sampleCalls && (
             <div className="px-5 pt-4">
@@ -1348,7 +1488,7 @@ export default function AdminAgentAnalyticsPage() {
               {view === "tools" ? (
                 <Tools usage={data} search={search} navigate={navigate} />
               ) : view === "clients" ? (
-                <section aria-label="Clients" className="pt-2.5">
+                <section aria-label="Clients" className="px-5 pt-2.5 pb-5">
                   <ClientsTable
                     from={data.from}
                     clients={data.clients}

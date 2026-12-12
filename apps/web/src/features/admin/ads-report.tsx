@@ -17,16 +17,13 @@ import {
 import {
   Alert,
   Button,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  createDataTableColumnHelper,
+  DataTable,
   TrendChart,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { relativeTime } from "../account/shared";
 import {
@@ -37,7 +34,7 @@ import {
 import { sessionOptions } from "../auth/queries";
 import { count, shortDay } from "../experiments/queries";
 import { CopyButton, money } from "../newsletter/admin/shared";
-import { ClickableRow, EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 
 /** Return on ad spend as people say it: "3.20×". */
 const times = (roas: number | null) =>
@@ -193,47 +190,76 @@ function Daily({ data }: { data: AdReturnsReport }) {
   );
 }
 
-function Cells({ row, currency }: { row: AdResults; currency: string }) {
-  return (
-    <>
-      <TableCell className="text-right tabular-nums">
-        {formatPrice(row.spend, currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-md:hidden">
-        {count(row.clicks)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-sm:hidden">
-        {count(row.sales)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatPrice(row.revenue, currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums text-foreground">
-        {times(row.roas)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-lg:hidden">
-        {times(row.meta.roas)}
-      </TableCell>
-    </>
-  );
-}
+type CampaignRow = AdReturnsReport["campaigns"][number];
+type AdRow = CampaignRow["ads"][number];
 
-function Heads({ first }: { first: string }) {
-  return (
-    <TableHeader>
-      <TableRow>
-        <TableHead>{first}</TableHead>
-        <TableHead className="w-28 text-right max-sm:w-20">Spend</TableHead>
-        <TableHead className="w-20 text-right max-md:hidden">Clicks</TableHead>
-        <TableHead className="w-20 text-right max-sm:hidden">Sales</TableHead>
-        <TableHead className="w-28 text-right max-sm:w-20">Revenue</TableHead>
-        <TableHead className="w-20 text-right max-sm:w-16">ROAS</TableHead>
-        <TableHead className="w-24 text-right max-lg:hidden">
-          Meta's ROAS
-        </TableHead>
-      </TableRow>
-    </TableHeader>
-  );
+function buildAdColumns<T extends AdResults & { name: string }>(
+  first: string,
+  currency: string,
+  renderName: (row: T) => ReactNode,
+) {
+  const col = createDataTableColumnHelper<T>();
+  return [
+    col.accessor((row) => row.name, {
+      id: "name",
+      header: first,
+      cell: ({ row }) => renderName(row.original),
+    }),
+    col.accessor((row) => row.spend, {
+      id: "spend",
+      header: "Spend",
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {formatPrice(info.getValue(), currency)}
+        </span>
+      ),
+    }),
+    col.accessor((row) => row.clicks, {
+      id: "clicks",
+      header: "Clicks",
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {count(info.getValue())}
+        </span>
+      ),
+    }),
+    col.accessor((row) => row.sales, {
+      id: "sales",
+      header: "Sales",
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {count(info.getValue())}
+        </span>
+      ),
+    }),
+    col.accessor((row) => row.revenue, {
+      id: "revenue",
+      header: "Revenue",
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {formatPrice(info.getValue(), currency)}
+        </span>
+      ),
+    }),
+    col.accessor((row) => row.roas ?? -1, {
+      id: "roas",
+      header: "ROAS",
+      cell: ({ row }) => (
+        <span className="block text-right text-foreground tabular-nums">
+          {times(row.original.roas)}
+        </span>
+      ),
+    }),
+    col.accessor((row) => row.meta.roas ?? -1, {
+      id: "metaRoas",
+      header: "Meta's ROAS",
+      cell: ({ row }) => (
+        <span className="block text-right tabular-nums">
+          {times(row.original.meta.roas)}
+        </span>
+      ),
+    }),
+  ];
 }
 
 const campaignKey = (id: string | null) => id ?? "none";
@@ -249,6 +275,26 @@ export function AdsView({
   onCampaign: (campaign: string | undefined) => void;
 }) {
   const report = useQuery(adReturnsOptions(days));
+  const currency = report.data?.currency ?? "GBP";
+  const campaignColumns = useMemo(
+    () =>
+      buildAdColumns<CampaignRow>("Campaign", currency, (row) => (
+        <span className="text-foreground">{row.name}</span>
+      )),
+    [currency],
+  );
+  const adColumns = useMemo(
+    () =>
+      buildAdColumns<AdRow>("Ad", currency, (ad) => (
+        <span>
+          <span className="text-foreground">{ad.name}</span>
+          {ad.adSetName && (
+            <span className="text-(--fr-text-muted)"> · {ad.adSetName}</span>
+          )}
+        </span>
+      )),
+    [currency],
+  );
   if (report.isError)
     return (
       <div className="p-5">
@@ -308,34 +354,31 @@ export function AdsView({
             Most spend first. Choose one for its ads.
           </span>
         </div>
-        <Table>
-          <Heads first="Campaign" />
-          <TableBody>
-            {data.campaigns.length === 0 ? (
-              <EmptyRow columns={7}>
-                {data.setup.connected
-                  ? "No spend or Meta sales in this window yet."
-                  : "Connect your ad account to see spend here."}
-              </EmptyRow>
-            ) : (
-              data.campaigns.map((row) => (
-                <ClickableRow
-                  key={campaignKey(row.id)}
-                  aria-selected={open === row}
-                  className={open === row ? "bg-(--fr-hover)" : undefined}
-                  onActivate={() =>
-                    onCampaign(open === row ? undefined : campaignKey(row.id))
-                  }
-                >
-                  <TableCell className="max-w-0 truncate text-foreground max-sm:whitespace-normal">
-                    {row.name}
-                  </TableCell>
-                  <Cells row={row} currency={data.currency} />
-                </ClickableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <div className="px-5 pb-5">
+          <DataTable
+            data={data.campaigns}
+            columns={campaignColumns}
+            getRowId={(row) => campaignKey(row.id)}
+            dense
+            pageSize={10}
+            hideFooterWhenSinglePage
+            ariaLabel="Campaigns"
+            searchPlaceholder="Search campaigns…"
+            searchLabel="Search campaigns"
+            globalFilterFn={(row, query) =>
+              row.name.toLowerCase().includes(query)
+            }
+            onRowClick={(row) =>
+              onCampaign(open === row ? undefined : campaignKey(row.id))
+            }
+            isRowSelected={(row) => open === row}
+            emptyState={
+              data.setup.connected
+                ? "No spend or Meta sales in this window yet."
+                : "Connect your ad account to see spend here."
+            }
+          />
+        </div>
       </section>
       {open && (
         <section aria-label="Ads" className="border-border border-t">
@@ -345,25 +388,18 @@ export function AdsView({
               Sales name their ad by the visit's utm_content.
             </span>
           </div>
-          <Table>
-            <Heads first="Ad" />
-            <TableBody>
-              {open.ads.map((ad) => (
-                <TableRow key={ad.id ?? "none"}>
-                  <TableCell className="max-w-0 truncate max-sm:whitespace-normal">
-                    <span className="text-foreground">{ad.name}</span>
-                    {ad.adSetName && (
-                      <span className="text-(--fr-text-muted)">
-                        {" "}
-                        · {ad.adSetName}
-                      </span>
-                    )}
-                  </TableCell>
-                  <Cells row={ad} currency={data.currency} />
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <div className="px-5 pb-5">
+            <DataTable
+              data={open.ads}
+              columns={adColumns}
+              getRowId={(row) => row.id ?? "none"}
+              dense
+              pageSize={10}
+              hideFooterWhenSinglePage
+              ariaLabel={`Ads in ${open.name}`}
+              emptyState="No ads recorded for this campaign."
+            />
+          </div>
         </section>
       )}
     </>

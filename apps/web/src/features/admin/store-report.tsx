@@ -11,21 +11,14 @@ import {
   formatPrice,
   type StoreFunnel,
 } from "@repo/contracts";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@repo/ui";
+import { createDataTableColumnHelper, DataTable } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { count, percent } from "../experiments/queries";
 import { storeFunnelOptions } from "../store/order-queries";
 import { Step } from "./content-report";
-import { ClickableRow, EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 
 const share = (part: number, whole: number) =>
   whole ? percent(part / whole, 1) : "—";
@@ -135,55 +128,73 @@ function Bundles({ data }: { data: StoreFunnel }) {
   );
 }
 
+type ProductRow = StoreFunnel["products"][number];
+const productCol = createDataTableColumnHelper<ProductRow>();
+
+const productColumns = [
+  productCol.accessor("title", {
+    header: "Product",
+    cell: (info) => <span className="text-foreground">{info.getValue()}</span>,
+  }),
+  productCol.accessor("views", {
+    header: "Views",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  productCol.accessor("added", {
+    header: "Added",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  productCol.accessor((row) => (row.views ? row.added / row.views : -1), {
+    id: "addRate",
+    header: "Add rate",
+    cell: ({ row }) => (
+      <span className="block text-right tabular-nums">
+        {share(row.original.added, row.original.views)}
+      </span>
+    ),
+  }),
+  productCol.accessor("sold", {
+    header: "Sold",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+];
+
 function Products({ data }: { data: StoreFunnel }) {
   const navigate = useNavigate();
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Product</TableHead>
-          <TableHead className="w-24 text-right">Views</TableHead>
-          <TableHead className="w-24 text-right">Added</TableHead>
-          <TableHead className="w-24 text-right max-sm:hidden">
-            Add rate
-          </TableHead>
-          <TableHead className="w-24 text-right">Sold</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.products.length === 0 ? (
-          <EmptyRow columns={5}>No product views in this window yet.</EmptyRow>
-        ) : (
-          data.products.map((product) => (
-            <ClickableRow
-              key={product.id}
-              onActivate={() =>
-                void navigate({
-                  to: "/admin/store/products/$productId",
-                  params: { productId: product.id },
-                })
-              }
-            >
-              <TableCell className="max-w-0 truncate text-foreground">
-                {product.title}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(product.views)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(product.added)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {share(product.added, product.views)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(product.sold)}
-              </TableCell>
-            </ClickableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-5">
+      <DataTable
+        data={data.products}
+        columns={productColumns}
+        getRowId={(row) => row.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Products"
+        searchPlaceholder="Search products…"
+        searchLabel="Search products"
+        globalFilterFn={(row, query) => row.title.toLowerCase().includes(query)}
+        onRowClick={(product) =>
+          void navigate({
+            to: "/admin/store/products/$productId",
+            params: { productId: product.id },
+          })
+        }
+        emptyState="No product views in this window yet."
+      />
+    </div>
   );
 }
 

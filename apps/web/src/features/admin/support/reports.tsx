@@ -11,6 +11,7 @@ import {
   isReadOnly,
   type SupportReport,
   type SupportReportDays,
+  type SupportReportPerson,
   type SupportReportRatings,
   type SupportReportTimes,
   supportReportDays,
@@ -21,15 +22,11 @@ import {
   Button,
   ChartLegend,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   Metric,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
   type TrendSeries,
 } from "@repo/ui";
@@ -41,7 +38,6 @@ import { sessionOptions } from "../../auth/queries";
 import { DataExportCard } from "../../data-export/card";
 import { count, shortDay } from "../../experiments/queries";
 import { ExportLink } from "../export-link";
-import { EmptyRow } from "../list";
 import {
   supportExportPath,
   supportReportCsvHref,
@@ -147,6 +143,76 @@ function EachDay({ report }: { report: SupportReport }) {
   );
 }
 
+const personCol = createDataTableColumnHelper<SupportReportPerson>();
+
+const personColumns = [
+  personCol.accessor("name", {
+    header: "Name",
+    cell: ({ row }) => {
+      const person = row.original;
+      return (
+        <span
+          ref={(node) => {
+            const tr = node?.closest("tr");
+            if (!tr) return;
+            if (person.agent) tr.dataset.agent = "true";
+            else delete tr.dataset.agent;
+          }}
+          className="flex min-w-0 items-center gap-1.5"
+        >
+          {person.agent && (
+            <Bot aria-hidden className="size-3.5 shrink-0 text-tint" />
+          )}
+          <span className="truncate">{person.name}</span>
+          {person.agent && <Badge variant="tint">Agent</Badge>}
+        </span>
+      );
+    },
+  }),
+  personCol.accessor("conversations", {
+    header: "Conversations",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  personCol.accessor("replies", {
+    header: "Replies",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  personCol.accessor(
+    (row) => row.firstResponseMedian ?? Number.POSITIVE_INFINITY,
+    {
+      id: "firstResponseMedian",
+      header: "Median first response",
+      cell: ({ row }) => (
+        <span className="block text-right tabular-nums">
+          {supportReportMinutes(row.original.firstResponseMedian)}
+        </span>
+      ),
+    },
+  ),
+  personCol.accessor((row) => row.ratings.goodShare ?? -1, {
+    id: "ratings",
+    header: "Ratings",
+    cell: ({ row }) => {
+      const total = rated(row.original.ratings);
+      return (
+        <span className="tabular-nums">
+          {total > 0
+            ? `${count(row.original.ratings.good)} of ${count(total)} good`
+            : "–"}
+        </span>
+      );
+    },
+  }),
+];
+
 function EachPerson({ report }: { report: SupportReport }) {
   return (
     <section
@@ -156,59 +222,16 @@ function EachPerson({ report }: { report: SupportReport }) {
       <h2 id="support-report-people" className="font-[550] text-foreground">
         Each person
       </h2>
-      {/* On a phone it scrolls sideways rather than squeezing the figures. */}
-      <Table className="min-w-[34rem]">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead className="text-right">Conversations</TableHead>
-            <TableHead className="text-right">Replies</TableHead>
-            <TableHead className="text-right">Median first response</TableHead>
-            <TableHead>Ratings</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {report.people.length === 0 && (
-            <EmptyRow columns={5}>Nobody replied in this range.</EmptyRow>
-          )}
-          {report.people.map((person) => {
-            const total = rated(person.ratings);
-            return (
-              <TableRow
-                key={person.id ?? "agent"}
-                data-agent={person.agent || undefined}
-              >
-                <TableCell className="max-w-60">
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    {person.agent && (
-                      <Bot
-                        aria-hidden
-                        className="size-3.5 shrink-0 text-tint"
-                      />
-                    )}
-                    <span className="truncate">{person.name}</span>
-                    {person.agent && <Badge variant="tint">Agent</Badge>}
-                  </span>
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(person.conversations)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {count(person.replies)}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {supportReportMinutes(person.firstResponseMedian)}
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {total > 0
-                    ? `${count(person.ratings.good)} of ${count(total)} good`
-                    : "–"}
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={report.people}
+        columns={personColumns}
+        getRowId={(row) => row.id ?? "agent"}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Each person"
+        emptyState="Nobody replied in this range."
+      />
       <p className="text-muted-foreground">
         A person's conversations are those started in the range that they have
         now; the agent's are those it replied in. Their median first response

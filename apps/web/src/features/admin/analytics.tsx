@@ -20,20 +20,21 @@ import {
 } from "@repo/contracts";
 import {
   Badge,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Sparkline,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { type ContentSort, overviewOptions } from "../analytics/queries";
@@ -44,7 +45,7 @@ import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
 import { EventsView } from "./events-report";
 import { LinksView } from "./links-report";
-import { EmptyRow, ListToolbar, Tile } from "./list";
+import { ListToolbar, Tile } from "./list";
 import { NewsletterView } from "./newsletter-report";
 import { RevenueView } from "./revenue-report";
 import { SpeedView } from "./speed-report";
@@ -66,7 +67,7 @@ function Section({
         <h2 className="font-[550] text-foreground">{title}</h2>
         {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
       </div>
-      {children}
+      <div className="px-5 pb-5">{children}</div>
     </section>
   );
 }
@@ -153,69 +154,114 @@ function Traffic({ data }: { data: AnalyticsOverview }) {
   );
 }
 
+type PageRow = AnalyticsOverview["pages"][number];
+type ReferrerRow = AnalyticsOverview["referrers"][number];
+type EventRow = {
+  name: AnalyticsEventName;
+  category: AnalyticsCategory;
+  categoryLabel: string;
+  label: string;
+  description: string;
+  goal: boolean;
+  source: "Browser" | "Server";
+  count: number;
+  visitors: number;
+  lastSeenAt: string | null;
+};
+
+const pageCol = createDataTableColumnHelper<PageRow>();
+const referrerCol = createDataTableColumnHelper<ReferrerRow>();
+const eventCol = createDataTableColumnHelper<EventRow>();
+
+const pageColumns = [
+  pageCol.accessor("path", {
+    header: "Page",
+    cell: (info) => (
+      <span className="font-mono text-[11px] text-foreground">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  pageCol.accessor("views", {
+    header: "Views",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  pageCol.accessor("visitors", {
+    header: "Visitors",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  pageCol.accessor("entrances", {
+    header: "Entrances",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  pageCol.accessor((row) => (row.entrances ? row.bounceRate : -1), {
+    id: "bounceRate",
+    header: "Bounce rate",
+    cell: ({ row }) => (
+      <span className="block text-right tabular-nums">
+        {row.original.entrances ? percent(row.original.bounceRate) : "—"}
+      </span>
+    ),
+  }),
+];
+
+const referrerColumns = [
+  referrerCol.accessor("host", {
+    header: "Site",
+    cell: (info) => <span className="text-foreground">{info.getValue()}</span>,
+  }),
+  referrerCol.accessor("sessions", {
+    header: "Sessions",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+];
+
 function Pages({ data }: { data: AnalyticsOverview }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Page</TableHead>
-          <TableHead className="text-right">Views</TableHead>
-          <TableHead className="text-right">Visitors</TableHead>
-          <TableHead className="text-right max-md:hidden">Entrances</TableHead>
-          <TableHead className="text-right">Bounce rate</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.pages.length === 0 && (
-          <EmptyRow columns={5}>No page views in this window yet.</EmptyRow>
-        )}
-        {data.pages.map((page) => (
-          <TableRow key={page.path}>
-            <TableCell className="font-mono text-[11px]">{page.path}</TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(page.views)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(page.visitors)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums max-md:hidden">
-              {count(page.entrances)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {page.entrances ? percent(page.bounceRate) : "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={data.pages}
+      columns={pageColumns}
+      getRowId={(row) => row.path}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Pages"
+      searchPlaceholder="Search pages…"
+      searchLabel="Search pages"
+      globalFilterFn={(row, query) => row.path.toLowerCase().includes(query)}
+      emptyState="No page views in this window yet."
+    />
   );
 }
 
 function Referrers({ data }: { data: AnalyticsOverview }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Site</TableHead>
-          <TableHead className="text-right">Sessions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.referrers.length === 0 && (
-          <EmptyRow columns={2}>
-            No visits from other sites yet. Direct visits aren't listed.
-          </EmptyRow>
-        )}
-        {data.referrers.map((referrer) => (
-          <TableRow key={referrer.host}>
-            <TableCell>{referrer.host}</TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(referrer.sessions)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={data.referrers}
+      columns={referrerColumns}
+      getRowId={(row) => row.host}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Referrers"
+      emptyState="No visits from other sites yet. Direct visits aren't listed."
+    />
   );
 }
 
@@ -229,71 +275,137 @@ const lastSeen = (date: string | null) =>
       })
     : "Not yet";
 
+const eventColumns = [
+  eventCol.accessor("label", {
+    header: "Event",
+    cell: ({ row }) => {
+      const item = row.original;
+      return (
+        <div className="grid gap-0.5">
+          <span className="flex flex-wrap items-center gap-1.5 text-foreground">
+            {item.label}
+            {item.goal && <Badge variant="label">Goal</Badge>}
+            <Badge variant="outline">{item.categoryLabel}</Badge>
+          </span>
+          <span className="block font-mono text-(--fr-text-muted) text-[11px]">
+            {item.name}
+          </span>
+        </div>
+      );
+    },
+  }),
+  eventCol.accessor("description", {
+    header: "What it means",
+    enableSorting: false,
+    cell: (info) => (
+      <span className="block max-w-90 whitespace-normal text-(--fr-text-muted)">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  eventCol.accessor("source", {
+    header: "From",
+    cell: (info) => info.getValue(),
+  }),
+  eventCol.accessor("count", {
+    header: "Count",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  eventCol.accessor("visitors", {
+    header: "Unique",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  eventCol.accessor((row) => row.lastSeenAt ?? "", {
+    id: "lastSeenAt",
+    header: "Last seen",
+    cell: ({ row }) => (
+      <span className="block text-right text-(--fr-text-muted) tabular-nums">
+        {lastSeen(row.original.lastSeenAt)}
+      </span>
+    ),
+  }),
+];
+
+const allCategories = "__all__";
+const categoryKeys = Object.keys(analyticsCategories) as AnalyticsCategory[];
+const eventNames = Object.keys(analyticsEvents) as AnalyticsEventName[];
+
 function Events({ data }: { data: AnalyticsOverview }) {
-  const byName = new Map(data.events.map((event) => [event.name, event]));
-  const categories = Object.keys(analyticsCategories) as AnalyticsCategory[];
+  const [categoryFilter, setCategoryFilter] = useState<string>(allCategories);
+  const rows = useMemo<EventRow[]>(() => {
+    const byName = new Map(data.events.map((event) => [event.name, event]));
+    const all = categoryKeys.flatMap((category) =>
+      eventNames
+        .filter((name) => analyticsEvents[name].category === category)
+        .map((name) => {
+          const definition = analyticsEvents[name];
+          const seen = byName.get(name);
+          return {
+            name,
+            category,
+            categoryLabel: analyticsCategories[category],
+            label: definition.label,
+            description: definition.description,
+            goal: Boolean(definition.goal),
+            source:
+              definition.source === "client"
+                ? ("Browser" as const)
+                : ("Server" as const),
+            count: seen?.count ?? 0,
+            visitors: seen?.visitors ?? 0,
+            lastSeenAt: seen?.lastSeenAt ?? null,
+          };
+        }),
+    );
+    if (categoryFilter === allCategories) return all;
+    return all.filter((row) => row.category === categoryFilter);
+  }, [data.events, categoryFilter]);
+
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Event</TableHead>
-          <TableHead className="max-lg:hidden">What it means</TableHead>
-          <TableHead className="max-md:hidden">From</TableHead>
-          <TableHead className="text-right">Count</TableHead>
-          <TableHead className="text-right max-md:hidden">Unique</TableHead>
-          <TableHead className="text-right max-lg:hidden">Last seen</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {categories.flatMap((category) => {
-          const names = (
-            Object.keys(analyticsEvents) as AnalyticsEventName[]
-          ).filter((name) => analyticsEvents[name].category === category);
-          return [
-            <TableRow key={category} className="hover:bg-transparent">
-              <TableCell
-                colSpan={6}
-                className="pt-4 font-[550] text-(--fr-text-muted)"
-              >
+    <DataTable
+      data={rows}
+      columns={eventColumns}
+      getRowId={(row) => row.name}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Events"
+      searchPlaceholder="Search events…"
+      searchLabel="Search events"
+      globalFilterFn={(row, query) =>
+        row.label.toLowerCase().includes(query) ||
+        row.name.toLowerCase().includes(query) ||
+        row.description.toLowerCase().includes(query) ||
+        row.categoryLabel.toLowerCase().includes(query)
+      }
+      toolbar={
+        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+          <SelectTrigger
+            aria-label="Filter events by category"
+            className="h-8 w-44 text-[12px]"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={allCategories}>All categories</SelectItem>
+            {categoryKeys.map((category) => (
+              <SelectItem key={category} value={category}>
                 {analyticsCategories[category]}
-              </TableCell>
-            </TableRow>,
-            ...names.map((name) => {
-              const definition = analyticsEvents[name];
-              const seen = byName.get(name);
-              return (
-                <TableRow key={name}>
-                  <TableCell>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      {definition.label}
-                      {definition.goal && <Badge variant="label">Goal</Badge>}
-                    </span>
-                    <span className="block font-mono text-(--fr-text-muted) text-[11px]">
-                      {name}
-                    </span>
-                  </TableCell>
-                  <TableCell className="max-w-90 whitespace-normal text-(--fr-text-muted) max-lg:hidden">
-                    {definition.description}
-                  </TableCell>
-                  <TableCell className="max-md:hidden">
-                    {definition.source === "client" ? "Browser" : "Server"}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(seen?.count ?? 0)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-md:hidden">
-                    {count(seen?.visitors ?? 0)}
-                  </TableCell>
-                  <TableCell className="text-right text-(--fr-text-muted) max-lg:hidden">
-                    {lastSeen(seen?.lastSeenAt ?? null)}
-                  </TableCell>
-                </TableRow>
-              );
-            }),
-          ];
-        })}
-      </TableBody>
-    </Table>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+      emptyState="No matching events."
+    />
   );
 }
 
