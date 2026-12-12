@@ -171,7 +171,7 @@ export function createOrgWebhooks(
 
   async function createEndpoint(
     organizationId: string,
-    createdBy: string,
+    createdBy: string | null,
     rawInput: OrgWebhookEndpointCreate,
   ): Promise<OrgWebhookEndpointCreated> {
     const parsed = orgWebhookEndpointCreateSchema.parse(rawInput);

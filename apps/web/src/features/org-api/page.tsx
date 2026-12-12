@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { useOrganisation } from "../organisations/context";
-import { ApiKeysPanel } from "./api-keys-panel";
+import { ApiKeysPanel, CustomerApiQuickstartCard } from "./api-keys-panel";
 import { orgApiKeysOptions, orgWebhooksOptions } from "./queries";
 import { WebhooksPanel } from "./webhooks-panel";
 
@@ -54,9 +54,9 @@ export default function OrganisationApiPage() {
             and self-serve outbound webhooks:
           </p>
           <ul className="grid list-disc gap-1 pl-5 text-[13px] text-foreground sm:grid-cols-2">
-            <li>Scoped Bearer API keys (read &amp; write)</li>
-            <li>Programmatic access to /api/app/* routes</li>
-            <li>Metered API call allowances &amp; usage tracking</li>
+            <li>Fine-grained scoped Bearer API keys &amp; IP allowlists</li>
+            <li>Public Customer REST API v1 (/api/v1/*) &amp; /api/app/*</li>
+            <li>Per-key rate limits &amp; metered API call allowances</li>
             <li>Signed HTTPS webhooks with automatic retries</li>
           </ul>
           <div className="actions">
@@ -66,6 +66,8 @@ export default function OrganisationApiPage() {
           </div>
         </Panel>
       )}
+
+      {entitled && <CustomerApiQuickstartCard />}
 
       {(entitled || keys.length > 0) && (
         <ApiKeysPanel

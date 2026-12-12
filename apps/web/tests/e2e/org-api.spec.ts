@@ -149,7 +149,9 @@ test("an entitled owner creates and revokes API keys, manages webhooks, sends a 
       if (route.request().method() === "POST") {
         const body = route.request().postDataJSON() as {
           name: string;
-          scopes: ("read" | "write")[];
+          scopes: OrgApiKey["scopes"];
+          allowedIps?: string[];
+          rateLimitPerMinute?: number;
         };
         const created: OrgApiKey = {
           id: "oak_new_1",
@@ -157,6 +159,9 @@ test("an entitled owner creates and revokes API keys, manages webhooks, sends a 
           name: body.name,
           prefix: "org_live_abc",
           scopes: body.scopes,
+          allowedIps: body.allowedIps ?? [],
+          rateLimitPerMinute: body.rateLimitPerMinute ?? 120,
+          lastUsedIp: null,
           createdBy: "user_e2e",
           lastUsedAt: null,
           expiresAt: null,
@@ -289,7 +294,7 @@ test("an entitled owner creates and revokes API keys, manages webhooks, sends a 
   // 1. Create an API key and verify one-time copy dialog.
   await page.getByRole("button", { name: "Create API key" }).first().click();
   await page.getByLabel("Key name").fill("Production sync");
-  await page.getByLabel("Write").check();
+  await page.getByLabel("Write", { exact: true }).check();
   await page.getByRole("button", { name: "Create key" }).click();
 
   await expect(

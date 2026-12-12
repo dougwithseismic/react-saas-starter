@@ -1,6 +1,7 @@
 import type { AuditAction, AuditTargetType } from "@repo/contracts";
 import type { AuthenticatedAdminApiKey } from "../modules/admin-api/service.js";
 import type { Auth } from "../modules/auth/auth.js";
+import type { AuthenticatedOrgApiKey } from "../modules/org-api/keys.js";
 export type Session = Auth["$Infer"]["Session"];
 export type AppEnv = {
   Variables: {
@@ -11,6 +12,8 @@ export type AppEnv = {
     // Set when an `/api/admin/*` request authenticates with a scoped Admin API
     // key (`adm_live_...` / `adm_test_...`, PRD 172).
     adminApiKey: AuthenticatedAdminApiKey | undefined;
+    // Authenticated organisation API key on `/api/v1/*` routes (PRD 173).
+    orgApiKey: AuthenticatedOrgApiKey | undefined;
     // Cookie consent (PRD 80, part D): set on the public tracking routes
     // when the visitor hasn't agreed, so no visitor id is handed out.
     untracked: boolean | undefined;

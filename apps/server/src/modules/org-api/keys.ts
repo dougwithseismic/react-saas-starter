@@ -1,7 +1,7 @@
 /*
- * Organisation-scoped customer API keys (PRD 164): scoped Bearer tokens
+ * Organisation-scoped customer API keys (PRD 164 + PRD 173): scoped Bearer tokens
  * (`org_live_...` in production, `org_test_...` outside production) that let
- * customer organisations call `/api/app/*` programmatically.
+ * customer organisations call `/api/app/*` and `/api/v1/*` programmatically.
  *
  * Only the 12-character prefix and SHA-256 hex digest are stored; the
  * plaintext token is returned once on creation and never retrievable again.
@@ -35,6 +35,8 @@ export type AuthenticatedOrgApiKey = {
   name: string;
   prefix: string;
   scopes: OrgApiKeyScope[];
+  allowedIps: string[];
+  rateLimitPerMinute: number;
   createdBy: string | null;
 };
 
@@ -77,6 +79,9 @@ function toDto(row: KeyRow, now: Date): OrgApiKey {
     name: row.name,
     prefix: row.prefix,
     scopes,
+    allowedIps: [...row.allowedIps],
+    rateLimitPerMinute: row.rateLimitPerMinute,
+    lastUsedIp: row.lastUsedIp ?? null,
     createdBy: row.createdBy,
     lastUsedAt: row.lastUsedAt ? row.lastUsedAt.toISOString() : null,
     expiresAt: row.expiresAt ? row.expiresAt.toISOString() : null,
@@ -152,6 +157,8 @@ export function createOrgApiKeys(
         prefix,
         keyHash,
         scopes: parsed.scopes,
+        allowedIps: parsed.allowedIps,
+        rateLimitPerMinute: parsed.rateLimitPerMinute,
         createdBy,
         expiresAt,
         createdAt: current,
@@ -167,6 +174,8 @@ export function createOrgApiKeys(
         name: dto.name,
         prefix: dto.prefix,
         scopes: dto.scopes,
+        allowedIps: dto.allowedIps,
+        rateLimitPerMinute: dto.rateLimitPerMinute,
         expiresAt: dto.expiresAt,
         createdAt: dto.createdAt,
       },
@@ -225,10 +234,11 @@ export function createOrgApiKeys(
   /**
    * Authenticates a raw Bearer token (`org_live_...` or `org_test_...`).
    * Verifies non-revoked and non-expired, and asynchronously updates
-   * `lastUsedAt` so authentication stays fast.
+   * `lastUsedAt` (and `lastUsedIp` when provided) so authentication stays fast.
    */
   async function authenticateKey(
     bearerToken: string,
+    authOptions?: { clientIp?: string | null },
   ): Promise<AuthenticatedOrgApiKey | null> {
     if (!bearerToken || !isOrgApiKeyToken(bearerToken)) return null;
     const hash = hashOrgApiKey(bearerToken);
@@ -249,10 +259,15 @@ export function createOrgApiKeys(
     if (row.expiresAt && row.expiresAt.getTime() <= current.getTime())
       return null;
 
-    // Update lastUsedAt asynchronously without blocking the request path.
+    const clientIp = authOptions?.clientIp?.trim() || null;
+
+    // Update lastUsedAt (and lastUsedIp) asynchronously without blocking the request path.
     void db
       .update(orgApiKeys)
-      .set({ lastUsedAt: current })
+      .set({
+        lastUsedAt: current,
+        ...(clientIp ? { lastUsedIp: clientIp } : {}),
+      })
       .where(eq(orgApiKeys.id, row.id))
       .catch((error: unknown) => {
         logger.warn(
@@ -273,6 +288,8 @@ export function createOrgApiKeys(
       name: row.name,
       prefix: row.prefix,
       scopes,
+      allowedIps: [...row.allowedIps],
+      rateLimitPerMinute: row.rateLimitPerMinute,
       createdBy: row.createdBy,
     };
   }

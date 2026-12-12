@@ -3,6 +3,8 @@ import {
   answersFeedPath,
   atMembersHome,
   changelogFeedPath,
+  customerApiV1DocsPath,
+  customerApiV1Prefix,
   designSourceIds,
   docsChangesFeedPath,
   isLicenseApiPath,
@@ -105,6 +107,10 @@ import { courseOpens } from "./modules/courses/routes.js";
 import { createCourses } from "./modules/courses/service.js";
 import { courseSources } from "./modules/courses/sources.js";
 import { type Credits, createCredits } from "./modules/credits/service.js";
+import {
+  customerApiV1Docs,
+  customerApiV1Routes,
+} from "./modules/customer-api/routes.js";
 import type { DataExports } from "./modules/data-export/service.js";
 import { designMainRoutes } from "./modules/design/main-build.js";
 import { designSourceRoutes } from "./modules/design/source.js";
@@ -712,8 +718,19 @@ function buildApp(
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     // X-Agent-Client: the site's own agent clients name themselves for
     // MCP analytics (PRD 113).
-    allowHeaders: ["Content-Type", "Authorization", "X-Agent-Client"],
-    exposeHeaders: ["X-Request-Id"],
+    allowHeaders: [
+      "Content-Type",
+      "Authorization",
+      "X-Agent-Client",
+      "Idempotency-Key",
+    ],
+    exposeHeaders: [
+      "X-Request-Id",
+      "X-RateLimit-Limit",
+      "X-RateLimit-Remaining",
+      "X-RateLimit-Reset",
+      "Idempotency-Replayed",
+    ],
   });
   // The license checks (PRD 150) answer any origin, so a seller's desktop
   // or browser app can call them: no cookie goes, and the key is the
@@ -1227,6 +1244,21 @@ function buildApp(
     credits: credits.client,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
+  // Public Customer REST API v1 (`/api/v1/*`, PRD 173).
+  app.route(
+    customerApiV1Prefix,
+    customerApiV1Routes({
+      db,
+      keys: orgApiKeys,
+      billing,
+      credits,
+      flags,
+      roadmap,
+      webhooks: orgWebhooks,
+      logger,
+    }),
+  );
+  app.get(customerApiV1DocsPath, customerApiV1Docs());
   app.route("/api", handbookRoutes(auth, handbook));
   // The workshop's code dock (PRD 108, part B) and compare with main (PRD
   // 110, part B), on a development server only. The production build
