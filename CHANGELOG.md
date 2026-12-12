@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### MCP & API security guardrails, prompt-injection framing, kill switches & docs (PRD 175) · New
+- Added an automatic **untrusted-content safety layer** for MCP tools returning user-submitted data (support tickets, forms, comments, community posts, reviews, roadmap items): strips invisible Unicode bidirectional spoofing/control characters, flags suspicious indirect prompt-injection patterns in telemetry, and wraps outputs with explicit `_security` data-boundary framing.
+- Added persisted **API & MCP Security Policies** (`api_security_policies` and 30-day auto-pruned `api_security_events` telemetry) with instant session-only master kill switches for Customer API v1, Customer MCP, Admin API keys, and Admin MCP keys, plus automatic Approval Queue routing for destructive admin MCP calls.
+- Added the **Admin → Developers → Security** tab (`/admin/developers?tab=security`) with 24h security KPIs, live kill-switch toggles, and a searchable, filterable security events `DataTable`.
+- Published light-mode syntax-highlighted developer guides at `/docs/customer-and-admin-api` and `/docs/mcp-security`.
+
 ### Public Customer REST API v1 & fine-grained organisation API scopes (PRD 173) · New
 - Added a dedicated, tenant-isolated **Customer REST API v1** at `/api/v1/*` with endpoints for workspace overview (`/me`), members (`/members`), billing (`/billing`), credit wallet & idempotent spend (`/credits`, `/credits/ledger`, `POST /credits/spend`), feature flags (`/flags`), roadmap (`/roadmap`), published catalog (`/catalog/products`, `courses`, `events`, `bookings`), and self-serve webhooks (`/webhooks`).
 - Upgraded organisation API keys (`org_live_` / `org_test_`) with 12 fine-grained scopes (`org:read`, `members:read`, `billing:read`, `credits:read/write`, `flags:read`, `roadmap:read/write`, `catalog:read`, `webhooks:read/write`, `mcp:invoke` — backward-compatible with `read`/`write`), one-click scope presets, IPv4/IPv6 CIDR allowlists, per-key sliding-window rate limits (`X-RateLimit-*` headers), and `Idempotency-Key` deduplication.

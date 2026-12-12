@@ -26,6 +26,7 @@ import { DeliveryLogCard, EventDetail } from "./developers-delivery";
 import { GuardsCard } from "./developers-guards";
 import { HooksCard, RunDetail, RunsCard } from "./developers-hooks";
 import { JobsSection } from "./developers-jobs";
+import { AdminSecuritySection } from "./developers-security";
 import { ToolsCard } from "./developers-tools";
 import { WorkersSection } from "./developers-workers";
 import {
@@ -140,6 +141,7 @@ export default function AdminDevelopersPage() {
                   <Badge variant="neutral">{activeKeyCount}</Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="security">Security</TabsTrigger>
             </TabsList>
 
             <div className="mt-4 grid gap-5">
@@ -163,6 +165,9 @@ export default function AdminDevelopersPage() {
               )}
               {tab === "api-keys" && (
                 <AdminApiKeysSection readOnly={readOnly} />
+              )}
+              {tab === "security" && (
+                <AdminSecuritySection readOnly={readOnly} />
               )}
             </div>
           </Tabs>

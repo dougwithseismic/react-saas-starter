@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
 import { CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AppEnv, Session } from "../../lib/context.js";
+import type { ApiSecurityService } from "../api-security/service.js";
 import { isIpAllowed } from "./ip-cidr.js";
 import { checkAdminRouteScope, isSessionOnlyAdminRoute } from "./scopes.js";
 import {
@@ -68,7 +69,10 @@ function bearerToken(header: string | undefined): string | null {
  *   6. Sets `adminApiKey` + `requestSession` on context so `requireAdmin(auth)`
  *      and `audit` middleware work with full key attribution.
  */
-export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
+export function adminApiKeyAuth(
+  adminApiKeys: AdminApiKeys,
+  security?: ApiSecurityService,
+) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const token = bearerToken(c.req.header("authorization"));
     if (!token || !isAdminApiKeyToken(token)) {
@@ -79,8 +83,45 @@ export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
     const requestId = c.get("requestId");
     const path = c.req.path;
     const method = c.req.method;
+    const clientIp = c.req.header(CLIENT_IP_HEADER) ?? null;
+    const prefix = token.slice(0, 14);
+
+    if (security) {
+      const policy = await security.getPolicy();
+      if (!policy.adminApiKeysEnabled) {
+        security.recordEvent({
+          surface: "admin_api",
+          eventType: "surface_disabled",
+          keyPrefix: prefix,
+          clientIp,
+          method,
+          pathOrTool: path,
+          detail: "Admin API keys surface is paused by security policy",
+        });
+        return c.json(
+          {
+            error: {
+              code: "SURFACE_DISABLED",
+              message:
+                "Admin API key access is temporarily paused by security policy.",
+              requestId,
+            },
+          },
+          503,
+        );
+      }
+    }
 
     if (isSessionOnlyAdminRoute(path)) {
+      security?.recordEvent({
+        surface: "admin_api",
+        eventType: "insufficient_scope",
+        keyPrefix: prefix,
+        clientIp,
+        method,
+        pathOrTool: path,
+        detail: "Attempted to call session-only admin API key management route",
+      });
       return c.json(
         {
           error: {
@@ -94,9 +135,17 @@ export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
       );
     }
 
-    const clientIp = c.req.header(CLIENT_IP_HEADER) ?? null;
     const key = await adminApiKeys.authenticate(token, clientIp);
     if (!key) {
+      security?.recordEvent({
+        surface: "admin_api",
+        eventType: "invalid_key",
+        keyPrefix: prefix,
+        clientIp,
+        method,
+        pathOrTool: path,
+        detail: "Invalid, expired, or revoked admin API key",
+      });
       c.header(
         "WWW-Authenticate",
         'Bearer error="invalid_token", error_description="Admin API key is invalid, expired, or revoked"',
@@ -115,6 +164,15 @@ export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
     }
 
     if (!isIpAllowed(clientIp, key.allowedIps)) {
+      security?.recordEvent({
+        surface: "admin_api",
+        eventType: "ip_blocked",
+        keyPrefix: key.prefix,
+        clientIp,
+        method,
+        pathOrTool: path,
+        detail: `Client IP blocked by allowlist on key "${key.name}"`,
+      });
       return c.json(
         {
           error: {
@@ -133,6 +191,15 @@ export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
     c.header("X-RateLimit-Remaining", String(rate.remaining));
     c.header("X-RateLimit-Reset", String(rate.resetAtSeconds));
     if (!rate.allowed) {
+      security?.recordEvent({
+        surface: "admin_api",
+        eventType: "rate_limited",
+        keyPrefix: key.prefix,
+        clientIp,
+        method,
+        pathOrTool: path,
+        detail: `Rate limit (${rate.limit}/min) exceeded`,
+      });
       c.header("Retry-After", String(rate.retryAfterSeconds));
       return c.json(
         {
@@ -148,6 +215,18 @@ export function adminApiKeyAuth(adminApiKeys: AdminApiKeys) {
 
     const scopeCheck = checkAdminRouteScope(method, path, key.scopes);
     if (!scopeCheck.ok) {
+      security?.recordEvent({
+        surface: "admin_api",
+        eventType:
+          scopeCheck.missing === "admin:destructive"
+            ? "destructive_blocked"
+            : "insufficient_scope",
+        keyPrefix: key.prefix,
+        clientIp,
+        method,
+        pathOrTool: path,
+        detail: `Missing required scope "${scopeCheck.missing}"`,
+      });
       return c.json(
         {
           error: {

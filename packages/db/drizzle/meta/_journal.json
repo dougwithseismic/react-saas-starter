@@ -1324,6 +1324,13 @@
       "when": 1797075000000,
       "tag": "0188_customer-api-v1",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1797075500000,
+      "tag": "0189_mcp-security-policies",
+      "breakpoints": true
     }
   ]
 }

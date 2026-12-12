@@ -682,6 +682,8 @@ export const auditActions = {
   "admin_api_key.created": "Created an admin API key",
   "admin_api_key.revoked": "Revoked an admin API key",
   "admin_api_key.revoked_all": "Revoked all active admin API keys",
+  // MCP & API security guardrails (PRD 175).
+  "api_security.policy_updated": "Updated API and MCP security policy",
   // A write under /api/admin with no mapping yet. The route test keeps this
   // from happening; it exists so nothing goes unrecorded.
   "admin.request": "Other admin change",
