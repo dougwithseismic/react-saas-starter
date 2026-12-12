@@ -76,6 +76,7 @@ function PackagePayDialog({
       <EmbeddedStripe
         clientSecret={pay.clientSecret}
         publishableKey={pay.publishableKey}
+        checkoutUrl={pay.checkoutUrl}
       />
     </dialog>
   );

@@ -74,6 +74,8 @@ export type BookingsDeps = {
   /** The store's Stripe calls; unset (or null) while Stripe isn't set up. */
   gateway?: () => StoreCheckoutGateway | null | undefined;
   publishableKey?: string;
+  /** True when using a hosted MoR provider (Paddle, Lemon Squeezy, Whop — PRD 180). */
+  hostedCheckout?: boolean;
   logger?: BookingsLogger;
   now?: () => Date;
   /**
@@ -244,7 +246,8 @@ export function createBookingsRuntime(db: Database, deps: BookingsDeps) {
   const now = deps.now ?? (() => new Date());
   const { secret, logger } = deps;
   const gateway = () => deps.gateway?.() ?? null;
-  const checkoutOn = () => !!gateway() && !!deps.publishableKey;
+  const checkoutOn = () =>
+    !!gateway() && (!!deps.publishableKey || !!deps.hostedCheckout);
   const siteName = async () => (await deps.siteName?.()) || "Bookings";
   const orderUrl = (orderId: string) =>
     `${origin}/admin/store/orders/${encodeURIComponent(orderId)}`;

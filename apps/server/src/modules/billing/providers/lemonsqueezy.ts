@@ -15,8 +15,11 @@ import type {
   PaymentProviderAdapter,
   ProviderCheckoutInput,
   ProviderCheckoutResult,
+  ProviderOneTimeCheckoutInput,
   ProviderPortalInput,
   ProviderPortalResult,
+  ProviderRefundInput,
+  ProviderRefundResult,
   WebhookVerificationResult,
 } from "./types.js";
 
@@ -34,6 +37,7 @@ export type LemonSqueezyAdapterEnv = Partial<
     | "LEMONSQUEEZY_VARIANT_PRO_YEARLY"
     | "LEMONSQUEEZY_VARIANT_TEAM"
     | "LEMONSQUEEZY_VARIANT_TEAM_YEARLY"
+    | "LEMONSQUEEZY_ONETIME_VARIANT_ID"
   >
 >;
 
@@ -605,6 +609,13 @@ export function createLemonSqueezyAdapter(
       eventName === "subscription_payment_success" ||
       eventName === "order_created"
     ) {
+      const customMetadata = customData
+        ? Object.fromEntries(
+            Object.entries(customData)
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => [k, String(v)]),
+          )
+        : undefined;
       const event: NormalizedBillingEvent = {
         provider: "lemonsqueezy",
         externalEventId,
@@ -622,6 +633,8 @@ export function createLemonSqueezyAdapter(
           parseMinorAmount(attrs.total) ?? parseMinorAmount(attrs.subtotal),
         currency,
         invoiceId: asIdString(attrs.order_id) ?? dataId,
+        creditPackId: customMetadata?.packId ?? null,
+        metadata: customMetadata,
         summary: `Lemon Squeezy ${eventName}`,
       };
       return { ok: true, event };
@@ -654,6 +667,13 @@ export function createLemonSqueezyAdapter(
       eventName === "subscription_payment_refunded" ||
       eventName === "order_refunded"
     ) {
+      const refundMeta = customData
+        ? Object.fromEntries(
+            Object.entries(customData)
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => [k, String(v)]),
+          )
+        : undefined;
       const event: NormalizedBillingEvent = {
         provider: "lemonsqueezy",
         externalEventId,
@@ -673,6 +693,7 @@ export function createLemonSqueezyAdapter(
           parseMinorAmount(attrs.subtotal),
         currency,
         invoiceId: asIdString(attrs.order_id) ?? dataId,
+        metadata: refundMeta,
         summary: `Lemon Squeezy ${eventName}`,
       };
       return { ok: true, event };
@@ -812,6 +833,88 @@ export function createLemonSqueezyAdapter(
     });
   }
 
+  async function createOneTimeCheckout(
+    input: ProviderOneTimeCheckoutInput,
+  ): Promise<ProviderCheckoutResult> {
+    const apiKey = asString(env.LEMONSQUEEZY_API_KEY);
+    const storeId = asString(env.LEMONSQUEEZY_STORE_ID);
+    const variantId =
+      asString(env.LEMONSQUEEZY_ONETIME_VARIANT_ID) ??
+      asString(env.LEMONSQUEEZY_VARIANT_PRO);
+    if (!apiKey || !storeId || !variantId) {
+      throw new HTTPException(503, {
+        message:
+          "Lemon Squeezy one-time checkout requires LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, and LEMONSQUEEZY_ONETIME_VARIANT_ID (or LEMONSQUEEZY_VARIANT_PRO).",
+      });
+    }
+
+    const data = await lemonSqueezyRequest("/checkouts", {
+      method: "POST",
+      body: {
+        data: {
+          type: "checkouts",
+          attributes: {
+            custom_price: Math.max(0, Math.round(input.amountMinor)),
+            product_options: {
+              name: input.title,
+              ...(input.description ? { description: input.description } : {}),
+              redirect_url: input.successUrl,
+            },
+            checkout_data: {
+              ...(input.customerEmail ? { email: input.customerEmail } : {}),
+              custom: input.metadata,
+            },
+          },
+          relationships: {
+            store: { data: { type: "stores", id: storeId } },
+            variant: { data: { type: "variants", id: variantId } },
+          },
+        },
+      },
+    });
+    const attributes = isRecord(data.attributes) ? data.attributes : null;
+    const url = asString(attributes?.url);
+    if (!url) {
+      throw new HTTPException(502, {
+        message: "Lemon Squeezy one-time checkout response had no URL.",
+      });
+    }
+    return {
+      url,
+      providerSessionId: asIdString(data.id),
+    };
+  }
+
+  async function refundPayment(
+    input: ProviderRefundInput,
+  ): Promise<ProviderRefundResult> {
+    const orderId = stripLemonSqueezyPrefix(input.providerPaymentId);
+    const data = await lemonSqueezyRequest(
+      `/orders/${encodeURIComponent(orderId)}/refund`,
+      {
+        method: "POST",
+        body: {
+          data: {
+            type: "orders",
+            id: orderId,
+            attributes:
+              input.amountMinor !== undefined
+                ? { amount: Math.max(0, Math.round(input.amountMinor)) }
+                : {},
+          },
+        },
+      },
+    );
+    const attrs = isRecord(data.attributes) ? data.attributes : null;
+    return {
+      id: asIdString(data.id) ?? orderId,
+      status: asString(attrs?.status) ?? "refunded",
+      amount:
+        parseMinorAmount(attrs?.refunded_amount) ??
+        Math.max(0, Math.round(input.amountMinor ?? 0)),
+    };
+  }
+
   return {
     id: "lemonsqueezy",
     isConfigured,
@@ -824,5 +927,7 @@ export function createLemonSqueezyAdapter(
     pauseSubscription,
     updateSeats,
     switchInterval,
+    createOneTimeCheckout,
+    refundPayment,
   };
 }

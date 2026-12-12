@@ -7,7 +7,9 @@ import {
   resolvePlan,
 } from "@repo/contracts";
 import { type Database, eq, schema } from "@repo/db";
+import type Stripe from "stripe";
 import type { Logger } from "../../../lib/logger.js";
+import { applyGiftRefund, applyGiftSession } from "../gifts.js";
 import type { BillingHooks } from "../hooks.js";
 
 export type ApplyNormalizedEventResult = {
@@ -42,12 +44,20 @@ export async function applyNormalizedBillingEvent(
     hooks?: BillingHooks;
     logger?: Pick<Logger, "warn">;
     now?: () => Date;
+    giftPaid?: () => void;
   } = {},
 ): Promise<ApplyNormalizedEventResult> {
   const now = options.now ?? (() => new Date());
   const hooks = options.hooks ?? {};
   const at = asDate(event.occurredAt) ?? now();
   const afterCommit: Array<() => void> = [];
+  const meta = event.metadata ?? {};
+  const hasOneTimeTarget = Boolean(
+    meta.storeOrderId ||
+      meta.giftId ||
+      meta.kind === "credit_topup" ||
+      event.creditPackId,
+  );
 
   const result = await db.transaction(async (tx) => {
     const eventRowId = `ppe_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
@@ -59,7 +69,12 @@ export async function applyNormalizedBillingEvent(
         externalEventId: event.externalEventId,
         eventType: event.type,
         organizationId: event.organizationId,
-        status: event.organizationId ? "applied" : "ignored",
+        status:
+          event.organizationId ||
+          hasOneTimeTarget ||
+          event.type === "payment.refunded"
+            ? "applied"
+            : "ignored",
         summary: event.summary || `${event.provider}:${event.type}`,
         receivedAt: now(),
       })
@@ -73,6 +88,142 @@ export async function applyNormalizedBillingEvent(
 
     if (inserted.length === 0) {
       return { applied: false, duplicate: true, status: "ignored" as const };
+    }
+
+    const hookContext = {
+      afterCommit: (fn: () => void) => {
+        afterCommit.push(fn);
+      },
+    };
+    const compositeEventId = `${event.provider}:${event.externalEventId}`;
+    const paymentKey = event.invoiceId
+      ? `${event.provider}:${event.invoiceId}`
+      : compositeEventId;
+
+    // One-time checkout fulfillment (Store orders, Paid Bookings/Packages,
+    // Gift Memberships, and Prepaid Credit Top-Up Packs — PRD 180/181).
+    if (
+      (event.type === "payment.succeeded" ||
+        event.type === "checkout.completed") &&
+      hasOneTimeTarget
+    ) {
+      const currency = (event.currency ?? "gbp").toLowerCase();
+      const amountTotal = event.amountMinor ?? 0;
+      const syntheticSession = {
+        id: compositeEventId,
+        mode: "payment",
+        payment_status: "paid",
+        amount_total: amountTotal,
+        amount_subtotal: amountTotal,
+        total_details: {
+          amount_tax: 0,
+          amount_discount: 0,
+          amount_shipping: 0,
+        },
+        currency,
+        payment_intent: paymentKey,
+        customer_email: meta.email ?? null,
+        customer_details: {
+          email: meta.email ?? null,
+          name: meta.name ?? null,
+          phone: null,
+          address: null,
+          tax_ids: [],
+        },
+        metadata: {
+          ...meta,
+          ...(event.organizationId
+            ? { organizationId: event.organizationId }
+            : {}),
+          ...(event.userId ? { userId: event.userId } : {}),
+          ...(event.creditPackId ? { packId: event.creditPackId } : {}),
+        },
+      } as unknown as Stripe.Checkout.Session;
+
+      if (meta.storeOrderId && hooks.storeSession?.length) {
+        for (const listener of hooks.storeSession) {
+          await listener(
+            {
+              eventId: compositeEventId,
+              kind: "completed",
+              session: syntheticSession,
+              at,
+              paymentIntentId: paymentKey,
+            },
+            tx,
+            hookContext,
+          );
+        }
+      }
+
+      if (meta.giftId) {
+        const paidGiftId = await applyGiftSession(
+          tx,
+          "completed",
+          syntheticSession,
+          at,
+        );
+        if (paidGiftId && options.giftPaid) {
+          const sendGift = options.giftPaid;
+          hookContext.afterCommit(() => sendGift());
+        }
+      }
+
+      if (
+        (meta.kind === "credit_topup" || event.creditPackId) &&
+        hooks.creditTopUpSession?.length
+      ) {
+        for (const listener of hooks.creditTopUpSession) {
+          await listener(
+            {
+              eventId: compositeEventId,
+              session: syntheticSession,
+              at,
+            },
+            tx,
+            hookContext,
+          );
+        }
+      }
+
+      // If this event has no workspace/subscription context, fulfillment is complete.
+      if (!event.organizationId) {
+        return { applied: true, duplicate: false, status: "applied" as const };
+      }
+    }
+
+    if (event.type === "payment.refunded") {
+      await applyGiftRefund(
+        tx,
+        {
+          paymentIntentId: paymentKey,
+          giftId: meta.giftId ?? null,
+          taken: true,
+        },
+        at,
+      );
+      if (hooks.storeRefunded?.length) {
+        for (const listener of hooks.storeRefunded) {
+          await listener(
+            {
+              eventId: compositeEventId,
+              paymentIntentId: paymentKey,
+              invoiceId: event.invoiceId ?? null,
+              reason: "refund",
+              amount: event.amountMinor ?? 0,
+              amountRefunded: event.amountMinor ?? 0,
+              currency: (event.currency ?? "gbp").toLowerCase(),
+              fullyRefunded: true,
+              refundedAt: at,
+            },
+            tx,
+            hookContext,
+          );
+        }
+      }
+      if (!event.organizationId) {
+        return { applied: true, duplicate: false, status: "applied" as const };
+      }
     }
 
     const organizationId = event.organizationId;
@@ -116,13 +267,6 @@ export async function applyNormalizedBillingEvent(
           providerCustomerId: customerId,
         },
       });
-
-    const hookContext = {
-      afterCommit: (fn: () => void) => {
-        afterCommit.push(fn);
-      },
-    };
-    const compositeEventId = `${event.provider}:${event.externalEventId}`;
 
     const subId = event.providerSubscriptionId
       ? `${event.provider}:${event.providerSubscriptionId}`

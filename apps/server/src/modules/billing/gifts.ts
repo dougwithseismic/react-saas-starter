@@ -30,6 +30,7 @@ import {
   giftStatusSchema,
   giftTitle,
   isGiftPlan,
+  labelAmount,
   type PaidPlanId,
   paidPlanIdSchema,
   paywallPayerCodes,
@@ -65,6 +66,7 @@ import { signatureMatches, signatureOf } from "../community/signature.js";
 import type { PlanPrices } from "./config.js";
 import type { BillingTransaction } from "./hooks.js";
 import { grantGift, revokeGiftGrant } from "./plan-grants.js";
+import type { PaymentProviderAdapter } from "./providers/types.js";
 import { managedWorkspaces, organizationSubscriptions } from "./queries.js";
 import { type BillingGateway, billsEvery } from "./stripe.js";
 
@@ -208,6 +210,7 @@ export function createGifts(
     env: GiftEnv;
     enabled: boolean;
     gateway: BillingGateway | null;
+    morAdapter?: PaymentProviderAdapter | null;
     prices: PlanPrices;
     logger: Pick<Logger, "warn" | "error">;
     sendEmail: SendEmail | null;
@@ -217,8 +220,16 @@ export function createGifts(
     now?: () => Date;
   },
 ) {
-  const { env, gateway, prices, logger, sendEmail, stripeCall, analytics } =
-    options;
+  const {
+    env,
+    gateway,
+    morAdapter,
+    prices,
+    logger,
+    sendEmail,
+    stripeCall,
+    analytics,
+  } = options;
   const now = options.now ?? (() => new Date());
 
   const signature = (giftId: string) =>
@@ -236,14 +247,21 @@ export function createGifts(
   const switchedOff = () =>
     new HTTPException(503, {
       message:
-        "Gifts aren't on sale yet: billing is switched off. Set the Stripe keys on the server to turn it on.",
+        "Gifts aren't on sale yet: billing is switched off. Set your payment provider keys on the server to turn it on.",
     });
 
-  // A plan's gift prices from its monthly Stripe price, or null when it
-  // can't be given: no monthly price among the plan's monthly prices (its
-  // yearly ones, PRD 125, are never divided down). The first that bills
-  // every month counts: checkout's own, when it does.
+  // A plan's gift prices from its monthly Stripe price, or from the plan's
+  // configured price label when running on Paddle / Lemon Squeezy / Whop (PRD 180).
   async function termsOf(plan: PaidPlanId) {
+    if (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout) {
+      const monthly = labelAmount(plans[plan].price);
+      if (!monthly || monthly <= 0) return null;
+      return giftMonths.map((months) => ({
+        months,
+        amount: giftAmount(monthly, months),
+        currency: "gbp",
+      }));
+    }
     const lookup = gateway?.planPrice?.bind(gateway);
     if (!lookup) return null;
     for (const priceId of prices[plan].month) {
@@ -368,7 +386,11 @@ export function createGifts(
     /** What can be given and for how much; off while billing is. */
     async offers(): Promise<GiftOffers> {
       const emails = sendEmail !== null;
-      if (!options.enabled || !gateway?.createGiftCheckout)
+      const canSell = Boolean(
+        gateway?.createGiftCheckout ||
+          (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout),
+      );
+      if (!options.enabled || !canSell)
         return { enabled: false, plans: [], emails };
       const offered: GiftOffers["plans"] = [];
       for (const plan of giftPlanIds) {
@@ -398,7 +420,11 @@ export function createGifts(
       input: GiftCheckoutInput,
     ) {
       const create = gateway?.createGiftCheckout?.bind(gateway);
-      if (!options.enabled || !create) throw switchedOff();
+      const morCreate =
+        morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout
+          ? morAdapter.createOneTimeCheckout.bind(morAdapter)
+          : null;
+      if (!options.enabled || (!create && !morCreate)) throw switchedOff();
       if (!isGiftPlan(input.plan))
         throw new HTTPException(400, {
           message: "That plan can't be given as a gift.",
@@ -427,18 +453,47 @@ export function createGifts(
         message: input.message || null,
         sendAt: sendAt < at ? at : sendAt,
       });
-      const session = await stripeCall(() =>
-        create({
-          giftId: id,
-          name: `Gift: ${giftTitle(input.plan, input.months)}`,
-          amount: term.amount,
-          currency: term.currency,
-          email: user.email,
-          successUrl: `${env.APP_ORIGIN}/gifts?gift=${id}`,
-          cancelUrl: `${env.APP_ORIGIN}/gift?plan=${input.plan}&months=${input.months}`,
-          locale: stripeLocale(input.language),
-        }),
-      );
+      const title = `Gift: ${giftTitle(input.plan, input.months)}`;
+      const successUrl = `${env.APP_ORIGIN}/gifts?gift=${id}`;
+      const cancelUrl = `${env.APP_ORIGIN}/gift?plan=${input.plan}&months=${input.months}`;
+      const session = morCreate
+        ? await morCreate({
+            title,
+            description: `${input.months}-month ${plans[input.plan].name} gift membership`,
+            amountMinor: term.amount,
+            currency: term.currency,
+            customerEmail: user.email,
+            successUrl,
+            cancelUrl,
+            locale: input.language,
+            metadata: {
+              kind: "gift",
+              giftId: id,
+              userId: user.id,
+              email: user.email,
+            },
+          }).then((res) => ({
+            id: res.providerSessionId
+              ? `${morAdapter?.id}:${res.providerSessionId}`
+              : `${morAdapter?.id}:gift_${id}`,
+            url: res.url,
+          }))
+        : create
+          ? await stripeCall(() =>
+              create({
+                giftId: id,
+                name: title,
+                amount: term.amount,
+                currency: term.currency,
+                email: user.email,
+                successUrl,
+                cancelUrl,
+                locale: stripeLocale(input.language),
+              }),
+            )
+          : (() => {
+              throw switchedOff();
+            })();
       await db
         .update(schema.gifts)
         .set({ checkoutSessionId: session.id })

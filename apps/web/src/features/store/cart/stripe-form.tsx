@@ -29,14 +29,27 @@ export function stripeFor(key: string) {
 export function EmbeddedStripe({
   clientSecret,
   publishableKey,
+  checkoutUrl,
 }: {
   clientSecret: string;
   publishableKey: string;
+  /** Hosted checkout URL for Paddle, Lemon Squeezy, or Whop (PRD 180/181). */
+  checkoutUrl?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    if (checkoutUrl) {
+      setLoading(false);
+      window.location.assign(checkoutUrl);
+      return;
+    }
+    if (!publishableKey || !clientSecret) {
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
     let destroy: (() => void) | null = null;
     let gone = false;
     setLoading(true);
@@ -57,7 +70,23 @@ export function EmbeddedStripe({
       gone = true;
       destroy?.();
     };
-  }, [clientSecret, publishableKey]);
+  }, [clientSecret, publishableKey, checkoutUrl]);
+  if (checkoutUrl) {
+    return (
+      <div className="ck-form" style={{ padding: "24px", textAlign: "center" }}>
+        <p style={{ marginBottom: "12px" }}>
+          Redirecting you to our secure payment provider to finish checkout…
+        </p>
+        <a
+          href={checkoutUrl}
+          className="site-btn site-btn--primary"
+          rel="noopener noreferrer"
+        >
+          Continue to payment
+        </a>
+      </div>
+    );
+  }
   if (failed)
     return (
       <p className="ck-error" role="alert">

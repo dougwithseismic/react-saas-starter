@@ -335,6 +335,7 @@ export const normalizedBillingEventSchema = z.object({
   endedAt: z.string().nullable().optional(),
   invoiceId: z.string().nullable().optional(),
   creditPackId: z.string().nullable().optional(),
+  metadata: z.record(z.string(), z.string()).optional(),
   summary: z.string().default(""),
 });
 export type NormalizedBillingEvent = z.infer<

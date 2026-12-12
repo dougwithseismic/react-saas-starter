@@ -15,8 +15,11 @@ import type {
   PaymentProviderAdapter,
   ProviderCheckoutInput,
   ProviderCheckoutResult,
+  ProviderOneTimeCheckoutInput,
   ProviderPortalInput,
   ProviderPortalResult,
+  ProviderRefundInput,
+  ProviderRefundResult,
   WebhookVerificationResult,
 } from "./types.js";
 
@@ -654,6 +657,14 @@ export function createPaddleAdapter(
       const invoiceId = asString(data.invoice_id) ?? asString(data.id);
       const isFailed = eventType === "transaction.payment_failed";
 
+      const customMetadata = customData
+        ? Object.fromEntries(
+            Object.entries(customData)
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => [k, String(v)]),
+          )
+        : undefined;
+
       const event: NormalizedBillingEvent = {
         provider: "paddle",
         externalEventId,
@@ -670,6 +681,8 @@ export function createPaddleAdapter(
         amountMinor,
         currency: txCurrency,
         invoiceId,
+        creditPackId: customMetadata?.packId ?? null,
+        metadata: customMetadata,
         summary: `Paddle ${eventType}`,
       };
       return { ok: true, event };
@@ -696,6 +709,14 @@ export function createPaddleAdapter(
         parseMinorAmount(payoutTotals?.total);
       const invoiceId = asString(data.transaction_id) ?? asString(data.id);
 
+      const refundMeta = customData
+        ? Object.fromEntries(
+            Object.entries(customData)
+              .filter(([, v]) => v !== null && v !== undefined)
+              .map(([k, v]) => [k, String(v)]),
+          )
+        : undefined;
+
       const event: NormalizedBillingEvent = {
         provider: "paddle",
         externalEventId,
@@ -708,6 +729,7 @@ export function createPaddleAdapter(
         amountMinor,
         currency,
         invoiceId,
+        metadata: refundMeta,
         summary: `Paddle ${eventType} (refund)`,
       };
       return { ok: true, event };
@@ -841,6 +863,100 @@ export function createPaddleAdapter(
     );
   }
 
+  async function createOneTimeCheckout(
+    input: ProviderOneTimeCheckoutInput,
+  ): Promise<ProviderCheckoutResult> {
+    if (!asString(env.PADDLE_API_KEY)) {
+      throw new HTTPException(503, {
+        message: "Paddle Billing API key is not configured.",
+      });
+    }
+    const currencyCode = input.currency.toUpperCase();
+    const lines =
+      input.lines && input.lines.length > 0
+        ? input.lines
+        : [
+            {
+              name: input.title,
+              description: input.description,
+              unitAmount: input.amountMinor,
+              quantity: 1,
+            },
+          ];
+    const items = lines.map((line) => ({
+      quantity: Math.max(1, line.quantity),
+      price: {
+        description: line.description ?? line.name,
+        name: line.name,
+        unit_price: {
+          amount: String(Math.max(0, Math.round(line.unitAmount))),
+          currency_code: currencyCode,
+        },
+        product: {
+          name: line.name,
+          tax_category: "standard",
+        },
+      },
+    }));
+    const body: Record<string, unknown> = {
+      items,
+      currency_code: currencyCode,
+      custom_data: input.metadata,
+      checkout: {
+        url: input.successUrl,
+      },
+    };
+    if (input.customerId) {
+      body.customer_id = stripPaddlePrefix(input.customerId);
+    } else if (input.customerEmail) {
+      body.customer_email = input.customerEmail;
+    }
+
+    const data = await paddleRequest("/transactions", body);
+    const checkout = isRecord(data.checkout) ? data.checkout : null;
+    const url = asString(checkout?.url);
+    if (!url) {
+      throw new HTTPException(502, {
+        message:
+          "Paddle one-time transaction response did not include a checkout URL.",
+      });
+    }
+    return {
+      url,
+      providerSessionId: asString(data.id),
+    };
+  }
+
+  async function refundPayment(
+    input: ProviderRefundInput,
+  ): Promise<ProviderRefundResult> {
+    const transactionId = stripPaddlePrefix(input.providerPaymentId);
+    const data = await paddleRequest("/adjustments", {
+      action: "refund",
+      transaction_id: transactionId,
+      reason: input.reason ?? "requested_by_customer",
+      type: input.amountMinor !== undefined ? "partial" : "full",
+      ...(input.amountMinor !== undefined
+        ? {
+            items: [
+              {
+                type: "partial",
+                amount: String(Math.max(0, Math.round(input.amountMinor))),
+              },
+            ],
+          }
+        : {}),
+    });
+    const totals = isRecord(data.totals) ? data.totals : null;
+    return {
+      id: asString(data.id) ?? `adj_${transactionId}`,
+      status: asString(data.status) ?? "approved",
+      amount:
+        parseMinorAmount(totals?.total) ??
+        Math.max(0, Math.round(input.amountMinor ?? 0)),
+    };
+  }
+
   return {
     id: "paddle",
     isConfigured,
@@ -853,5 +969,7 @@ export function createPaddleAdapter(
     pauseSubscription,
     updateSeats,
     switchInterval,
+    createOneTimeCheckout,
+    refundPayment,
   };
 }

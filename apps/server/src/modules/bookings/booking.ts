@@ -260,14 +260,14 @@ export function createBookingActions(
       return { kind: "booked", href };
     }
     const stripe = gateway();
-    if (!stripe || !deps.publishableKey) {
+    if (!stripe || (!deps.publishableKey && !deps.hostedCheckout)) {
       await db.delete(orders).where(eq(orders.id, placed.orderId));
       throw fail(
         503,
         "Paid sessions can't be booked here yet. Try again later.",
       );
     }
-    let session: { id: string; clientSecret: string };
+    let session: { id: string; clientSecret: string; checkoutUrl?: string };
     try {
       session = await stripe.createSession({
         orderId: placed.orderId,
@@ -302,7 +302,7 @@ export function createBookingActions(
         { errorName: error instanceof Error ? error.name : "Error" },
         "Opening a booking's checkout failed",
       );
-      throw fail(503, "Stripe didn't answer. Try again in a moment.");
+      throw fail(503, "Payment provider didn't answer. Try again in a moment.");
     }
     await db
       .update(orders)
@@ -312,7 +312,8 @@ export function createBookingActions(
       kind: "pay",
       href,
       clientSecret: session.clientSecret,
-      publishableKey: deps.publishableKey,
+      publishableKey: deps.publishableKey ?? "",
+      ...(session.checkoutUrl ? { checkoutUrl: session.checkoutUrl } : {}),
       reservedUntil: placed.reservedUntil.toISOString(),
       total: placed.row.price,
       currency: store.currency,

@@ -744,7 +744,7 @@ Lanes:
 Decouples every remaining billing, commerce, and readiness surface from Stripe so a founder can run the entire platform — SaaS plans, invoices, pauses, seat sync, credit top-ups, gift memberships, paid 1:1 bookings & packages, and the full store — on **Paddle**, **Lemon Squeezy**, or **Whop** with **zero Stripe keys**, while preserving 100% backward compatibility for Stripe and Stripe Managed Payments.
 
 - [x] (shipping 2026-12-12, PR #401, no migration) PRD 179 — Provider-Agnostic Platform Readiness & Subscription Parity (`Admin → Setup`, `/status`, Automations, Organisations, `listInvoices`, `pauseSubscription`, `updateSeats`, `switchInterval`, and provider-aware Billing UI copy). Spec in `docs/prds/179-provider-agnostic-readiness-and-sub-parity.md`. L.
-- [ ] (queued after PRD 179, no migration) PRD 180 — Provider-Agnostic One-Time Checkout for Credit Top-Ups, Gift Memberships & Paid 1:1 Bookings/Packages across Paddle, Lemon Squeezy, and Whop with unified webhook fulfillment and refunds. Spec in `docs/prds/180-provider-agnostic-onetime-checkout.md`. L.
+- [x] (shipping 2026-12-12, PR #402, no migration) PRD 180 — Provider-Agnostic One-Time Checkout for Credit Top-Ups, Gift Memberships & Paid 1:1 Bookings/Packages across Paddle, Lemon Squeezy, and Whop with unified webhook fulfillment and refunds. Spec in `docs/prds/180-provider-agnostic-onetime-checkout.md`. L.
 - [ ] (queued after PRD 180, no migration) PRD 181 — Provider-Agnostic Store Checkout (Hosted MoR checkout for digital products, courses, bundles & tickets, server-applied discounts, webhook order fulfillment & refunds, `/checkout` hosted mode, and updated docs). Spec in `docs/prds/181-provider-agnostic-store-checkout.md`. L.
 
 ## UX

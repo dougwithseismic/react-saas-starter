@@ -7,6 +7,7 @@ import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
+import { activePaymentProvider } from "../billing/config.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { localWebhooksAllowed } from "../webhooks/address.js";
 import { createCalendarReader } from "./calendar.js";
@@ -30,6 +31,8 @@ export function createSiteBookings(
     analytics?: AnalyticsSink;
   },
 ) {
+  const provider = activePaymentProvider(env);
+  const hostedCheckout = provider !== "stripe" && provider !== "stripe_managed";
   return createBookings(db, {
     origin: env.APP_ORIGIN,
     secret: env.BETTER_AUTH_SECRET,
@@ -38,6 +41,7 @@ export function createSiteBookings(
     emailReady: emailConfigured(env),
     gateway: deps.gateway,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    hostedCheckout,
     logger: deps.logger,
     profiles: deps.profiles,
     analytics: deps.analytics,

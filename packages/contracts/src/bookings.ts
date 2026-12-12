@@ -527,6 +527,7 @@ export type PublicBookingPackage = z.infer<typeof publicBookingPackageSchema>;
 export const bookingPackageCheckoutSchema = z.object({
   clientSecret: z.string(),
   publishableKey: z.string(),
+  checkoutUrl: z.url().optional(),
   total: z.number().int(),
   currency: z.string(),
   href: z.string(),
@@ -658,6 +659,7 @@ export const bookingCreatedSchema = z.discriminatedUnion("kind", [
     href: z.string(),
     clientSecret: z.string(),
     publishableKey: z.string(),
+    checkoutUrl: z.url().optional(),
     reservedUntil: z.string(),
     total: z.number().int(),
     currency: z.string(),
