@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Customer & Organisation MCP Server (`/api/v1/mcp`) + 18-tool suite (PRD 174) · New
+- Launched an isolated, tenant-pinned **Customer MCP Server** at `POST /api/v1/mcp` (Streamable HTTP JSON-RPC 2.0 across `2026-07-28` and `2025-11-25`) authenticated with `org_live_...` / `org_test_...` API keys, with zero admin tool exposure, scope-filtered `tools/list`, DNS-rebinding origin checks, per-key rate limits, and `apiCalls` metering.
+- Shipped 18 built-in customer/organisation tools covering Workspace, Members, Billing, Credits (including idempotent `spend_credits`), Feature Flags, Roadmap, Published Catalog (Store, Courses, Events, Bookings), and SSRF-guarded Webhooks (with signing secrets redacted).
+- Added the self-serve **MCP Agent Access** card on **Organisation → API & Webhooks** (`/organisation/api`) with one-click copyable Claude Code, Cursor (`mcp.json`), and HTTP JSON-RPC configs plus a searchable `DataTable` of all 18 tools and their required scopes.
+- Try it: **Organisation → API & Webhooks** (`/organisation/api`).
+
 ### MCP & API security guardrails, prompt-injection framing, kill switches & docs (PRD 175) · New
 - Added an automatic **untrusted-content safety layer** for MCP tools returning user-submitted data (support tickets, forms, comments, community posts, reviews, roadmap items): strips invisible Unicode bidirectional spoofing/control characters, flags suspicious indirect prompt-injection patterns in telemetry, and wraps outputs with explicit `_security` data-boundary framing.
 - Added persisted **API & MCP Security Policies** (`api_security_policies` and 30-day auto-pruned `api_security_events` telemetry) with instant session-only master kill switches for Customer API v1, Customer MCP, Admin API keys, and Admin MCP keys, plus automatic Approval Queue routing for destructive admin MCP calls.

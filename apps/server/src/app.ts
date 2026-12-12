@@ -1258,7 +1258,8 @@ function buildApp(
     credits: credits.client,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
-  // Public Customer REST API v1 (`/api/v1/*`, PRD 173) with master kill switch (PRD 175).
+  // Public Customer REST API v1 & Customer MCP Server (`/api/v1/*`, PRD 173 + PRD 174)
+  // with master kill switch (PRD 175).
   app.use(`${customerApiV1Prefix}/*`, customerSurfaceKillSwitch(apiSecurity));
   app.route(
     customerApiV1Prefix,
@@ -1271,6 +1272,7 @@ function buildApp(
       roadmap,
       webhooks: orgWebhooks,
       logger,
+      appOrigin: env.APP_ORIGIN,
     }),
   );
   app.get(customerApiV1DocsPath, customerApiV1Docs());

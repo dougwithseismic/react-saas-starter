@@ -10,10 +10,13 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   type CreditLedgerEntry,
   creditLedgerKindSchema,
+  customerApiV1McpPath,
   customerApiV1OpenApiPath,
   customerApiV1Prefix,
+  customerMcpToolCatalog,
   entitlementsFor,
   flagKeySchema,
+  orgKeyHasScope,
   orgWebhookDeleteSchema,
   orgWebhookEndpointCreatedSchema,
   orgWebhookEndpointCreateSchema,
@@ -40,6 +43,7 @@ import {
   v1CursorQuerySchema,
   v1FlagSingleResponseSchema,
   v1FlagsResponseSchema,
+  v1McpToolsResponseSchema,
   v1MembersResponseSchema,
   v1MeSchema,
   v1RoadmapCreateSchema,
@@ -78,6 +82,8 @@ import type { Flags } from "../flags/service.js";
 import type { OrgApiKeys } from "../org-api/keys.js";
 import type { OrgWebhooks } from "../org-api/webhooks.js";
 import type { RoadmapService } from "../roadmap/service.js";
+import { customerMcpRpcErrors, handleCustomerMcp } from "./mcp.js";
+import { createCustomerMcpTools } from "./mcp-tools.js";
 import {
   authenticatedOrgKey,
   type IdempotencyStore,
@@ -120,6 +126,8 @@ export type CustomerApiV1Deps = {
   idempotencyStore?: IdempotencyStore;
   now?: () => Date;
   getClientIp?: RequireCustomerApiKeyOptions["getClientIp"];
+  /** Allowed browser Origin for DNS-rebinding guard on POST /api/v1/mcp. */
+  appOrigin?: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -262,13 +270,153 @@ export function customerApiV1Routes(deps: CustomerApiV1Deps) {
   app.use("*", async (c, next) => {
     if (
       c.req.path === "/openapi.json" ||
-      c.req.path.endsWith("/v1/openapi.json")
+      c.req.path.endsWith("/v1/openapi.json") ||
+      c.req.path === "/mcp" ||
+      c.req.path.endsWith("/v1/mcp")
     ) {
       await next();
       return;
     }
     return authMiddleware(c, next);
   });
+
+  // -------------------------------------------------------------------------
+  // Customer & Organisation MCP Server: POST /api/v1/mcp (PRD 174)
+  // -------------------------------------------------------------------------
+
+  const allowedOrigin =
+    deps.appOrigin ?? process.env.APP_ORIGIN ?? "http://localhost:4300";
+  const mcpRegistry = createCustomerMcpTools({
+    db,
+    billing,
+    credits,
+    flags,
+    roadmap,
+    webhooks,
+    now: deps.now,
+  });
+
+  app.on(["GET", "DELETE"], "/mcp", (c) => {
+    c.header("Allow", "POST");
+    return c.json(
+      {
+        error: {
+          code: "METHOD_NOT_ALLOWED",
+          message: "POST JSON-RPC messages to this endpoint",
+          requestId: c.get("requestId"),
+        },
+      },
+      405,
+    );
+  });
+
+  app.post("/mcp", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const origin = c.req.header("origin");
+    if (origin !== undefined && origin !== allowedOrigin) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: customerMcpRpcErrors.invalidRequest,
+            message: "Origin refused",
+          },
+        },
+        403,
+      );
+    }
+
+    try {
+      await authMiddleware(c, async () => {});
+    } catch (error) {
+      if (error instanceof HTTPException) {
+        const status = error.status;
+        const cause = error.cause as { code?: string } | undefined;
+        const code = cause?.code;
+        const rpcCode =
+          status === 429
+            ? customerMcpRpcErrors.rateLimited
+            : customerMcpRpcErrors.invalidRequest;
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: rpcCode,
+              message: error.message,
+              ...(code ? { data: { code } } : {}),
+            },
+          },
+          status as 401 | 403 | 429,
+        );
+      }
+      throw error;
+    }
+
+    const key = authenticatedOrgKey(c);
+    if (!orgKeyHasScope(key.scopes, "mcp:invoke")) {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: {
+            code: customerMcpRpcErrors.invalidRequest,
+            message:
+              'This API key lacks the required "mcp:invoke" scope for POST /api/v1/mcp.',
+            data: { code: "INSUFFICIENT_SCOPE" },
+          },
+        },
+        403,
+      );
+    }
+
+    const reply = await handleCustomerMcp(
+      await c.req.text(),
+      c.req.raw.headers,
+      mcpRegistry,
+      {
+        organizationId: key.organizationId,
+        key,
+        requestId: c.get("requestId") ?? "",
+      },
+    );
+    if (!reply.body) return c.body(null, 202);
+    return c.json(reply.body, reply.status);
+  });
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/mcp/tools",
+      summary:
+        "List Customer MCP tools discoverable by this organisation API key",
+      tags: ["MCP"],
+      security: orgApiSecurity,
+      middleware: [requireOrgScope("mcp:invoke")] as const,
+      responses: {
+        200: {
+          description:
+            "Customer MCP endpoint and tools available under this API key's scopes",
+          content: json(v1McpToolsResponseSchema),
+        },
+        ...commonErrors,
+      },
+    }),
+    (c) => {
+      const key = authenticatedOrgKey(c);
+      const tools = customerMcpToolCatalog.filter((tool) =>
+        orgKeyHasScope(key.scopes, tool.requiredScope),
+      );
+      return c.json(
+        {
+          endpoint: customerApiV1McpPath,
+          tools,
+        },
+        200,
+      );
+    },
+  );
 
   const runIdempotent = withIdempotency(db, {
     store: deps.idempotencyStore,
