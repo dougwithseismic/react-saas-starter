@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Light syntax highlighting, interactive API hover cards & updated Hooks docs · Improved
+- Added a lightweight, zero-dependency syntax highlighter and light-first code block frame (`CodeBlock`) with filename headers, line numbers, one-click copy, and automatic dark-mode adaptation across `/docs/*`, `/answers/*`, `/glossary/*`, **Admin → Docs**, and **Admin → Developers**.
+- Added IDE-style **API reference hover cards** on dotted-underlined symbols (`defineApp`, `Hook`, `Guard`, `Job`, `appRoute`, `defineTool`, `ctx.*` helpers, route middleware, CLI commands, and every lifecycle event automatically hydrated from `@repo/contracts`).
+- Updated `/docs/hooks` and the internal hooks handbook with `ctx.notify(...)`, organisation API key (`Bearer org_live_…`) authentication on `/api/app/*`, `meterUsage("apiCalls")`, and `requireFlag(key)` / `isFlagEnabled(c, key)`.
+- Try it: open `/docs/hooks` and hover any dotted-underlined symbol inside a code block.
+
 ### Unified notification center & B2B Stripe Tax / VAT ID collection (PRD 168) · New
 - Added an app-wide **Notification Center** (`user_notifications` and `notification_preferences`)
   with a bell inbox popover in the app shell (desktop sidebar and mobile header), unread count

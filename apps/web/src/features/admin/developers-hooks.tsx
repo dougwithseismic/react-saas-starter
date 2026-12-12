@@ -35,6 +35,7 @@ import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post } from "../../lib/api";
 import { relativeTime } from "../account/shared";
+import { CodeBlock } from "../markdown/code-block";
 import {
   eventLabel,
   nextTry,
@@ -75,9 +76,12 @@ function FirstHook() {
           about a day if it throws, and every run shows here.
         </p>
       </div>
-      <pre className="overflow-x-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
-        {example}
-      </pre>
+      <CodeBlock
+        code={example}
+        language="ts"
+        title="apps/server/src/app/index.ts"
+        compact
+      />
       <p className="text-(--fr-text-muted) leading-[1.6]">
         Try it with{" "}
         <code className="font-mono text-[12px]">

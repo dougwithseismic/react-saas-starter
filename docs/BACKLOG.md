@@ -709,6 +709,12 @@ Extensible server architecture + the six highest-leverage B2B SaaS capabilities:
 
 Lanes: PRD 163 Part A ships first (no migration, establishes clean `AppOptions`, `TaskScheduler`, and green `pnpm verify`). After 163 Part A merges, PRD 164 (migration 0180, owns `modules/org-api/`), PRD 165 (migration 0181, owns `modules/billing/dunning*` + `retention*`), PRD 166 (migration 0182, owns `modules/flags/`), PRD 167 (migration 0183, owns `modules/roadmap/`), and PRD 168 (migration 0184, owns `modules/notifications/` + Stripe Tax checkout option) can build in parallel worktrees with sequential migration regeneration at merge time.
 
+### Wave: Operator growth & monetisation — code docs, credits & customer health (planned 2026-12-12, user's brief: "Lets go into autopilot mode and deliver solid implemntations for #1 from your above list - credits. And #2.")
+
+- [~] (building 2026-12-12, PR #385, no migration) Light syntax highlighting, interactive API reference hover cards & Hooks docs update (`ctx.notify`, org API keys, `meterUsage`, `requireFlag`). S.
+- [ ] PRD 169 — Credit / Token Wallet & Prepaid Top-Up Packs: double-entry atomic credit ledger (`credit_balances`, `credit_ledger`), monthly plan allowances, Stripe one-off top-up packs (webhook-fulfilled), `ctx.credits` & `requireCredits(...)` in `defineApp`, Organisation → Billing Credits card, and Admin → Credits management console. Spec in `docs/prds/169-credit-wallet-and-top-ups.md`. L.
+- [ ] PRD 170 — Activation Checklist, Customer Health Score, Churn Radar & In-App NPS: declarative activation checklist on `/dashboard`, pure `computeHealthScore` engine + scheduled `health.refresh` snapshots, in-app NPS prompt with detractor alerts, and Admin → Health Churn Radar & NPS console. Spec in `docs/prds/170-activation-health-radar-and-nps.md`. L.
+
 ## UX
 - [x] (LIVE 2026-12-10 557fd94e9; seen verifying PRD 147 C2) The account-email canvas drew a button's `{{title}}` raw (the ticket and after-event emails): a button's words now show their sample ("Watch the replay"), checked in production.
 - [x] (LIVE 2026-12-10 c9ebdca31, #338; seen verifying PRD 147 C2) An account email on the canvas now draws the blocks the server builds: the after-event "How was it?" scores, the ticket's time, place and QR code (inline for the canvas only), and Images off hides them. Checked in production.

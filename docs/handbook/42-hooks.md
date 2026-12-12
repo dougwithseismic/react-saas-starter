@@ -19,8 +19,10 @@ and C1). It exports `defineApp({ hooks, guards, jobs, routes, tools, analytics }
   (`jobs: { nightlyCleanup: { cron: "0 3 * * *", run } }`), in UTC unless `timeZone` names
   another, once per due time across every server.
 - **Routes** are functions that add OpenAPI routes to a Hono app mounted at `/api/app`
-  (`routes: [notes]`), guarded on the server with `requireUser`, `requireAdmin` or
-  `requireEntitlement(feature)`.
+  (`routes: [notes]`), guarded on the server with `requireUser`, `requireAdmin`,
+  `requireEntitlement(feature)`, `meterUsage("apiCalls")`, or `requireFlag(key)`. Routes accept
+  signed-in session cookies or organisation API keys (`Authorization: Bearer org_live_…`), and
+  hooks, jobs, and routes can send in-app notifications via `ctx.notify(...)` / `notify(c, ...)`.
 - **Tools** are agent tools made with `defineTool` (`tools: [recentSignUps]`), named `app_` and
   then snake_case. They're listed and called over MCP (`POST /api/mcp`, with a personal access
   token) and WebMCP beside the starter's tools, through the same registry and checks (see

@@ -10,6 +10,7 @@ import type { AppBlockSummary } from "@repo/contracts";
 import { Badge, SettingsCard } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { Blocks } from "lucide-react";
+import { CodeBlock } from "../markdown/code-block";
 
 const kindCopy: Record<string, string> = {
   text: "Text",
@@ -62,9 +63,12 @@ function FirstBlock() {
           with the starter's.
         </p>
       </div>
-      <pre className="overflow-x-auto rounded-lg border border-(--fr-card-border) bg-(--fr-input) p-2.5 font-mono text-[12px] text-foreground leading-[1.6]">
-        {example}
-      </pre>
+      <CodeBlock
+        code={example}
+        language="ts"
+        title="packages/contracts/src/app/blocks.ts"
+        compact
+      />
     </div>
   );
 }
