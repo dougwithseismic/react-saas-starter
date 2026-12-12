@@ -10,27 +10,18 @@ import {
   Button,
   Combobox,
   type ComboboxOption,
+  createDataTableColumnHelper,
+  DataTable,
+  EmptyState,
   PanelSection,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { X } from "lucide-react";
+import { ScrollText, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  Pager,
-  SelectableRow,
-} from "./list";
+import { Fact, Inspector, ListToolbar } from "./list";
 import { auditOptions } from "./queries";
 import type { AuditSearch } from "./search";
 
@@ -196,118 +187,176 @@ function FilterChip({
   );
 }
 
+const auditCol = createDataTableColumnHelper<AuditEntry>();
+
 export default function AdminAuditPage() {
   const search = useSearch({ from: "/admin/audit" });
   const navigate = useNavigate({ from: "/admin/audit" });
   const { selected, ...filters } = search;
   const audit = useQuery(auditOptions(filters));
   const entry = audit.data?.entries.find((item) => item.id === selected);
-  const filter = (next: Partial<AuditSearch>) =>
-    void navigate({
-      search: (prev) => ({ ...prev, ...next, page: undefined }),
-    });
+  const filter = useCallback(
+    (next: Partial<AuditSearch>) =>
+      void navigate({
+        search: (prev) => ({ ...prev, ...next, page: undefined }),
+      }),
+    [navigate],
+  );
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      filter({ q: undefined });
+      return;
+    }
+    const timer = setTimeout(() => {
+      filter({ q: trimmed });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, filter]);
+
+  const columns = useMemo(
+    () => [
+      auditCol.accessor("createdAt", {
+        header: "When",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatWhen(info.getValue())}
+          </span>
+        ),
+      }),
+      auditCol.accessor("actorEmail", {
+        header: "Who",
+        cell: (info) => (
+          <span className="font-[550] text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      auditCol.accessor("action", {
+        header: "Action",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="flex items-center gap-1.5">
+              <span>{auditActionLabel(item.action)}</span>
+              {item.impersonatedUserId && (
+                <Badge variant="warning">Impersonating</Badge>
+              )}
+            </span>
+          );
+        },
+      }),
+      auditCol.accessor(
+        (row) => row.targetLabel ?? row.targetId ?? row.targetType ?? "",
+        {
+          id: "target",
+          header: "Target",
+          cell: ({ row }) => (
+            <span className="text-(--fr-text-muted)">
+              <Target entry={row.original} />
+            </span>
+          ),
+        },
+      ),
+    ],
+    [],
+  );
+
+  const hasFilters = Object.values(filters).some(Boolean);
+
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <ListToolbar
-          title="Audit"
-          total={audit.data?.total}
-          search={search.q}
-          searchLabel="Search the audit log"
-          onSearch={(q) => filter({ q: q || undefined })}
-        >
-          {search.targetId && (
-            <FilterChip
-              label={`Target ${search.targetId}`}
-              onClear={() => filter({ targetId: undefined })}
-            />
-          )}
-          {search.actorId && (
-            <FilterChip
-              label={`Admin ${search.actorId}`}
-              onClear={() => filter({ actorId: undefined })}
-            />
-          )}
-          <Combobox
-            options={actionOptions}
-            value={search.action ?? ""}
-            onValueChange={(value) =>
-              filter({ action: (value || undefined) as AuditAction })
-            }
-            placeholder="All actions"
-            searchPlaceholder="Search actions…"
-            emptyText="No actions match."
-            ariaLabel="Filter by action"
-            clearable
-            align="end"
-            className="w-56"
-            contentClassName="w-72"
-          />
-        </ListToolbar>
-        <div className="min-h-0 flex-1 overflow-auto">
-          {audit.isError ? (
-            <div className="p-5">
+        <ListToolbar title="Audit" total={audit.data?.total} />
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          <div className="grid gap-4">
+            {audit.isError ? (
               <QueryError error={audit.error} retry={() => audit.refetch()} />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Who</TableHead>
-                  <TableHead>Action</TableHead>
-                  <TableHead className="max-md:hidden">Target</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {audit.data?.entries.length === 0 && (
-                  <EmptyRow columns={4}>
-                    {Object.values(filters).some(Boolean)
-                      ? "Nothing matches."
-                      : "No admin changes yet."}
-                  </EmptyRow>
-                )}
-                {audit.data?.entries.map((item) => (
-                  <SelectableRow
-                    key={item.id}
-                    selected={selected === item.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({ ...prev, selected: item.id }),
-                      })
+            ) : (
+              <DataTable
+                data={audit.data?.entries ?? []}
+                columns={columns}
+                getRowId={(item) => item.id}
+                ariaLabel="Audit log"
+                searchPlaceholder="Search the audit log…"
+                searchLabel="Search the audit log"
+                searchValue={queryInput}
+                onSearchChange={setQueryInput}
+                loading={audit.isPending || audit.isFetching}
+                toolbar={
+                  <>
+                    {search.targetId && (
+                      <FilterChip
+                        label={`Target ${search.targetId}`}
+                        onClear={() => filter({ targetId: undefined })}
+                      />
+                    )}
+                    {search.actorId && (
+                      <FilterChip
+                        label={`Admin ${search.actorId}`}
+                        onClear={() => filter({ actorId: undefined })}
+                      />
+                    )}
+                    <Combobox
+                      options={actionOptions}
+                      value={search.action ?? ""}
+                      onValueChange={(value) =>
+                        filter({
+                          action: (value || undefined) as AuditAction,
+                        })
+                      }
+                      placeholder="All actions"
+                      searchPlaceholder="Search actions…"
+                      emptyText="No actions match."
+                      ariaLabel="Filter by action"
+                      clearable
+                      align="end"
+                      className="w-56"
+                      contentClassName="w-72"
+                    />
+                  </>
+                }
+                manualPagination={
+                  audit.data
+                    ? {
+                        page: audit.data.page,
+                        total: audit.data.total,
+                        pageSize: audit.data.pageSize,
+                        onPageChange: (page) =>
+                          void navigate({
+                            search: (prev) => ({ ...prev, page }),
+                          }),
+                      }
+                    : undefined
+                }
+                onRowClick={(item) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, selected: item.id }),
+                  })
+                }
+                isRowSelected={(item) => selected === item.id}
+                emptyState={
+                  <EmptyState
+                    icon={<ScrollText className="size-5" />}
+                    title={
+                      hasFilters ? "Nothing matches." : "No admin changes yet."
                     }
-                  >
-                    <TableCell className="whitespace-nowrap">
-                      {formatWhen(item.createdAt)}
-                    </TableCell>
-                    <TableCell>{item.actorEmail}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1.5">
-                        {auditActionLabel(item.action)}
-                        {item.impersonatedUserId && (
-                          <Badge variant="warning">Impersonating</Badge>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      <Target entry={item} />
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                    description={
+                      hasFilters
+                        ? "Try clearing a filter or broadening your search."
+                        : "Administrative changes are recorded here automatically."
+                    }
+                  />
+                }
+              />
+            )}
+          </div>
         </div>
-        {audit.data && (
-          <Pager
-            page={audit.data.page}
-            pageSize={audit.data.pageSize}
-            total={audit.data.total}
-            onPage={(page) =>
-              void navigate({ search: (prev) => ({ ...prev, page }) })
-            }
-          />
-        )}
       </div>
       {entry && (
         <EntryInspector

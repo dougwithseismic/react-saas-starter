@@ -349,7 +349,9 @@ test("an admin sees a campaign's results and starts one to a segment from a temp
       .getByRole("navigation", { name: "Streams" })
       .getByRole("link", { name: /^Campaigns/ }),
   ).toHaveAttribute("aria-current", "page");
-  const row = page.locator("tr[data-email]").filter({ hasText: "Launch week" });
+  const row = page
+    .locator("tr:has([data-email])")
+    .filter({ hasText: "Launch week" });
   await expect(row).toContainText("Trial users");
   await expect(row).toContainText("1,240 people · 413 opened · 6 clicked");
 
@@ -359,7 +361,8 @@ test("an admin sees a campaign's results and starts one to a segment from a temp
   await expect(dialog.getByText("Name the campaign")).toBeVisible();
   expect(created).toHaveLength(0);
   await dialog.getByLabel("Name").fill("Spring offer");
-  await dialog.getByLabel("Segment").selectOption({ label: "Trial users" });
+  await dialog.getByLabel("Segment").click();
+  await page.getByRole("option", { name: "Trial users" }).click();
   await dialog.getByRole("radio", { name: "Offer" }).click();
   await dialog.getByRole("button", { name: "Create campaign" }).click();
   await expect(page).toHaveURL(
@@ -458,14 +461,16 @@ test("the editor says who it reaches and who's left out, and sends it to the seg
   await expect(reach).toContainText("1 unsubscribed");
 
   // Cleared, it asks for a segment rather than showing the saved one's.
-  await page.getByLabel("Segment").selectOption({ value: "" });
+  await page.getByLabel("Segment").click();
+  await page.getByRole("option", { name: "Pick a segment" }).click();
   await expect(
     page.getByText("Pick a segment to see who it goes to."),
   ).toBeVisible();
   await expect(reach).toHaveCount(0);
 
   // Another segment: its reach, and saved as it's picked.
-  await page.getByLabel("Segment").selectOption({ label: "Bought once" });
+  await page.getByLabel("Segment").click();
+  await page.getByRole("option", { name: "Bought once" }).click();
   await expect(reach).toContainText("Goes to 4 people");
   await expect(reach).not.toContainText("left out");
   await expect
@@ -496,7 +501,7 @@ test("the demo login reads campaigns but can't start or send one", async ({
   await signedIn(page, "viewer");
   await page.goto("/admin/email/campaigns");
   await expect(
-    page.locator("tr[data-email]").filter({ hasText: "Launch week" }),
+    page.locator("tr:has([data-email])").filter({ hasText: "Launch week" }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "New campaign" })).toHaveCount(
     0,

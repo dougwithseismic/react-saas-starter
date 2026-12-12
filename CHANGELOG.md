@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Unified DataTables across People, Billing, Audit, Emails & Integrations (PRD 171, part B) · Improved
+- Upgraded **Admin → Users**, **Admin → Organisations**, **Admin → Subscriptions** (main tab + Retention KPI cards), **Admin → Audit**, and **Admin → Gifts** from legacy flat `<Table>` + custom pagers to `@repo/ui`'s server-paginated `DataTable` with integrated URL-backed search, sortable columns, animated loading skeletons, and consistent `KpiGrid`/`KpiCard` styling.
+- Upgraded **Admin → Emails** list view to `DataTable` (preserving collapsible stream sections, grid view, and row actions) and replaced the native `<select>` in `CampaignSegmentField` with `@repo/ui` `Select`.
+- Upgraded **Admin → Integrations** webhook endpoints list to a searchable, paginated `DataTable` with KPI summary cards matching its Delivery log.
+
 ### DataTable v2 & shared KpiGrid primitives (PRD 171, part A) · Improved
 - Extended `@repo/ui`'s `DataTable` with first-class `manualPagination` (server-side paging), controlled `searchValue`/`onSearchChange` (for URL-backed `?q=` filters), animated skeleton loading rows (`loading` / `loadingRows`), and `hideFooterWhenSinglePage` for compact multi-table report views.
 - Added shared `KpiGrid` and `KpiCard` primitives (with workshop states) in `@repo/ui` matching **Admin → Health** and **Admin → Credits** so every admin surface shares one consistent stat header strip.

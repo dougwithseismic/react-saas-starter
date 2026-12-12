@@ -255,7 +255,7 @@ async function signedIn(page: BrowserPage, role: "admin" | "viewer") {
 
 /** A row of the list, by the email's name. */
 const emailRow = (page: BrowserPage, name: string) =>
-  page.locator("tr[data-email]").filter({ hasText: name });
+  page.locator("tr:has([data-email])").filter({ hasText: name });
 
 test("Admin → Emails lists every email by stream, tests one and opens each where it's edited", async ({
   page,
@@ -287,12 +287,12 @@ test("Admin → Emails lists every email by stream, tests one and opens each whe
     "automations",
     "templates",
   ])
-    await expect(page.locator(`tr[data-stream=${stream}]`)).toBeVisible();
+    await expect(page.locator(`[data-stream=${stream}]`)).toBeVisible();
   // Each group says plainly what it is and when it sends.
-  await expect(page.locator("tr[data-stream=account]")).toContainText(
+  await expect(page.locator("[data-stream=account]")).toContainText(
     "Sent by the product when someone does something: resets a password, signs up, is invited, buys. One person, never marketing.",
   );
-  await expect(page.locator("tr[data-stream=campaigns]")).toContainText(
+  await expect(page.locator("[data-stream=campaigns]")).toContainText(
     "sent when you press Send or at the time you set",
   );
   // No Design button: the styles are in each email's editor (PRD 146).
@@ -334,11 +334,11 @@ test("Admin → Emails lists every email by stream, tests one and opens each whe
   expect(tests).toEqual(["account.magicLink", "reports.weekly-report"]);
 
   // A stream folds away; a search finds across them.
-  await page.locator("tr[data-stream=account]").click();
+  await page.locator("[data-stream=account]").click();
   await expect(signIn).toHaveCount(0);
   await page.getByLabel("Search emails").fill("trial");
   await expect(page).toHaveURL(/[?&]q=trial/);
-  await expect(page.locator("tr[data-email]")).toHaveCount(1);
+  await expect(page.locator("tr:has([data-email])")).toHaveCount(1);
   await expect(launch).toBeVisible();
   await page.getByLabel("Search emails").fill("");
 
@@ -380,7 +380,7 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
       "One email to a segment of people, sent when you press Send or at the time you set.",
     ),
   ).toBeVisible();
-  await expect(page.locator("tr[data-email]")).toHaveCount(1);
+  await expect(page.locator("tr:has([data-email])")).toHaveCount(1);
   await expect(emailRow(page, "Launch week")).toBeVisible();
   // In Campaigns, New makes a campaign.
   await page.getByRole("button", { name: "New campaign" }).click();
@@ -391,7 +391,7 @@ test("Campaigns and Templates are views of the list, in its address; the grid dr
 
   await streams.getByRole("link", { name: /^Templates/ }).click();
   await expect(page).toHaveURL(/\/admin\/email\?view=templates$/);
-  await expect(page.locator("tr[data-email]")).toHaveCount(2);
+  await expect(page.locator("tr:has([data-email])")).toHaveCount(2);
   await expect(emailRow(page, "Announcement")).toContainText("Built in");
   await expect(emailRow(page, monthly.name)).toContainText("Edited");
 
@@ -482,7 +482,7 @@ test("a group that's all off says so once, quietly, under its heading", async ({
     "Each one is off: email isn't set up: add RESEND_API_KEY and EMAIL_FROM.",
   );
   await expect(
-    page.locator("tr[data-stream=account] [data-email-off]"),
+    page.locator("[data-stream=account] [data-email-off]"),
   ).toHaveCount(1);
   await expect(emailRow(page, "Password reset")).not.toContainText(
     "isn't set up",
@@ -524,7 +524,7 @@ test("an admin designs every email in the editor's Styles: contrast is checked, 
   // list (PRD 146, part C).
   await page.goto("/admin/email/design");
   await expect(page).toHaveURL(/\/admin\/email$/);
-  await expect(page.locator("tr[data-email]").first()).toBeVisible();
+  await expect(page.locator("tr:has([data-email])").first()).toBeVisible();
   // Admin search's "Email styles" opens the password reset on Styles.
   await page.goto("/admin/email/templates/resetPassword?tab=styles");
 
@@ -707,6 +707,6 @@ test("in Templates, an admin renames and deletes a saved template", async ({
   });
   await confirm.getByRole("button", { name: "Delete" }).click();
   await expect(emailRow(page, "Monthly news")).toHaveCount(0);
-  await expect(page.locator("tr[data-email]")).toHaveCount(1);
+  await expect(page.locator("tr:has([data-email])")).toHaveCount(1);
   expect(writes.map((write) => write.method)).toEqual(["PUT", "DELETE"]);
 });

@@ -6,13 +6,22 @@
  * marketing email.
  */
 import { leftOutReasonLabels } from "@repo/contracts";
-import { Field } from "@repo/ui";
+import {
+  Field,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useId } from "react";
 import { segmentListOptions } from "../../automations/queries";
 import { count, people, useSettled } from "../../newsletter/admin/shared";
 import { campaignReachOptions } from "./queries";
+
+const noSegment = "__none__";
 
 /** The segment picker; a campaign needs one before it's sent. */
 export function CampaignSegmentField({
@@ -29,6 +38,9 @@ export function CampaignSegmentField({
   const id = useId();
   const saved = useQuery(segmentListOptions);
   const segments = saved.data?.segments ?? [];
+  const missingSaved = Boolean(
+    value && saved.isSuccess && !segments.some((each) => each.id === value),
+  );
   return (
     <Field
       label="Segment"
@@ -47,26 +59,30 @@ export function CampaignSegmentField({
         </>
       }
     >
-      <select
-        id={id}
-        className="w-full min-w-0"
-        value={value ?? ""}
+      <Select
+        value={value ?? noSegment}
         disabled={disabled}
-        aria-invalid={!!error || undefined}
-        onChange={(event) => onChange(event.target.value || null)}
+        onValueChange={(next) => onChange(next === noSegment ? null : next)}
       >
-        <option value="">Pick a segment</option>
-        {segments.map((each) => (
-          <option key={each.id} value={each.id}>
-            {each.name}
-          </option>
-        ))}
-        {value &&
-          saved.isSuccess &&
-          !segments.some((each) => each.id === value) && (
-            <option value={value}>A segment that's gone</option>
+        <SelectTrigger
+          id={id}
+          className="w-full min-w-0"
+          aria-invalid={!!error || undefined}
+        >
+          <SelectValue placeholder="Pick a segment" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={noSegment}>Pick a segment</SelectItem>
+          {segments.map((each) => (
+            <SelectItem key={each.id} value={each.id}>
+              {each.name}
+            </SelectItem>
+          ))}
+          {missingSaved && value && (
+            <SelectItem value={value}>A segment that's gone</SelectItem>
           )}
-      </select>
+        </SelectContent>
+      </Select>
     </Field>
   );
 }

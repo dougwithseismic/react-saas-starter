@@ -1,4 +1,4 @@
-import type { AdminUserDetail, UserRole } from "@repo/contracts";
+import type { AdminUser, AdminUserDetail, UserRole } from "@repo/contracts";
 import {
   adminUserDetailSchema,
   impersonationMinutes,
@@ -17,11 +17,14 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
+  EmptyState,
   Feedback,
   Field,
   Input,
@@ -30,19 +33,13 @@ import {
   Segmented,
   SegmentedItem,
   Switch,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Textarea,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Building2, LogOut } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { Building2, LogOut, Users } from "lucide-react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { post, remove } from "../../lib/api";
@@ -51,14 +48,7 @@ import { friendlyAuthError } from "../auth/errors";
 import { sessionOptions } from "../auth/queries";
 import { formatDate } from "../billing/copy";
 import { FirstTouchSection } from "./first-touch";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  Pager,
-  SelectableRow,
-} from "./list";
+import { Fact, Inspector, ListToolbar } from "./list";
 import { adminKey, userOptions, usersOptions } from "./queries";
 import { UserProfileSection } from "./user-profile";
 
@@ -581,102 +571,144 @@ function UserInspector({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
+const userCol = createDataTableColumnHelper<AdminUser>();
+
 export default function AdminUsersPage() {
   const search = useSearch({ from: "/admin/users" });
   const navigate = useNavigate({ from: "/admin/users" });
   const users = useQuery(usersOptions(search));
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
+
+  const columns = useMemo(
+    () => [
+      userCol.accessor("name", {
+        header: "Name",
+        cell: ({ row }) => {
+          const user = row.original;
+          return (
+            <span className="inline-flex items-center font-[550] text-foreground">
+              {user.name}
+              {isSampleData(user.id) && <SampleDataBadge className="ml-2" />}
+            </span>
+          );
+        },
+      }),
+      userCol.accessor("email", {
+        header: "Email",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">{info.getValue()}</span>
+        ),
+      }),
+      userCol.accessor("role", {
+        header: "Role",
+        cell: ({ row }) => {
+          const user = row.original;
+          return (
+            <span className="flex items-center gap-1.5">
+              {user.role === "admin" ? (
+                <Badge variant="tint">Admin</Badge>
+              ) : user.role === "viewer" ? (
+                <Badge variant="outline">Viewer</Badge>
+              ) : user.role === "content-editor" ? (
+                <Badge variant="outline">Content editor</Badge>
+              ) : (
+                <Badge variant="neutral">User</Badge>
+              )}
+              {user.banned && <Badge variant="destructive">Banned</Badge>}
+            </span>
+          );
+        },
+      }),
+      userCol.accessor("organisations", {
+        header: "Organisations",
+        cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
+      }),
+      userCol.accessor("createdAt", {
+        header: "Joined",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatDate(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <ListToolbar
-          title="Users"
-          total={users.data?.total}
-          search={search.q}
-          onSearch={(q) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                q: q || undefined,
-                page: undefined,
-              }),
-            })
-          }
-        />
-        <div className="min-h-0 flex-1 overflow-auto">
-          {users.isError ? (
-            <div className="p-5">
+        <ListToolbar title="Users" total={users.data?.total} />
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          <div className="grid gap-4">
+            {users.isError ? (
               <QueryError error={users.error} retry={() => users.refetch()} />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="max-md:hidden">Organisations</TableHead>
-                  <TableHead className="max-md:hidden">Joined</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {users.data?.users.length === 0 && (
-                  <EmptyRow columns={5}>No users match.</EmptyRow>
-                )}
-                {users.data?.users.map((user) => (
-                  <SelectableRow
-                    key={user.id}
-                    selected={search.selected === user.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({ ...prev, selected: user.id }),
-                      })
+            ) : (
+              <DataTable
+                data={users.data?.users ?? []}
+                columns={columns}
+                getRowId={(user) => user.id}
+                ariaLabel="Users"
+                searchPlaceholder="Search users…"
+                searchLabel="Search users"
+                searchValue={queryInput}
+                onSearchChange={setQueryInput}
+                loading={users.isPending || users.isFetching}
+                manualPagination={
+                  users.data
+                    ? {
+                        page: users.data.page,
+                        total: users.data.total,
+                        pageSize: users.data.pageSize,
+                        onPageChange: (page) =>
+                          void navigate({
+                            search: (prev) => ({ ...prev, page }),
+                          }),
+                      }
+                    : undefined
+                }
+                onRowClick={(user) =>
+                  void navigate({
+                    search: (prev) => ({ ...prev, selected: user.id }),
+                  })
+                }
+                isRowSelected={(user) => search.selected === user.id}
+                emptyState={
+                  <EmptyState
+                    icon={<Users className="size-5" />}
+                    title="No users match."
+                    description={
+                      search.q
+                        ? `No accounts matched “${search.q}”.`
+                        : "People appear here as they sign up."
                     }
-                  >
-                    <TableCell>
-                      {user.name}
-                      {isSampleData(user.id) && (
-                        <SampleDataBadge className="ml-2" />
-                      )}
-                    </TableCell>
-                    <TableCell>{user.email}</TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1.5">
-                        {user.role === "admin" ? (
-                          <Badge variant="tint">Admin</Badge>
-                        ) : user.role === "viewer" ? (
-                          "Viewer"
-                        ) : user.role === "content-editor" ? (
-                          "Content editor"
-                        ) : (
-                          "User"
-                        )}
-                        {user.banned && (
-                          <Badge variant="destructive">Banned</Badge>
-                        )}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {user.organisations}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {formatDate(user.createdAt)}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                  />
+                }
+              />
+            )}
+          </div>
         </div>
-        {users.data && (
-          <Pager
-            page={users.data.page}
-            pageSize={users.data.pageSize}
-            total={users.data.total}
-            onPage={(page) =>
-              void navigate({ search: (prev) => ({ ...prev, page }) })
-            }
-          />
-        )}
       </div>
       {search.selected && (
         <UserInspector
