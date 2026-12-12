@@ -21,7 +21,7 @@ export function isStripeManagedPaymentsEnabled(
 ): boolean {
   return (
     env.PAYMENT_PROVIDER === "stripe_managed" ||
-    Boolean(env.STRIPE_MANAGED_PAYMENTS)
+    (env.PAYMENT_PROVIDER === "stripe" && Boolean(env.STRIPE_MANAGED_PAYMENTS))
   );
 }
 

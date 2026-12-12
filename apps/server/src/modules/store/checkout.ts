@@ -218,7 +218,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       toldOff = true;
       deps.logger?.warn(
         { missing: deps.missing },
-        "Store checkout is off until Stripe's keys are set",
+        "Store checkout is off until the active payment provider keys are set",
       );
     }
     return new HTTPException(503, {
@@ -229,16 +229,17 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
     try {
       return await work();
     } catch (error) {
+      if (error instanceof HTTPException) throw error;
       deps.logger?.error(
         {
-          provider: "stripe",
+          provider: deps.provider ?? "stripe",
           errorName: error instanceof Error ? error.name : "Error",
           errorType:
             typeof error === "object" && error && "type" in error
               ? String(error.type)
               : undefined,
         },
-        "Stripe request failed",
+        "Payment provider request failed",
       );
       // Stripe's own words when it refused what was sent (a taken code).
       if (
@@ -250,7 +251,7 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       )
         throw new HTTPException(400, { message: error.message });
       throw new HTTPException(502, {
-        message: "Stripe didn't answer. Try again in a moment.",
+        message: "The payment provider didn't answer. Try again in a moment.",
       });
     }
   }
@@ -583,6 +584,12 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
       const plan = await cartPlan(cart, visitor, settings.currency);
       // Paid in instalments (PRD 126): checked again on what's charged.
       const instalments = cart.instalments?.chosen ? cart.instalments : null;
+      if (instalments && deps.hostedCheckout) {
+        throw new HTTPException(409, {
+          message:
+            "Payment plans (instalments) aren't supported on hosted Merchant of Record checkouts. Switch to paying in full in your cart.",
+        });
+      }
       if (instalments && !visitor.userId) throw signInForInstalments();
       // Where it ships, and the rates offered there.
       let country: string | null = null;
@@ -910,6 +917,9 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               // payment, until Stripe says more.
               subtotal: instalments ? instalments.price : subtotal,
               total: instalments ? instalments.price : subtotal,
+              ...(deps.hostedCheckout && coupon && code
+                ? { promotionCodes: [code.row.code] }
+                : {}),
               instalments: instalments?.payments ?? null,
               instalmentAmount: instalments?.price ?? null,
               email: visitor.email,
@@ -994,6 +1004,18 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
               amountOff: code.row.amountOff,
             })
           : rawLines;
+      const rawSubtotal = rawLines.reduce(
+        (sum, line) => sum + line.unitAmount * line.quantity,
+        0,
+      );
+      const discountedSubtotal = checkoutLines.reduce(
+        (sum, line) => sum + line.unitAmount * line.quantity,
+        0,
+      );
+      const hostedDiscountAmount =
+        deps.hostedCheckout && coupon && code
+          ? Math.max(0, rawSubtotal - discountedSubtotal)
+          : 0;
       let session: { id: string; clientSecret: string; checkoutUrl?: string };
       try {
         session = await stripeCall(async () =>
@@ -1015,6 +1037,12 @@ export function createCheckout(db: Database, deps: CheckoutDeps) {
             pricesIncludeTax: settings.pricesIncludeTax,
             managedPayments,
             coupon,
+            ...(deps.hostedCheckout && coupon && code
+              ? {
+                  discountCode: code.row.code,
+                  discountAmount: hostedDiscountAmount,
+                }
+              : {}),
             phone: settings.collectPhone,
             taxIds: settings.collectTaxIds,
             // Who may be asked back if they leave it (PRD 151): Stripe's
@@ -1261,6 +1289,9 @@ export type Checkout = ReturnType<typeof createCheckout>;
 /**
  * Applies a server-validated store discount directly to checkout line unit
  * amounts for hosted MoR checkouts (Paddle, Lemon Squeezy, Whop — PRD 181).
+ *
+ * Preserves exact minor-unit totals across multi-quantity lines by splitting a
+ * line when a fixed-amount discount does not divide evenly by `quantity`.
  */
 export function applyHostedDiscount<
   T extends { unitAmount: number; quantity: number },
@@ -1276,18 +1307,32 @@ export function applyHostedDiscount<
     }));
   }
   if (discount.amountOff !== null && discount.amountOff > 0) {
-    let remaining = discount.amountOff;
-    return lines.map((line) => {
-      if (remaining <= 0 || line.quantity <= 0) return line;
+    let remaining = Math.round(discount.amountOff);
+    const out: T[] = [];
+    for (const line of lines) {
+      if (remaining <= 0 || line.quantity <= 0) {
+        out.push(line);
+        continue;
+      }
       const lineTotal = line.unitAmount * line.quantity;
       const taken = Math.min(lineTotal, remaining);
       remaining -= taken;
-      const nextUnit = Math.max(
-        0,
-        Math.round((lineTotal - taken) / line.quantity),
-      );
-      return { ...line, unitAmount: nextUnit };
-    });
+      const targetTotal = Math.max(0, lineTotal - taken);
+      const baseUnit = Math.floor(targetTotal / line.quantity);
+      const remainder = targetTotal - baseUnit * line.quantity;
+      if (remainder === 0) {
+        out.push({ ...line, unitAmount: baseUnit });
+      } else {
+        // Split into exact-penny lines so sum(unitAmount * quantity) === targetTotal.
+        out.push({ ...line, unitAmount: baseUnit + 1, quantity: remainder });
+        out.push({
+          ...line,
+          unitAmount: baseUnit,
+          quantity: line.quantity - remainder,
+        });
+      }
+    }
+    return out;
   }
   return [...lines];
 }

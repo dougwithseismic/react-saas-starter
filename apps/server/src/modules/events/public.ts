@@ -9,6 +9,7 @@ import type { Database } from "@repo/db";
 import type { Environment } from "../../config/env.js";
 import type { AnalyticsSink } from "../analytics/analytics.js";
 import { createEmailSender, emailConfigured } from "../auth/email.js";
+import { activePaymentProvider } from "../billing/config.js";
 import type { StoreCheckoutGateway } from "../billing/stripe.js";
 import { type Community, readsSpaceNow } from "../community/service.js";
 import type { Transport } from "../email/transport.js";
@@ -42,6 +43,8 @@ export function createPublicEvents(
     analytics?: AnalyticsSink;
   },
 ) {
+  const provider = activePaymentProvider(env);
+  const hostedCheckout = provider !== "stripe" && provider !== "stripe_managed";
   return createEvents(db, {
     origin: env.APP_ORIGIN,
     siteName: env.APP_NAME,
@@ -52,6 +55,7 @@ export function createPublicEvents(
     logger: deps.logger,
     gateway: deps.gateway,
     publishableKey: env.STRIPE_PUBLISHABLE_KEY,
+    hostedCheckout,
     siteTitle: deps.siteTitle,
     opensSpace: readsSpaceNow(deps.community),
     newsletter: deps.newsletter,

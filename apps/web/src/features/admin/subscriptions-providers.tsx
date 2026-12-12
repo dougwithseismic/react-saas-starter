@@ -16,7 +16,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Copy, Globe2, ShieldCheck, Webhook } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { formatDate } from "../billing/copy";
 import { paymentProvidersOptions } from "./queries";
@@ -26,8 +26,16 @@ const eventCol = createDataTableColumnHelper<PaymentProviderEventItem>();
 
 function CopyPathButton({ path }: { path: string }) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fullUrl =
     typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
+
+  useEffect(
+    () => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    },
+    [],
+  );
 
   return (
     <div className="flex items-center gap-1.5">
@@ -41,9 +49,15 @@ function CopyPathButton({ path }: { path: string }) {
         className="h-6 w-6 p-0"
         aria-label={`Copy webhook URL ${path}`}
         onClick={() => {
-          void navigator.clipboard?.writeText(fullUrl);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1800);
+          if (!navigator.clipboard?.writeText) return;
+          void navigator.clipboard
+            .writeText(fullUrl)
+            .then(() => {
+              setCopied(true);
+              if (timerRef.current) clearTimeout(timerRef.current);
+              timerRef.current = setTimeout(() => setCopied(false), 1800);
+            })
+            .catch(() => undefined);
         }}
       >
         {copied ? (

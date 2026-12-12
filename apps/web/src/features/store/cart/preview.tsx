@@ -7,24 +7,45 @@
  * also gets the settings Stripe needs; the server sends their names only
  * to an admin.
  */
-import { type Cart, checkoutPreviewLabel, countryName } from "@repo/contracts";
+import {
+  type Cart,
+  checkoutPreviewLabel,
+  countryName,
+  paymentProviderIdSchema,
+  paymentProviderMeta,
+} from "@repo/contracts";
 import { CreditCard, Lock } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { CartLink } from "./link";
 import { PreviewLabel } from "./preview-label";
 
 /** For an admin only, while checkout is off: what to set so it takes payments. */
-export function ConnectStripe({ missing }: { missing: string[] }) {
+export function ConnectStripe({
+  missing,
+  provider,
+}: {
+  missing: string[];
+  provider?: string;
+}) {
   const id = useId();
+  const parsedProvider = paymentProviderIdSchema.safeParse(provider);
+  const meta = parsedProvider.success
+    ? paymentProviderMeta[parsedProvider.data]
+    : paymentProviderMeta.stripe;
+  const isMor =
+    meta.id === "paddle" || meta.id === "lemonsqueezy" || meta.id === "whop";
   return (
     <section className="ck-connect" aria-labelledby={id}>
       <h2 id={id} className="ck-connect-title">
-        Connect Stripe
+        Connect {meta.shortName}
       </h2>
       <p>
         Only admins see this. Set{" "}
         {missing.length === 1 ? "this setting" : "these settings"} on the server
-        and restart it, and checkout takes payments with Stripe's own form:
+        and restart it, and checkout takes payments{" "}
+        {isMor
+          ? `via ${meta.shortName} hosted checkout:`
+          : "with Stripe's own form:"}
       </p>
       <ul className="ck-connect-list">
         {missing.map((name) => (
@@ -34,7 +55,17 @@ export function ConnectStripe({ missing }: { missing: string[] }) {
         ))}
       </ul>
       <p>
-        Start with test keys: <code>sk_test_…</code> and <code>pk_test_…</code>.{" "}
+        {isMor ? (
+          <>
+            Configure your {meta.shortName} credentials in your server
+            environment.{" "}
+          </>
+        ) : (
+          <>
+            Start with test keys: <code>sk_test_…</code> and{" "}
+            <code>pk_test_…</code>.{" "}
+          </>
+        )}
         <CartLink href="/admin/setup" className="ct-link">
           Open Setup
         </CartLink>

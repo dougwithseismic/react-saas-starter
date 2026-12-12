@@ -218,7 +218,7 @@ export default function AdminGiftsPage() {
                   description={
                     search.q
                       ? `No gifts matched “${search.q}”.`
-                      : "Gifts are bought from /gift once Stripe is set up."
+                      : "Gifts are bought from /gift once a payment provider is set up."
                   }
                 />
               }

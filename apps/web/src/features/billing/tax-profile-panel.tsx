@@ -27,10 +27,19 @@ import { billingPath, taxProfileOptions } from "./queries";
 export function TaxProfilePanel({
   organizationId,
   readOnly,
+  provider,
+  providerName,
 }: {
   organizationId: string;
   readOnly: boolean;
+  provider?: string;
+  providerName?: string;
 }) {
+  const isMor =
+    provider === "stripe_managed" ||
+    provider === "paddle" ||
+    provider === "lemonsqueezy" ||
+    provider === "whop";
   const queryClient = useQueryClient();
   const profile = useQuery(taxProfileOptions(organizationId));
   const idPrefix = useId();
@@ -104,16 +113,27 @@ export function TaxProfilePanel({
       <div className="grid gap-4">
         {data && (
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <Badge variant={data.automaticTaxEnabled ? "success" : "neutral"}>
-              Stripe automatic tax:{" "}
-              {data.automaticTaxEnabled ? "Active" : "Off"}
-            </Badge>
-            <Badge
-              variant={data.taxIdCollectionEnabled ? "success" : "neutral"}
-            >
-              Checkout VAT/GST ID collection:{" "}
-              {data.taxIdCollectionEnabled ? "Active" : "Off"}
-            </Badge>
+            {isMor ? (
+              <Badge variant="success">
+                Global tax: Handled by {providerName ?? "Merchant of Record"}{" "}
+                (MoR)
+              </Badge>
+            ) : (
+              <>
+                <Badge
+                  variant={data.automaticTaxEnabled ? "success" : "neutral"}
+                >
+                  Stripe automatic tax:{" "}
+                  {data.automaticTaxEnabled ? "Active" : "Off"}
+                </Badge>
+                <Badge
+                  variant={data.taxIdCollectionEnabled ? "success" : "neutral"}
+                >
+                  Checkout VAT/GST ID collection:{" "}
+                  {data.taxIdCollectionEnabled ? "Active" : "Off"}
+                </Badge>
+              </>
+            )}
           </div>
         )}
         <p className="helper">

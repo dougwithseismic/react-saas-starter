@@ -7,7 +7,6 @@ import {
   type CancelReason,
   cancelReasonLabels,
   cancelReasons,
-  plans,
   type RetentionAction,
   retentionActionResultSchema,
 } from "@repo/contracts";
@@ -28,6 +27,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { PauseCircle } from "lucide-react";
 import { useState } from "react";
 import { post } from "../../lib/api";
+import { isSafeCheckoutUrl } from "../store/cart/stripe-form";
 import { billingKey, billingPath } from "./queries";
 
 export function CancelSaveDialog({
@@ -60,7 +60,10 @@ export function CancelSaveDialog({
       void queryClient.invalidateQueries({
         queryKey: billingKey(organizationId),
       });
-      if (result.outcome === "proceeded_to_cancel" && result.portalUrl) {
+      if (
+        result.outcome === "proceeded_to_cancel" &&
+        isSafeCheckoutUrl(result.portalUrl)
+      ) {
         window.location.assign(result.portalUrl);
         return;
       }
@@ -71,8 +74,12 @@ export function CancelSaveDialog({
         toast.success(
           "Your subscription is paused for 30 days. Your billing provider will confirm shortly.",
         );
-      } else {
+      } else if (result.outcome === "kept") {
         toast.success(`Glad you're staying on ${planName}.`);
+      } else {
+        toast.message(
+          "Use Manage billing to complete cancelling your subscription.",
+        );
       }
     },
   });
@@ -159,10 +166,9 @@ export function CancelSaveDialog({
                 Selected reason: {cancelReasonLabels[reason]}
               </p>
               <p className="mt-1">
-                If you still want to cancel completely, we'll take you straight
-                to the billing portal's cancellation step. Your{" "}
-                {plans.pro.name === planName ? planName : planName} access stays
-                active until the end of your current period.
+                If you still want to cancel completely, we'll open your billing
+                portal so you can finish cancelling. Your {planName} access
+                stays active until the end of your current period.
               </p>
             </div>
             <DialogFooter className="flex-wrap gap-2">

@@ -159,7 +159,7 @@ function Membership({
                 {membership.renewsAt
                   ? `You keep everything until ${formatDay(membership.renewsAt)}, then the membership ends.`
                   : "The membership ends at the end of the period you've paid for."}{" "}
-                You'll confirm on Stripe's page next.
+                You'll confirm in the billing portal next.
               </p>
               <div className="mh-actions">
                 <button

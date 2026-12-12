@@ -94,6 +94,7 @@ export function createBookingOrders(
       const made = await stripe.refund({
         paymentIntentId: order.stripePaymentIntentId,
         amount: owed,
+        currency: order.currency,
         orderId,
         reason: "requested_by_customer",
         idempotencyKey: words.key,

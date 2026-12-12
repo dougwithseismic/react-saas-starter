@@ -726,7 +726,7 @@ export function createCredits(db: Database, options: CreditsOptions = {}) {
     if (!startTopUpCheckout || !topUpConfigured()) {
       throw new HTTPException(503, {
         message:
-          "Credit top-up checkout is switched off. Configure Stripe keys on the server to enable top-ups.",
+          "Credit top-up checkout is switched off. Configure your payment provider keys on the server to enable top-ups.",
       });
     }
     const pack = creditPackById(input.packId);

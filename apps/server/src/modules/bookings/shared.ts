@@ -148,7 +148,18 @@ export const refundInFlight = (state: string | null) =>
  */
 export const askAgain = (error: unknown) => {
   const type = (error as { type?: unknown } | null)?.type;
-  return type === "StripeConnectionError" || type === "StripeRateLimitError";
+  if (type === "StripeConnectionError" || type === "StripeRateLimitError") {
+    return true;
+  }
+  if (error instanceof HTTPException) {
+    return (
+      error.status === 429 ||
+      error.status === 502 ||
+      error.status === 503 ||
+      error.status === 504
+    );
+  }
+  return error instanceof TypeError;
 };
 
 export const fail = (

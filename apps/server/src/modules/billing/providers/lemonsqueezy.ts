@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import {
   type BillingInterval,
   billingIntervalSchema,
@@ -11,6 +11,7 @@ import {
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import type { Environment } from "../../../config/env.js";
+import type { Logger } from "../../../lib/logger.js";
 import type {
   PaymentProviderAdapter,
   ProviderCheckoutInput,
@@ -25,11 +26,13 @@ import type {
 
 const LEMONSQUEEZY_BASE_URL = "https://api.lemonsqueezy.com/v1";
 const JSON_API_MEDIA_TYPE = "application/vnd.api+json";
+const REQUEST_TIMEOUT_MS = 15_000;
 const HEX_RE = /^[0-9a-fA-F]+$/;
 
 export type LemonSqueezyAdapterEnv = Partial<
   Pick<
     Environment,
+    | "NODE_ENV"
     | "LEMONSQUEEZY_API_KEY"
     | "LEMONSQUEEZY_STORE_ID"
     | "LEMONSQUEEZY_WEBHOOK_SECRET"
@@ -44,6 +47,8 @@ export type LemonSqueezyAdapterEnv = Partial<
 export type LemonSqueezyAdapterOptions = {
   fetchImpl?: typeof fetch;
   now?: () => Date;
+  logger?: Pick<Logger, "warn">;
+  isProduction?: boolean;
 };
 
 type JsonRecord = Record<string, unknown>;
@@ -172,6 +177,32 @@ function extractErrorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+function derivePeriodStart(
+  renewsAt: string | null,
+  interval: BillingInterval | null,
+  fallback: string | null,
+): string | null {
+  if (!renewsAt || !interval) return fallback;
+  const end = new Date(renewsAt);
+  if (Number.isNaN(end.getTime())) return fallback;
+  const start = new Date(end.getTime());
+  if (interval === "year") {
+    start.setUTCFullYear(start.getUTCFullYear() - 1);
+  } else {
+    start.setUTCMonth(start.getUTCMonth() - 1);
+  }
+  return start.toISOString();
+}
+
+function hasOneTimeMetadata(customData: JsonRecord): boolean {
+  return Boolean(
+    asIdString(customData.storeOrderId) ||
+      asIdString(customData.giftId) ||
+      asIdString(customData.packId) ||
+      asString(customData.kind) === "credit_topup",
+  );
+}
+
 /**
  * Lemon Squeezy Merchant of Record adapter (PRD 177).
  */
@@ -181,12 +212,12 @@ export function createLemonSqueezyAdapter(
 ): PaymentProviderAdapter {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
+  const isProduction = options.isProduction ?? env.NODE_ENV === "production";
 
   function missingEnvVars(): string[] {
     const record = env as Record<string, unknown>;
     return paymentProviderMeta.lemonsqueezy.requiredEnvVars.filter((key) => {
-      const value = record[key];
-      return value === undefined || value === null || value === "";
+      return asString(record[key]) === null;
     });
   }
 
@@ -212,49 +243,44 @@ export function createLemonSqueezyAdapter(
     variantId: string | null,
   ): { plan: PaidPlanId; interval: BillingInterval } | null {
     if (!variantId) return null;
-    if (
-      env.LEMONSQUEEZY_VARIANT_PRO &&
-      variantId === env.LEMONSQUEEZY_VARIANT_PRO
-    ) {
+    const proMonth = asString(env.LEMONSQUEEZY_VARIANT_PRO);
+    const proYear = asString(env.LEMONSQUEEZY_VARIANT_PRO_YEARLY);
+    const teamMonth = asString(env.LEMONSQUEEZY_VARIANT_TEAM);
+    const teamYear = asString(env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY);
+    if (proMonth && variantId === proMonth) {
       return { plan: "pro", interval: "month" };
     }
-    if (
-      env.LEMONSQUEEZY_VARIANT_PRO_YEARLY &&
-      variantId === env.LEMONSQUEEZY_VARIANT_PRO_YEARLY
-    ) {
+    if (proYear && variantId === proYear) {
       return { plan: "pro", interval: "year" };
     }
-    if (
-      env.LEMONSQUEEZY_VARIANT_TEAM &&
-      variantId === env.LEMONSQUEEZY_VARIANT_TEAM
-    ) {
+    if (teamMonth && variantId === teamMonth) {
       return { plan: "team", interval: "month" };
     }
-    if (
-      env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY &&
-      variantId === env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY
-    ) {
+    if (teamYear && variantId === teamYear) {
       return { plan: "team", interval: "year" };
     }
     return null;
   }
 
-  function soldPlans(): { sold: PaidPlanId[]; yearly: PaidPlanId[] } {
+  function soldPlans(): {
+    sold: PaidPlanId[];
+    monthly: PaidPlanId[];
+    yearly: PaidPlanId[];
+  } {
     const sold: PaidPlanId[] = [];
+    const monthly: PaidPlanId[] = [];
     const yearly: PaidPlanId[] = [];
-    if (env.LEMONSQUEEZY_VARIANT_PRO || env.LEMONSQUEEZY_VARIANT_PRO_YEARLY) {
-      sold.push("pro");
-    }
-    if (env.LEMONSQUEEZY_VARIANT_TEAM || env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY) {
-      sold.push("team");
-    }
-    if (env.LEMONSQUEEZY_VARIANT_PRO_YEARLY) {
-      yearly.push("pro");
-    }
-    if (env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY) {
-      yearly.push("team");
-    }
-    return { sold, yearly };
+    const proMonth = asString(env.LEMONSQUEEZY_VARIANT_PRO);
+    const proYear = asString(env.LEMONSQUEEZY_VARIANT_PRO_YEARLY);
+    const teamMonth = asString(env.LEMONSQUEEZY_VARIANT_TEAM);
+    const teamYear = asString(env.LEMONSQUEEZY_VARIANT_TEAM_YEARLY);
+    if (proMonth || proYear) sold.push("pro");
+    if (teamMonth || teamYear) sold.push("team");
+    if (proMonth) monthly.push("pro");
+    if (teamMonth) monthly.push("team");
+    if (proYear) yearly.push("pro");
+    if (teamYear) yearly.push("team");
+    return { sold, monthly, yearly };
   }
 
   async function lemonSqueezyRawRequest(
@@ -274,10 +300,11 @@ export function createLemonSqueezyAdapter(
         method: init.method,
         headers: {
           Accept: JSON_API_MEDIA_TYPE,
-          "Content-Type": JSON_API_MEDIA_TYPE,
+          ...(init.body ? { "Content-Type": JSON_API_MEDIA_TYPE } : {}),
           Authorization: `Bearer ${apiKey}`,
         },
         ...(init.body ? { body: JSON.stringify(init.body) } : {}),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
       throw new HTTPException(502, {
@@ -293,11 +320,21 @@ export function createLemonSqueezyAdapter(
     }
 
     if (!response.ok) {
+      const upstreamDetail = extractErrorMessage(
+        json,
+        `Lemon Squeezy API returned HTTP ${response.status}.`,
+      );
+      options.logger?.warn(
+        {
+          provider: "lemonsqueezy",
+          path,
+          status: response.status,
+          detail: upstreamDetail,
+        },
+        "Lemon Squeezy API request failed",
+      );
       throw new HTTPException(502, {
-        message: extractErrorMessage(
-          json,
-          `Lemon Squeezy API returned HTTP ${response.status}.`,
-        ),
+        message: `Lemon Squeezy API returned HTTP ${response.status}.`,
       });
     }
 
@@ -350,13 +387,17 @@ export function createLemonSqueezyAdapter(
         interval: input.interval,
       },
     };
-    if (input.quantity > 1) {
+    const quantity =
+      Number.isInteger(input.quantity) && input.quantity > 0
+        ? input.quantity
+        : 1;
+    if (quantity > 1) {
       checkoutData.variant_quantities = [
         {
           variant_id: Number.isNaN(Number(variantId))
             ? variantId
             : Number(variantId),
-          quantity: input.quantity,
+          quantity,
         },
       ];
     }
@@ -514,21 +555,34 @@ export function createLemonSqueezyAdapter(
       };
     }
 
+    if (isProduction && meta?.test_mode === true) {
+      return {
+        ok: true,
+        event: null,
+        ignoredReason: "Ignored Lemon Squeezy test_mode webhook in production",
+      };
+    }
+
     const customData =
       meta && isRecord(meta.custom_data) ? meta.custom_data : {};
     const organizationId =
-      asString(customData.organization_id) ??
-      asString(customData.organizationId);
-    const userId = asString(customData.user_id) ?? asString(customData.userId);
+      asIdString(customData.organization_id) ??
+      asIdString(customData.organizationId);
+    const userId =
+      asIdString(customData.user_id) ?? asIdString(customData.userId);
 
     const dataId = asIdString(data.id);
     const updatedAt =
       asString(attrs.updated_at) ??
       asString(attrs.created_at) ??
       now().toISOString();
-    const externalEventId =
-      asIdString(meta?.webhook_id) ??
-      `${eventName}:${dataId ?? "unknown"}:${updatedAt}`;
+    // Never use meta.webhook_id: in Lemon Squeezy it is the static webhook
+    // endpoint configuration UUID (identical across every event ever sent).
+    const bodyHash = createHash("sha256")
+      .update(rawBody)
+      .digest("hex")
+      .slice(0, 24);
+    const externalEventId = `${eventName}:${dataId ?? "unknown"}:${bodyHash}`;
     const occurredAt = updatedAt;
 
     const firstOrderItem = isRecord(attrs.first_order_item)
@@ -543,16 +597,16 @@ export function createLemonSqueezyAdapter(
     const fromVariant = resolvePlanFromVariantId(variantId);
 
     const planFromCustom = paidPlanIdSchema.safeParse(customData.plan);
-    const plan: PaidPlanId | null = planFromCustom.success
-      ? planFromCustom.data
-      : (fromVariant?.plan ?? null);
+    const plan: PaidPlanId | null =
+      fromVariant?.plan ??
+      (planFromCustom.success ? planFromCustom.data : null);
 
     const intervalFromCustom = billingIntervalSchema.safeParse(
       customData.interval,
     );
-    const interval: BillingInterval | null = intervalFromCustom.success
-      ? intervalFromCustom.data
-      : (fromVariant?.interval ?? null);
+    const interval: BillingInterval | null =
+      fromVariant?.interval ??
+      (intervalFromCustom.success ? intervalFromCustom.data : null);
 
     const providerCustomerId = asIdString(attrs.customer_id);
     const currency = asString(attrs.currency)?.toLowerCase() ?? null;
@@ -563,23 +617,44 @@ export function createLemonSqueezyAdapter(
       eventName === "subscription_cancelled" ||
       eventName === "subscription_expired"
     ) {
-      const isCanceledEvent =
-        eventName === "subscription_cancelled" ||
-        eventName === "subscription_expired";
-      const status = isCanceledEvent
-        ? "canceled"
-        : mapLemonSqueezyStatus(asString(attrs.status), eventName);
-      const cancelAtPeriodEnd = isCanceledEvent || Boolean(attrs.cancelled);
       const endsAt = asString(attrs.ends_at);
       const renewsAt = asString(attrs.renews_at);
+      const trialEndsAt = asString(attrs.trial_ends_at);
+      const rawStatus = asString(attrs.status);
+      const endsAtTime = endsAt ? new Date(endsAt).getTime() : Number.NaN;
+      const hasGracePeriod =
+        !Number.isNaN(endsAtTime) && endsAtTime > now().getTime();
+      // In Lemon Squeezy, `subscription_cancelled` enters a paid grace period
+      // until `ends_at`; access is only revoked on `subscription_expired` (or
+      // when `ends_at` is absent / already in the past).
+      const isTerminated =
+        eventName === "subscription_expired" ||
+        rawStatus === "expired" ||
+        ((eventName === "subscription_cancelled" ||
+          rawStatus === "cancelled") &&
+          !hasGracePeriod);
+      const inTrial =
+        trialEndsAt !== null &&
+        !Number.isNaN(new Date(trialEndsAt).getTime()) &&
+        new Date(trialEndsAt).getTime() > now().getTime();
+      const status: SubscriptionStatus = isTerminated
+        ? "canceled"
+        : eventName === "subscription_cancelled" || rawStatus === "cancelled"
+          ? inTrial
+            ? "trialing"
+            : "active"
+          : mapLemonSqueezyStatus(rawStatus, eventName);
+      const cancelAtPeriodEnd =
+        isTerminated ||
+        eventName === "subscription_cancelled" ||
+        rawStatus === "cancelled" ||
+        Boolean(attrs.cancelled);
       const canceledAt = cancelAtPeriodEnd ? updatedAt : null;
 
       const event: NormalizedBillingEvent = {
         provider: "lemonsqueezy",
         externalEventId,
-        type: isCanceledEvent
-          ? "subscription.canceled"
-          : "subscription.upserted",
+        type: isTerminated ? "subscription.canceled" : "subscription.upserted",
         occurredAt,
         organizationId,
         userId,
@@ -594,12 +669,16 @@ export function createLemonSqueezyAdapter(
           parseMinorAmount(attrs.total) ?? parseMinorAmount(attrs.subtotal),
         currency,
         cancelAtPeriodEnd,
-        currentPeriodStart: asString(attrs.created_at),
+        currentPeriodStart: derivePeriodStart(
+          renewsAt ?? endsAt,
+          interval,
+          asString(attrs.created_at),
+        ),
         currentPeriodEnd: renewsAt ?? endsAt,
         trialStart: null,
-        trialEnd: asString(attrs.trial_ends_at),
+        trialEnd: trialEndsAt,
         canceledAt,
-        endedAt: status === "canceled" ? (endsAt ?? updatedAt) : null,
+        endedAt: isTerminated ? (endsAt ?? updatedAt) : null,
         summary: `Lemon Squeezy ${eventName} (${status})`,
       };
       return { ok: true, event };
@@ -607,8 +686,29 @@ export function createLemonSqueezyAdapter(
 
     if (
       eventName === "subscription_payment_success" ||
+      eventName === "subscription_payment_recovered" ||
       eventName === "order_created"
     ) {
+      if (eventName === "order_created") {
+        const orderStatus = asString(attrs.status);
+        if (orderStatus && orderStatus !== "paid") {
+          return {
+            ok: true,
+            event: null,
+            ignoredReason: `Ignored unpaid Lemon Squeezy order (${orderStatus})`,
+          };
+        }
+        // Subscription initial orders also fire subscription_payment_success;
+        // skip order_created for subscription variants to prevent double commissions.
+        if (fromVariant !== null && !hasOneTimeMetadata(customData)) {
+          return {
+            ok: true,
+            event: null,
+            ignoredReason:
+              "Subscription order payment handled by subscription_payment_success",
+          };
+        }
+      }
       const customMetadata = customData
         ? Object.fromEntries(
             Object.entries(customData)
@@ -667,6 +767,18 @@ export function createLemonSqueezyAdapter(
       eventName === "subscription_payment_refunded" ||
       eventName === "order_refunded"
     ) {
+      if (
+        eventName === "order_refunded" &&
+        fromVariant !== null &&
+        !hasOneTimeMetadata(customData)
+      ) {
+        return {
+          ok: true,
+          event: null,
+          ignoredReason:
+            "Subscription order refund handled by subscription_payment_refunded",
+        };
+      }
       const refundMeta = customData
         ? Object.fromEntries(
             Object.entries(customData)
@@ -674,6 +786,16 @@ export function createLemonSqueezyAdapter(
               .map(([k, v]) => [k, String(v)]),
           )
         : undefined;
+      const refundedStatus = asString(attrs.status);
+      const totalAmount =
+        parseMinorAmount(attrs.total) ?? parseMinorAmount(attrs.subtotal);
+      const refundedAmount = parseMinorAmount(attrs.refunded_amount);
+      const fullyRefunded =
+        attrs.refunded === true ||
+        refundedStatus === "refunded" ||
+        (refundedAmount !== null &&
+          totalAmount !== null &&
+          refundedAmount >= totalAmount);
       const event: NormalizedBillingEvent = {
         provider: "lemonsqueezy",
         externalEventId,
@@ -687,12 +809,10 @@ export function createLemonSqueezyAdapter(
         plan,
         interval,
         quantity,
-        amountMinor:
-          parseMinorAmount(attrs.refunded_amount) ??
-          parseMinorAmount(attrs.total) ??
-          parseMinorAmount(attrs.subtotal),
+        amountMinor: refundedAmount ?? totalAmount,
         currency,
         invoiceId: asIdString(attrs.order_id) ?? dataId,
+        fullyRefunded,
         metadata: refundMeta,
         summary: `Lemon Squeezy ${eventName}`,
       };
@@ -731,14 +851,14 @@ export function createLemonSqueezyAdapter(
       const invoiceUrl = asString(urls?.invoice_url);
       invoices.push({
         id,
-        number: asString(attrs.billing_reason),
+        number: asIdString(attrs.order_id) ?? id,
         status,
         total,
         amountPaid: status === "paid" ? total : 0,
         currency: asString(attrs.currency)?.toLowerCase() ?? "gbp",
         createdAt: asString(attrs.created_at) ?? now().toISOString(),
         hostedInvoiceUrl: invoiceUrl,
-        invoicePdf: invoiceUrl,
+        invoicePdf: null,
       });
     }
     return invoices;
@@ -748,7 +868,17 @@ export function createLemonSqueezyAdapter(
     providerSubscriptionId: string;
     resumesAt: Date;
   }): Promise<void> {
-    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Lemon Squeezy subscription ID.",
+      });
+    }
+    if (Number.isNaN(input.resumesAt.getTime())) {
+      throw new HTTPException(400, {
+        message: "Invalid resume date for subscription pause.",
+      });
+    }
     await lemonSqueezyRequest(`/subscriptions/${encodeURIComponent(subId)}`, {
       method: "PATCH",
       body: {
@@ -770,7 +900,17 @@ export function createLemonSqueezyAdapter(
     providerSubscriptionId: string;
     quantity: number;
   }): Promise<void> {
-    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Lemon Squeezy subscription ID.",
+      });
+    }
+    if (!Number.isInteger(input.quantity) || input.quantity < 1) {
+      throw new HTTPException(400, {
+        message: "Seat quantity must be a positive integer.",
+      });
+    }
     const sub = await lemonSqueezyRequest(
       `/subscriptions/${encodeURIComponent(subId)}`,
       { method: "GET" },
@@ -795,7 +935,7 @@ export function createLemonSqueezyAdapter(
             type: "subscription-items",
             id: itemId,
             attributes: {
-              quantity: Math.max(1, input.quantity),
+              quantity: input.quantity,
             },
           },
         },
@@ -814,7 +954,12 @@ export function createLemonSqueezyAdapter(
         message: `Lemon Squeezy variant for ${input.plan} (${input.interval}) is not configured.`,
       });
     }
-    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId);
+    const subId = stripLemonSqueezyPrefix(input.providerSubscriptionId).trim();
+    if (!subId) {
+      throw new HTTPException(400, {
+        message: "Missing Lemon Squeezy subscription ID.",
+      });
+    }
     const numericVariant = Number.isNaN(Number(variantId))
       ? variantId
       : Number(variantId);
@@ -838,13 +983,19 @@ export function createLemonSqueezyAdapter(
   ): Promise<ProviderCheckoutResult> {
     const apiKey = asString(env.LEMONSQUEEZY_API_KEY);
     const storeId = asString(env.LEMONSQUEEZY_STORE_ID);
-    const variantId =
-      asString(env.LEMONSQUEEZY_ONETIME_VARIANT_ID) ??
-      asString(env.LEMONSQUEEZY_VARIANT_PRO);
+    // Never fall back to a recurring subscription variant (LEMONSQUEEZY_VARIANT_PRO):
+    // custom_price on a subscription variant enrolls the buyer into recurring billing.
+    const variantId = asString(env.LEMONSQUEEZY_ONETIME_VARIANT_ID);
     if (!apiKey || !storeId || !variantId) {
       throw new HTTPException(503, {
         message:
-          "Lemon Squeezy one-time checkout requires LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, and LEMONSQUEEZY_ONETIME_VARIANT_ID (or LEMONSQUEEZY_VARIANT_PRO).",
+          "Lemon Squeezy one-time checkout requires LEMONSQUEEZY_API_KEY, LEMONSQUEEZY_STORE_ID, and LEMONSQUEEZY_ONETIME_VARIANT_ID (a dedicated one-time variant).",
+      });
+    }
+    const customPrice = Math.round(input.amountMinor);
+    if (!Number.isFinite(input.amountMinor) || customPrice <= 0) {
+      throw new HTTPException(400, {
+        message: "Lemon Squeezy one-time checkout requires a positive amount.",
       });
     }
 
@@ -854,7 +1005,7 @@ export function createLemonSqueezyAdapter(
         data: {
           type: "checkouts",
           attributes: {
-            custom_price: Math.max(0, Math.round(input.amountMinor)),
+            custom_price: customPrice,
             product_options: {
               name: input.title,
               ...(input.description ? { description: input.description } : {}),
@@ -888,7 +1039,22 @@ export function createLemonSqueezyAdapter(
   async function refundPayment(
     input: ProviderRefundInput,
   ): Promise<ProviderRefundResult> {
-    const orderId = stripLemonSqueezyPrefix(input.providerPaymentId);
+    const orderId = stripLemonSqueezyPrefix(input.providerPaymentId).trim();
+    if (!orderId) {
+      throw new HTTPException(400, {
+        message: "Missing Lemon Squeezy order ID for refund.",
+      });
+    }
+    let partialAmount: number | undefined;
+    if (input.amountMinor !== undefined) {
+      const rounded = Math.round(input.amountMinor);
+      if (!Number.isFinite(input.amountMinor) || rounded <= 0) {
+        throw new HTTPException(400, {
+          message: "Partial refund amount must be greater than zero.",
+        });
+      }
+      partialAmount = rounded;
+    }
     const data = await lemonSqueezyRequest(
       `/orders/${encodeURIComponent(orderId)}/refund`,
       {
@@ -897,10 +1063,9 @@ export function createLemonSqueezyAdapter(
           data: {
             type: "orders",
             id: orderId,
-            attributes:
-              input.amountMinor !== undefined
-                ? { amount: Math.max(0, Math.round(input.amountMinor)) }
-                : {},
+            ...(partialAmount !== undefined
+              ? { attributes: { amount: partialAmount } }
+              : {}),
           },
         },
       },
@@ -910,8 +1075,10 @@ export function createLemonSqueezyAdapter(
       id: asIdString(data.id) ?? orderId,
       status: asString(attrs?.status) ?? "refunded",
       amount:
+        partialAmount ??
         parseMinorAmount(attrs?.refunded_amount) ??
-        Math.max(0, Math.round(input.amountMinor ?? 0)),
+        parseMinorAmount(attrs?.total) ??
+        0,
     };
   }
 

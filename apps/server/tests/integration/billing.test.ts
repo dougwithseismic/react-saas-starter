@@ -264,6 +264,7 @@ test("billing follows Stripe through checkout, failed payment and cancellation",
       // Checkout VAT/GST ID collection on by default.
       automaticTax: false,
       taxIdCollection: true,
+      managedPayments: false,
       // No note: without DEMO_EMAIL this is a buyer's own product, whose
       // plans are real (the starter's demo says so: billing-yearly.test.ts).
     });

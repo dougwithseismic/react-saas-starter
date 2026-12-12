@@ -152,7 +152,7 @@ describe("PRD 181: Provider-agnostic Store Checkout (zero Stripe keys)", () => {
       },
     });
 
-    assert.equal(session.id, "paddle:txn_store_77");
+    assert.equal(session.id, "paddle:ord_ord_shop_77");
     assert.equal(
       session.checkoutUrl,
       "https://checkout.paddle.com/txn_store_77",

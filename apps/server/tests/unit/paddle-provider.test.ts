@@ -35,6 +35,7 @@ describe("PRD 177: Paddle Billing adapter", () => {
     assert.deepEqual(adapter.missingEnvVars(), []);
     assert.deepEqual(adapter.soldPlans(), {
       sold: ["pro", "team"],
+      monthly: ["pro", "team"],
       yearly: ["pro", "team"],
     });
 
@@ -44,7 +45,11 @@ describe("PRD 177: Paddle Billing adapter", () => {
     });
     assert.equal(partial.isConfigured(), false);
     assert.deepEqual(partial.missingEnvVars(), ["PADDLE_WEBHOOK_SECRET"]);
-    assert.deepEqual(partial.soldPlans(), { sold: ["pro"], yearly: [] });
+    assert.deepEqual(partial.soldPlans(), {
+      sold: ["pro"],
+      monthly: ["pro"],
+      yearly: [],
+    });
   });
 
   it("returns 503 PROVIDER_NOT_CONFIGURED when webhook secret is missing", async () => {
@@ -284,7 +289,7 @@ describe("PRD 177: Paddle Billing adapter", () => {
       assert.equal(paidRes.event?.type, "payment.succeeded");
       assert.equal(paidRes.event?.amountMinor, 1500);
       assert.equal(paidRes.event?.currency, "gbp");
-      assert.equal(paidRes.event?.invoiceId, "inv_01");
+      assert.equal(paidRes.event?.invoiceId, "txn_01");
       assert.equal(paidRes.event?.providerSubscriptionId, "sub_paddle_1");
     }
 
@@ -319,12 +324,14 @@ describe("PRD 177: Paddle Billing adapter", () => {
       data: {
         id: "adj_01",
         action: "refund",
+        status: "approved",
+        type: "full",
         transaction_id: "txn_01",
         subscription_id: "sub_paddle_1",
         customer_id: "ctm_paddle_1",
         currency_code: "GBP",
         custom_data: { organizationId: "org_123" },
-        totals: { total: "-1500" },
+        totals: { total: "-1500", currency_code: "GBP" },
       },
     });
     const refundRes = await adapter.verifyAndNormalizeWebhook(
@@ -406,7 +413,7 @@ describe("PRD 177: Paddle Billing adapter", () => {
     };
 
     const adapter = createPaddleAdapter(
-      { ...baseEnv, PADDLE_ENV: "production" },
+      { ...baseEnv, PADDLE_ENVIRONMENT: "production" },
       { fetchImpl, now: () => FIXED_NOW },
     );
 
@@ -428,7 +435,8 @@ describe("PRD 177: Paddle Billing adapter", () => {
     assert.deepEqual(checkoutPayload.items, [
       { price_id: "pri_pro_monthly", quantity: 1 },
     ]);
-    assert.equal(checkoutPayload.customer_email, "founder@example.com");
+    assert.equal(checkoutPayload.customer_email, undefined);
+    assert.equal(checkoutPayload.custom_data.email, "founder@example.com");
     assert.equal(checkoutPayload.custom_data.organizationId, "org_123");
     assert.equal(checkoutPayload.custom_data.source, "pricing");
 

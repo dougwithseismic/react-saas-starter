@@ -525,6 +525,7 @@ function PayDialog({
       <EmbeddedStripe
         clientSecret={pay.clientSecret}
         publishableKey={pay.publishableKey}
+        checkoutUrl={pay.checkoutUrl}
       />
     </dialog>
   );
@@ -1244,7 +1245,7 @@ export function TicketSale({
                 ? `The host says yes or no within ${ticketLimits.approvalDays} days. Your card is authorised for ${formatPrice(total, sale.currency)} through Stripe now and charged only if they say yes; then each ticket is emailed with its QR code.`
                 : `The host says yes or no within ${ticketLimits.approvalDays} days, and we email you either way.`
               : total > 0
-                ? `Paid securely by card through Stripe. We hold your tickets for ${ticketLimits.holdMinutes} minutes while you pay, then email each one with its QR code.`
+                ? `Paid securely online. We hold your tickets for ${ticketLimits.holdMinutes} minutes while you pay, then email each one with its QR code.`
                 : "We'll email each ticket with its QR code to show at the door."}
             {sale.cancellation
               ? ` You can cancel a ticket from its page ${ticketCutoffWords(sale.cancellation.hoursBefore)}${total > 0 ? `, and get back what you paid for it${pricing.fees > 0 ? " (not the booking fee)" : ""}` : ""}.`

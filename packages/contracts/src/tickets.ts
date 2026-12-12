@@ -809,6 +809,7 @@ export const ticketCheckoutSchema = z.discriminatedUnion("kind", [
     orderId: z.string(),
     clientSecret: z.string(),
     publishableKey: z.string(),
+    checkoutUrl: z.string().optional(),
     reservedUntil: z.string(),
     total: z.number().int(),
     currency: z.string(),

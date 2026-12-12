@@ -38,7 +38,10 @@ import {
 import { createAutomationFlows } from "./modules/automations/flows.js";
 import { createLinkProbe } from "./modules/automations/links.js";
 import { createAutomations } from "./modules/automations/service.js";
-import { missingBillingSettings } from "./modules/billing/config.js";
+import {
+  activePaymentProvider,
+  missingActivePaymentSettings,
+} from "./modules/billing/config.js";
 import type { Billing } from "./modules/billing/service.js";
 import type { StoreCheckoutGateway } from "./modules/billing/stripe.js";
 import { createWiredBilling } from "./modules/billing/wiring.js";
@@ -500,13 +503,15 @@ else if (env.NODE_ENV === "production" && mediaStorage.kind === "disk")
     { mediaDir: env.MEDIA_DIR },
     "Uploads are kept in MEDIA_DIR; it must be a persistent volume",
   );
-const missingBilling = missingBillingSettings(env);
+const activeProvider = activePaymentProvider(env);
+const missingBilling = missingActivePaymentSettings(env);
 if (missingBilling.length)
   logger.warn(
-    { missing: missingBilling },
-    "Billing is switched off; set the Stripe keys to take payments",
+    { provider: activeProvider, missing: missingBilling },
+    "Billing is switched off; set the active payment provider keys to take payments",
   );
 else if (
+  (activeProvider === "stripe" || activeProvider === "stripe_managed") &&
   env.NODE_ENV !== "production" &&
   /^(sk|rk)_live_/.test(env.STRIPE_SECRET_KEY ?? "")
 )

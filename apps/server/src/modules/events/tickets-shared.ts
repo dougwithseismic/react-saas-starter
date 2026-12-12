@@ -430,6 +430,8 @@ export type TicketsDeps = {
   /** The store's Stripe calls; unset (or null) while Stripe isn't set up. */
   gateway?: () => StoreCheckoutGateway | null | undefined;
   publishableKey?: string;
+  /** True when using a hosted MoR provider (Paddle, Lemon Squeezy, Whop). */
+  hostedCheckout?: boolean;
   logger?: TicketsLogger;
   now?: () => Date;
   /**

@@ -335,7 +335,7 @@ export default function DashboardPage() {
               <p className="text-muted-foreground">
                 {/* The fix is the site owner's; a buyer just learns why. */}
                 {developer
-                  ? "Add Stripe keys to turn on billing."
+                  ? "Add your payment provider keys to turn on billing."
                   : "You're on the free plan. Paid plans open here once the site connects payments."}
               </p>
             )}

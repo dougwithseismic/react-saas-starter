@@ -164,6 +164,7 @@ export function createEvents(
     now = () => new Date(),
     gateway,
     publishableKey,
+    hostedCheckout,
     siteTitle,
     opensSpace,
     newsletter,
@@ -188,6 +189,8 @@ export function createEvents(
     /** The store's Stripe calls, for paid tickets (part B); unset, only free ones sell. */
     gateway?: () => StoreCheckoutGateway | null | undefined;
     publishableKey?: string;
+    /** True when using a hosted MoR provider (Paddle, Lemon Squeezy, Whop). */
+    hostedCheckout?: boolean;
     /** The site's name as saved, at the top of Stripe's form. */
     siteTitle?: () => Promise<string>;
     /** Whether someone can read a space, for a members' tier (part B2b). */
@@ -249,6 +252,7 @@ export function createEvents(
     now,
     gateway,
     publishableKey,
+    hostedCheckout,
     siteName: siteTitle ?? (async () => siteName),
     opensSpace,
     followUp,

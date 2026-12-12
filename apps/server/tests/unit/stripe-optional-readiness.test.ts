@@ -68,11 +68,19 @@ describe("PRD 179: Zero-Stripe readiness & subscription parity", () => {
       LEMONSQUEEZY_STORE_ID: "store_1",
       LEMONSQUEEZY_WEBHOOK_SECRET: "ls_secret",
       LEMONSQUEEZY_VARIANT_PRO: "var_pro",
+      LEMONSQUEEZY_ONETIME_VARIANT_ID: "var_onetime",
     });
     assert.equal(activePaymentProvider(lsEnv), "lemonsqueezy");
     assert.deepEqual(missingActivePaymentSettings(lsEnv), []);
     assert.equal(isBillingConfigured(lsEnv), true);
     assert.deepEqual(missingStoreCheckoutSettings(lsEnv), []);
+    assert.deepEqual(
+      missingStoreCheckoutSettings({
+        ...lsEnv,
+        LEMONSQUEEZY_ONETIME_VARIANT_ID: undefined,
+      }),
+      ["LEMONSQUEEZY_ONETIME_VARIANT_ID"],
+    );
 
     const whopEnv = baseEnv({
       PAYMENT_PROVIDER: "whop",

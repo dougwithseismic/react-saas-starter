@@ -6,7 +6,7 @@ import {
   paidPlanIdSchema,
   resolvePlan,
 } from "@repo/contracts";
-import { type Database, eq, schema } from "@repo/db";
+import { and, type Database, eq, schema } from "@repo/db";
 import type Stripe from "stripe";
 import type { Logger } from "../../../lib/logger.js";
 import { applyGiftRefund, applyGiftSession } from "../gifts.js";
@@ -109,16 +109,36 @@ export async function applyNormalizedBillingEvent(
     ) {
       const currency = (event.currency ?? "gbp").toLowerCase();
       const amountTotal = event.amountMinor ?? 0;
+      const discountAmount = Math.max(
+        0,
+        Number.parseInt(meta.storeDiscountAmount ?? "0", 10) || 0,
+      );
+      const shippingAmount = Math.max(
+        0,
+        Number.parseInt(meta.storeShippingAmount ?? "0", 10) || 0,
+      );
+      const amountSubtotal = Math.max(
+        0,
+        amountTotal - shippingAmount + discountAmount,
+      );
       const syntheticSession = {
-        id: compositeEventId,
+        id: meta.storeSessionId || compositeEventId,
         mode: "payment",
         payment_status: "paid",
         amount_total: amountTotal,
-        amount_subtotal: amountTotal,
+        amount_subtotal: amountSubtotal,
+        ...(shippingAmount > 0
+          ? {
+              shipping_cost: {
+                amount_total: shippingAmount,
+                amount_subtotal: shippingAmount,
+              },
+            }
+          : {}),
         total_details: {
           amount_tax: 0,
-          amount_discount: 0,
-          amount_shipping: 0,
+          amount_discount: discountAmount,
+          amount_shipping: shippingAmount,
         },
         currency,
         payment_intent: paymentKey,
@@ -186,11 +206,12 @@ export async function applyNormalizedBillingEvent(
         }
       }
 
-      // If this event has no workspace/subscription context, fulfillment is complete.
-      if (!event.organizationId) {
-        return { applied: true, duplicate: false, status: "applied" as const };
-      }
+      // One-time purchases must NEVER fall through into recurring subscription
+      // `hooks.invoicePaid` (which would double-grant credits or commissions).
+      return { applied: true, duplicate: false, status: "applied" as const };
     }
+
+    const fullyRefunded = event.fullyRefunded ?? true;
 
     if (event.type === "payment.refunded") {
       await applyGiftRefund(
@@ -198,7 +219,7 @@ export async function applyNormalizedBillingEvent(
         {
           paymentIntentId: paymentKey,
           giftId: meta.giftId ?? null,
-          taken: true,
+          taken: fullyRefunded,
         },
         at,
       );
@@ -213,7 +234,7 @@ export async function applyNormalizedBillingEvent(
               amount: event.amountMinor ?? 0,
               amountRefunded: event.amountMinor ?? 0,
               currency: (event.currency ?? "gbp").toLowerCase(),
-              fullyRefunded: true,
+              fullyRefunded,
               refundedAt: at,
             },
             tx,
@@ -221,14 +242,55 @@ export async function applyNormalizedBillingEvent(
           );
         }
       }
-      if (!event.organizationId) {
+      // Pure one-time refunds (no subscription) finish here.
+      if (hasOneTimeTarget && !event.providerSubscriptionId) {
         return { applied: true, duplicate: false, status: "applied" as const };
       }
     }
 
-    const organizationId = event.organizationId;
+    const subId = event.providerSubscriptionId
+      ? `${event.provider}:${event.providerSubscriptionId}`
+      : null;
+
+    // Resolve organizationId when provider omits custom_data/metadata on
+    // dashboard-initiated cancellations, renewal failures, or Paddle adjustments.
+    let organizationId = event.organizationId;
+    if (!organizationId && subId) {
+      const [subRow] = await tx
+        .select({ organizationId: schema.subscriptions.organizationId })
+        .from(schema.subscriptions)
+        .where(eq(schema.subscriptions.id, subId))
+        .limit(1);
+      organizationId = subRow?.organizationId ?? null;
+    }
+    if (!organizationId && event.providerCustomerId) {
+      const [custRow] = await tx
+        .select({ organizationId: schema.billingCustomers.organizationId })
+        .from(schema.billingCustomers)
+        .where(
+          and(
+            eq(schema.billingCustomers.provider, event.provider),
+            eq(
+              schema.billingCustomers.providerCustomerId,
+              event.providerCustomerId,
+            ),
+          ),
+        )
+        .limit(1);
+      organizationId = custRow?.organizationId ?? null;
+    }
     if (!organizationId) {
+      if (event.type === "payment.refunded") {
+        return { applied: true, duplicate: false, status: "applied" as const };
+      }
       return { applied: false, duplicate: false, status: "ignored" as const };
+    }
+
+    if (!event.organizationId) {
+      await tx
+        .update(schema.paymentProviderEvents)
+        .set({ organizationId, status: "applied" })
+        .where(eq(schema.paymentProviderEvents.id, eventRowId));
     }
 
     // Ensure the organisation still exists (protect against deleted orgs).
@@ -248,15 +310,15 @@ export async function applyNormalizedBillingEvent(
       return { applied: false, duplicate: false, status: "ignored" as const };
     }
 
-    const customerId =
-      event.providerCustomerId ?? `${event.provider}:org:${organizationId}`;
+    const customerId = event.providerCustomerId ?? `org:${organizationId}`;
+    const prefixedCustomerId = `${event.provider}:${customerId}`;
 
     // Keep billing_customers mapped for Customer Portal lookups.
     await tx
       .insert(schema.billingCustomers)
       .values({
         organizationId,
-        stripeCustomerId: `${event.provider}:${customerId}`,
+        stripeCustomerId: prefixedCustomerId,
         provider: event.provider,
         providerCustomerId: customerId,
       })
@@ -267,10 +329,6 @@ export async function applyNormalizedBillingEvent(
           providerCustomerId: customerId,
         },
       });
-
-    const subId = event.providerSubscriptionId
-      ? `${event.provider}:${event.providerSubscriptionId}`
-      : null;
 
     if (
       (event.type === "subscription.upserted" ||
@@ -309,7 +367,7 @@ export async function applyNormalizedBillingEvent(
           id: subId,
           organizationId,
           provider: event.provider,
-          stripeCustomerId: `${event.provider}:${customerId}`,
+          stripeCustomerId: prefixedCustomerId,
           stripePriceId: event.providerPriceId ?? null,
           plan: nextPlan,
           status: nextStatus,
@@ -349,15 +407,23 @@ export async function applyNormalizedBillingEvent(
             priceAmount: nextAmount,
             priceCurrency: nextCurrency,
             cancelAtPeriodEnd:
-              event.cancelAtPeriodEnd ?? existing?.cancelAtPeriodEnd ?? false,
+              event.cancelAtPeriodEnd ??
+              (nextStatus === "canceled"
+                ? true
+                : (existing?.cancelAtPeriodEnd ?? false)),
             canceledAt:
-              asDate(event.canceledAt) ??
-              existing?.canceledAt ??
-              (nextStatus === "canceled" ? at : null),
+              (nextStatus === "active" || nextStatus === "trialing") &&
+              !(event.cancelAtPeriodEnd ?? false)
+                ? null
+                : (asDate(event.canceledAt) ??
+                  existing?.canceledAt ??
+                  (nextStatus === "canceled" ? at : null)),
             endedAt:
-              asDate(event.endedAt) ??
-              existing?.endedAt ??
-              (nextStatus === "canceled" ? at : null),
+              nextStatus === "active" || nextStatus === "trialing"
+                ? null
+                : (asDate(event.endedAt) ??
+                  existing?.endedAt ??
+                  (nextStatus === "canceled" ? at : null)),
             trialStart:
               asDate(event.trialStart) ?? existing?.trialStart ?? null,
             trialEnd: asDate(event.trialEnd) ?? existing?.trialEnd ?? null,
@@ -434,10 +500,40 @@ export async function applyNormalizedBillingEvent(
       }
     } else if (event.type === "payment.succeeded") {
       if (subId) {
-        await tx
-          .update(schema.subscriptions)
-          .set({ paymentFailedAt: null, stripeEventAt: at })
-          .where(eq(schema.subscriptions.id, subId));
+        const [existingSub] = await tx
+          .select({
+            status: schema.subscriptions.status,
+            stripeEventAt: schema.subscriptions.stripeEventAt,
+            priceAmount: schema.subscriptions.priceAmount,
+            priceCurrency: schema.subscriptions.priceCurrency,
+          })
+          .from(schema.subscriptions)
+          .where(eq(schema.subscriptions.id, subId))
+          .limit(1);
+        if (
+          existingSub &&
+          existingSub.stripeEventAt.getTime() <= at.getTime()
+        ) {
+          await tx
+            .update(schema.subscriptions)
+            .set({
+              paymentFailedAt: null,
+              ...(existingSub.status === "past_due" ||
+              existingSub.status === "unpaid"
+                ? { status: "active" }
+                : {}),
+              ...(existingSub.priceAmount === null &&
+              event.amountMinor != null &&
+              event.amountMinor > 0
+                ? { priceAmount: event.amountMinor }
+                : {}),
+              ...(event.currency
+                ? { priceCurrency: event.currency.toLowerCase() }
+                : {}),
+              stripeEventAt: at,
+            })
+            .where(eq(schema.subscriptions.id, subId));
+        }
       }
       if (hooks.invoicePaid?.length && (event.amountMinor ?? 0) > 0) {
         for (const listener of hooks.invoicePaid) {
@@ -446,7 +542,7 @@ export async function applyNormalizedBillingEvent(
               eventId: compositeEventId,
               invoiceId: event.invoiceId ?? compositeEventId,
               organizationId,
-              stripeCustomerId: `${event.provider}:${customerId}`,
+              stripeCustomerId: prefixedCustomerId,
               subscriptionId: subId,
               plan: event.plan ?? null,
               amountPaid: event.amountMinor ?? 0,
@@ -463,10 +559,24 @@ export async function applyNormalizedBillingEvent(
       }
     } else if (event.type === "payment.failed") {
       if (subId) {
-        await tx
-          .update(schema.subscriptions)
-          .set({ paymentFailedAt: at, status: "past_due", stripeEventAt: at })
-          .where(eq(schema.subscriptions.id, subId));
+        const [existingSub] = await tx
+          .select({
+            status: schema.subscriptions.status,
+            stripeEventAt: schema.subscriptions.stripeEventAt,
+          })
+          .from(schema.subscriptions)
+          .where(eq(schema.subscriptions.id, subId))
+          .limit(1);
+        if (
+          existingSub &&
+          existingSub.stripeEventAt.getTime() <= at.getTime() &&
+          existingSub.status !== "canceled"
+        ) {
+          await tx
+            .update(schema.subscriptions)
+            .set({ paymentFailedAt: at, status: "past_due", stripeEventAt: at })
+            .where(eq(schema.subscriptions.id, subId));
+        }
       }
       if (hooks.invoicePaymentFailed?.length) {
         for (const listener of hooks.invoicePaymentFailed) {
@@ -497,7 +607,7 @@ export async function applyNormalizedBillingEvent(
               amount: event.amountMinor ?? 0,
               amountRefunded: event.amountMinor ?? 0,
               currency: (event.currency ?? "gbp").toLowerCase(),
-              fullyRefunded: true,
+              fullyRefunded,
               refundedAt: at,
             },
             tx,

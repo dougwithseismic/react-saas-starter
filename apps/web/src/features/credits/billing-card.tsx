@@ -222,7 +222,7 @@ export function CreditsBillingCard({
               </h3>
               {!data.topUpConfigured && (
                 <span className="text-[12px] text-muted-foreground">
-                  Stripe checkout is not configured on this server.
+                  Payment checkout is not configured on this server.
                 </span>
               )}
               {data.topUpConfigured && !data.canTopUp && (

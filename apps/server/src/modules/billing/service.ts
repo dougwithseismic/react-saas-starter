@@ -40,12 +40,13 @@ import {
 } from "../auth/email.js";
 import { createClaims } from "./claims.js";
 import {
+  activePlanPrices,
   billedInterval,
   checkoutPrice,
   missingBillingSettings,
+  missingStoreCheckoutSettings,
   type PlanPrices,
   planIntervals,
-  planPrices,
   usagePrices,
 } from "./config.js";
 import { createDunning, type DunningEmailSender } from "./dunning.js";
@@ -152,8 +153,8 @@ export function createBilling(
     giftPaid: () => sendDueGifts?.(),
   });
   const morAdapter = providers.activeMorAdapter();
-  const prices = planPrices(env);
-  const stripeEnabled = missingBillingSettings(env).length === 0;
+  const prices = activePlanPrices(env);
+  const stripeEnabled = !morAdapter && missingBillingSettings(env).length === 0;
   const enabled = morAdapter ? morAdapter.isConfigured() : stripeEnabled;
   // The starter's own demo, the site with the shared read-only login: its
   // plans are samples of how a buyer's product bills (starter-demo.ts).
@@ -165,18 +166,25 @@ export function createBilling(
   const gateway = stripe
     ? (options.gateway ?? createStripeGateway(stripe))
     : null;
-  // The store & bookings checkout (PRD 93, PRD 180/181): uses Stripe when on
-  // Stripe, or adapts the active MoR (Paddle, Lemon Squeezy, Whop) with zero Stripe keys.
-  const storeGateway = stripe
-    ? (options.storeGateway ?? createStripeStoreCheckout(stripe))
-    : morAdapter?.isConfigured()
+  // The store & bookings checkout (PRD 93, PRD 180/181): uses the active MoR
+  // when Paddle/Lemon Squeezy/Whop is selected, or Stripe otherwise. Never
+  // fall back to Stripe when an MoR is active (even if old Stripe keys remain).
+  const morOneTimeReady = Boolean(
+    morAdapter?.isConfigured() &&
+      morAdapter.createOneTimeCheckout &&
+      missingStoreCheckoutSettings(env).length === 0,
+  );
+  const storeGateway = morAdapter
+    ? morOneTimeReady
       ? (options.storeGateway ?? createMorStoreCheckoutGateway(morAdapter))
+      : null
+    : stripe
+      ? (options.storeGateway ?? createStripeStoreCheckout(stripe))
       : null;
   // Seats follow members on a per-seat plan (PRD 63, PRD 179). Without keys
   // changes are recorded locally; with Paddle or Lemon Squeezy they sync via adapter.
-  const seatGateway =
-    gateway ??
-    (morAdapter?.updateSeats
+  const seatGateway = morAdapter
+    ? morAdapter.updateSeats
       ? ({
           updateSeats: async (input: {
             subscriptionId: string;
@@ -188,7 +196,8 @@ export function createBilling(
             });
           },
         } as unknown as BillingGateway)
-      : null);
+      : null
+    : gateway;
   const seats = createSeats(db, {
     enabled,
     gateway: seatGateway,
@@ -246,6 +255,7 @@ export function createBilling(
   const yearly = createYearly(db, {
     enabled,
     gateway,
+    morSwitchSupported: Boolean(morAdapter?.switchInterval),
     prices,
     logger,
     sendEmail,
@@ -718,12 +728,15 @@ export function createBilling(
         ? morAdapter
           ? (() => {
               const morPlans = morAdapter.soldPlans();
+              const monthlyPlans = morPlans.monthly ?? morPlans.sold;
               const out: Array<{
                 plan: PaidPlanId;
                 interval: BillingInterval;
               }> = [];
               for (const id of morPlans.sold) {
-                out.push({ plan: id, interval: "month" });
+                if (monthlyPlans.includes(id)) {
+                  out.push({ plan: id, interval: "month" });
+                }
                 if (morPlans.yearly.includes(id)) {
                   out.push({ plan: id, interval: "year" });
                 }
@@ -766,8 +779,9 @@ export function createBilling(
               plan: grant.plan,
               endsAt: grant.endsAt.toISOString(),
               // In its last week a plan it covers can be subscribed to,
-              // first paid when it ends (PRD 121).
-              renewable: prepaidRenewable(grant.endsAt),
+              // first paid when it ends (PRD 121). Deferred billing start is
+              // Stripe-only; on MoR keep renewable false so nothing bills early.
+              renewable: morAdapter ? false : prepaidRenewable(grant.endsAt),
             }
           : null,
       };
@@ -792,14 +806,31 @@ export function createBilling(
       const { language, from } = choice;
       if (morAdapter) {
         if (!morAdapter.isConfigured()) throw switchedOff();
-        const _member = await manager(organizationId, user.id);
+        const member = await manager(organizationId, user.id);
+        const morPlans = morAdapter.soldPlans();
+        const monthlyPlans = morPlans.monthly ?? morPlans.sold;
+        const availableIntervals: BillingInterval[] = [
+          ...(monthlyPlans.includes(plan) ? (["month"] as const) : []),
+          ...(morPlans.yearly.includes(plan) ? (["year"] as const) : []),
+        ];
+        const interval = choice.interval ?? availableIntervals[0];
+        if (!interval || !availableIntervals.includes(interval)) {
+          throw new HTTPException(400, {
+            message:
+              choice.interval && availableIntervals.length > 0
+                ? `${plans[plan].name} isn't sold ${choice.interval === "year" ? "yearly" : "monthly"}`
+                : "That plan is not available",
+          });
+        }
         const { open } = await organizationSubscriptions(db, organizationId);
         if (open)
           throw new HTTPException(409, {
             message:
               "This organisation already has a subscription. Change plans in the billing portal.",
           });
-        const interval = choice.interval ?? "month";
+        const covering = await coveringGrant(db, organizationId, plan);
+        refusePrepaid(covering, plan);
+        await refuseMoving(organizationId, member.name);
         const quantity = await startingSeats(organizationId, plan);
         const checkout = await morAdapter.createPlanCheckout({
           organizationId,
@@ -815,7 +846,7 @@ export function createBilling(
             ? backTo(from.path, "cancelled")
             : `${billingUrl(organizationId)}&checkout=cancelled`,
           locale: language,
-          metadata: { ...from?.metadata, organizationName: _member.name },
+          metadata: { ...from?.metadata, organizationName: member.name },
         });
         analytics.capture("billing.checkout_started", user.id, {
           organizationId,
@@ -909,10 +940,9 @@ export function createBilling(
      * Works with Stripe, Paddle, Lemon Squeezy, and Whop — fulfilled exclusively via webhook.
      */
     topUpCheckoutEnabled: () =>
-      Boolean(
-        gateway?.createCreditTopUpCheckout ||
-          (morAdapter?.isConfigured() && morAdapter.createOneTimeCheckout),
-      ),
+      morAdapter
+        ? morOneTimeReady
+        : Boolean(gateway?.createCreditTopUpCheckout),
     async startCreditTopUpCheckout(input: {
       organizationId: string;
       user: { id: string; email: string };
@@ -927,7 +957,7 @@ export function createBilling(
       const cancelUrl = `${baseReturn}${sep}topup=cancelled`;
 
       if (morAdapter) {
-        if (!morAdapter.isConfigured() || !morAdapter.createOneTimeCheckout) {
+        if (!morOneTimeReady || !morAdapter.createOneTimeCheckout) {
           throw switchedOff();
         }
         await manager(input.organizationId, input.user.id);
@@ -1001,6 +1031,11 @@ export function createBilling(
       user: { id: string; email: string },
       plan: PaidPlanId,
     ) {
+      if (morAdapter) {
+        throw new HTTPException(409, {
+          message: `Bundles that start a recurring subscription aren't supported on hosted ${paymentProviderMeta[providers.activeProvider].shortName} store checkouts. Subscribe from Billing or use a prepaid plan bundle instead.`,
+        });
+      }
       const stripeGateway = live();
       const member = await manager(organizationId, user.id);
       // The monthly price, or the yearly one for a plan sold only yearly.
@@ -1047,11 +1082,27 @@ export function createBilling(
         const openPlan = open?.plan
           ? (paidPlanIdSchema.safeParse(open.plan).data ?? null)
           : null;
-        if (!open || !openPlan || !morAdapter.switchInterval) {
+        const canSwitchMor = Boolean(
+          open &&
+            openPlan &&
+            morAdapter.switchInterval &&
+            morAdapter.soldPlans().yearly.includes(openPlan) &&
+            billedInterval(prices, open) === "month" &&
+            !open.cancelAtPeriodEnd &&
+            !open.cancelAt &&
+            !isPaymentFailing(open),
+        );
+        if (!open || !openPlan || !canSwitchMor || !morAdapter.switchInterval) {
           throw new HTTPException(409, {
             message: !open
               ? "There's no subscription to switch. Choose a plan first."
-              : "This subscription can't be switched to yearly here. Use Manage billing.",
+              : billedInterval(prices, open) === "year"
+                ? "This subscription is already paid yearly."
+                : open.cancelAtPeriodEnd || open.cancelAt
+                  ? "This subscription is set to end. Resume it in Manage billing first."
+                  : isPaymentFailing(open)
+                    ? "A payment is failing. Update the card in Manage billing first."
+                    : "This subscription can't be switched to yearly here. Use Manage billing.",
           });
         }
         await morAdapter.switchInterval({
@@ -1183,26 +1234,28 @@ export function createBilling(
         })
         .returning();
 
-      // Best-effort sync to Stripe when a non-sample customer already exists.
-      const customer = await customerId(organizationId);
-      if (customer && !isSampleData(customer) && gateway?.syncCustomerTax) {
-        try {
-          await gateway.syncCustomerTax({
-            customerId: customer,
-            legalName,
-            taxId,
-            taxIdType,
-            billingCountry,
-            billingAddress,
-          });
-        } catch (error) {
-          logger.warn(
-            {
-              organizationId,
-              errorName: error instanceof Error ? error.name : "Error",
-            },
-            "Syncing B2B tax profile to Stripe failed; local profile saved",
-          );
+      // Best-effort sync to Stripe when on Stripe and a non-sample customer already exists.
+      if (!morAdapter) {
+        const customer = await customerId(organizationId);
+        if (customer && !isSampleData(customer) && gateway?.syncCustomerTax) {
+          try {
+            await gateway.syncCustomerTax({
+              customerId: customer,
+              legalName,
+              taxId,
+              taxIdType,
+              billingCountry,
+              billingAddress,
+            });
+          } catch (error) {
+            logger.warn(
+              {
+                organizationId,
+                errorName: error instanceof Error ? error.name : "Error",
+              },
+              "Syncing B2B tax profile to Stripe failed; local profile saved",
+            );
+          }
         }
       }
 
