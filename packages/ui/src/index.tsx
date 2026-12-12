@@ -24,6 +24,7 @@ export * from "./components/data-table";
 export * from "./components/dialog";
 export * from "./components/feedback";
 export * from "./components/form";
+export * from "./components/kpi";
 export * from "./components/menu";
 export * from "./components/overlay";
 export * from "./components/separator";

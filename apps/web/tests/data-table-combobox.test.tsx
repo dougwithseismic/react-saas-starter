@@ -3,6 +3,8 @@ import {
   type ComboboxOption,
   createDataTableColumnHelper,
   DataTable,
+  KpiCard,
+  KpiGrid,
   MultiCombobox,
 } from "@repo/ui";
 import { fireEvent, render, screen, within } from "@testing-library/react";
@@ -210,5 +212,74 @@ describe("Combobox & MultiCombobox", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove Home" }));
     expect(screen.queryByRole("button", { name: "Remove Home" })).toBeNull();
     expect(screen.getByRole("button", { name: "Remove Pricing" })).toBeTruthy();
+  });
+});
+
+describe("DataTable v2 (PRD 171 Part A) & KpiGrid", () => {
+  it("supports server-side manualPagination and controlled search without client slicing", () => {
+    const onPageChange = vi.fn();
+    const onSearchChange = vi.fn();
+    const page2Rows = rows.slice(10, 20);
+
+    render(
+      <DataTable
+        data={page2Rows}
+        columns={columns}
+        searchPlaceholder="Search server…"
+        searchValue="job"
+        onSearchChange={onSearchChange}
+        manualPagination={{
+          page: 2,
+          total: 23,
+          pageSize: 10,
+          onPageChange,
+        }}
+      />,
+    );
+
+    expect(screen.getByText("Showing 11–20 of 23")).toBeTruthy();
+    expect(screen.getByText("Page 2 of 3")).toBeTruthy();
+    expect(screen.getByText("Job 11")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(onPageChange).toHaveBeenCalledWith(3);
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(onPageChange).toHaveBeenCalledWith(1);
+
+    const search = screen.getByPlaceholderText("Search server…");
+    fireEvent.change(search, { target: { value: "nightly" } });
+    expect(onSearchChange).toHaveBeenCalledWith("nightly");
+  });
+
+  it("renders skeleton rows when loading with empty data and hides single-page footer when requested", () => {
+    const { rerender, container } = render(
+      <DataTable data={[]} columns={columns} loading loadingRows={4} />,
+    );
+    expect(container.querySelectorAll("tbody tr").length).toBe(4);
+    expect(screen.queryByText("No matching rows.")).toBeNull();
+
+    rerender(
+      <DataTable
+        data={rows.slice(0, 3)}
+        columns={columns}
+        hideFooterWhenSinglePage
+      />,
+    );
+    expect(screen.queryByText(/Showing/)).toBeNull();
+  });
+
+  it("renders KpiGrid and KpiCard with tabular values and hints", () => {
+    render(
+      <KpiGrid columns={3}>
+        <KpiCard label="Total users" value={42} hint="12 active today" />
+        <KpiCard label="At risk" value={3} tone="warning" />
+        <KpiCard label="Healthy" value="92%" tone="success" />
+      </KpiGrid>,
+    );
+    expect(screen.getByText("Total users")).toBeTruthy();
+    expect(screen.getByText("42")).toBeTruthy();
+    expect(screen.getByText("12 active today")).toBeTruthy();
+    expect(screen.getByText("92%")).toBeTruthy();
   });
 });
