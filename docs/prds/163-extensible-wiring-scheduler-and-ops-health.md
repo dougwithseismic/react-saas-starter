@@ -1,0 +1,33 @@
+# PRD 163 — Extensible Server Wiring, Background Task Scheduler & Ops Health
+
+## Goal
+
+Eliminate brittle hand-wired server composition, timer leaks, and duplicated hook wiring so the API is clean, leak-free, and easy to extend — and surface live background-worker health directly inside **Admin → Developers → Workers**.
+
+## Locked decisions
+
+- Purely additive/backwards-compatible API wiring: `createApp(db, auth, env, options)` supports a typed `AppOptions` object while retaining a positional fallback so existing test suites keep running unchanged.
+- Zero schema changes for Part A and Part B.
+- Affiliate billing hooks (`affiliates.hooks`, `affiliates.orderHooks`) stay strictly last in `buildBillingHooks` (PRD 138 lock-ordering invariant).
+- Viewer roles (`role !== "admin"`) never see raw `lastError` strings on `/api/admin/developers/workers`.
+
+## Acceptance criteria
+
+### Part A — Scheduler, Shared Billing Wiring, AppOptions, Registries, Workers UI & PRD 162 Test Fixes
+- WHEN periodic server tasks are registered in `apps/server/src/index.ts`, the system SHALL register all 49 tasks through `createTaskScheduler` (`apps/server/src/lib/scheduler.ts`) with automatic `.unref()`, overlap protection, structured logging, and leak-free `stopAll()` shutdown (fixing all 8 previously leaked intervals).
+- WHEN billing is constructed in either `index.ts` or `app.ts`, the system SHALL assemble listeners through one shared `createWiredBilling` / `buildBillingHooks` factory (`apps/server/src/modules/billing/wiring.ts`) — ensuring `paidWelcomeHooks` runs in production and affiliate listeners stay strictly last.
+- WHEN `createApp` is called with `AppOptions` or legacy positional arguments, the system SHALL mount middleware and cache invalidation via declarative registries (`apps/server/src/lib/registries.ts`) and inject one shared Pino `logger` into `apiRoutes` (eliminating 29 redundant logger allocations).
+- WHEN an admin opens **Admin → Developers → Workers** (`GET /api/admin/developers/workers`), the system SHALL display a searchable, sortable 10/page `DataTable` of all active periodic workers with status, interval, run count, error count, last duration, last run time, and admin-only error details.
+- WHEN `pnpm verify` runs across the monorepo, all pre-existing PRD 162 test assertions (`providers.test.ts`, `analytics.test.ts`, `posthog.test.ts`, `feature-catalogue.test.ts`, `admin-search.test.tsx`) SHALL pass green.
+
+### Part B — Modular Route Registrars & Agent Tools Decomposition
+- WHEN `apps/server/src/routes/index.ts` (1,751 lines) and `apps/server/src/modules/agent-tools/tools.ts` (2,004 lines) are inspected, each SHALL be split into cohesive domain sub-modules under ~600 lines with thin barrel/coordinator entrypoints and zero behavior regressions.
+
+## Tasks
+
+- **Part A:** `lib/scheduler.ts`, `lib/registries.ts`, `modules/billing/wiring.ts`, `app.ts`, `index.ts`, `routes/index.ts`, `modules/hooks/routes.ts`, `packages/contracts/src/app-events.ts`, `apps/web/src/features/admin/developers-workers.tsx`, unit + e2e tests, PRD 162 test fixes, handbook updates.
+- **Part B:** Split `apps/server/src/routes/index.ts` into domain route registrars and split `apps/server/src/modules/agent-tools/tools.ts` into domain tool modules.
+
+## Implementation Notes
+
+- **Part A (in progress on `refactor_extensible_patterns`):** Built `createTaskScheduler` with live `snapshot()` telemetry, `lib/registries.ts`, `modules/billing/wiring.ts`, `AppOptions` overload in `app.ts`, shared logger injection in `routes/index.ts`, `GET /api/admin/developers/workers` + `Admin → Developers → Workers` DataTable tab, and fixed all 7 pre-existing PRD 162 test mismatches.

@@ -39,7 +39,8 @@ it("wires the configured adapter and scrubs SDK URL super-properties", async () 
   expect(sdk.init).toHaveBeenCalledWith(
     "phc_test",
     expect.objectContaining({
-      api_host: "https://eu.i.posthog.com",
+      api_host: "/api/t/ph",
+      ui_host: "https://eu.i.posthog.com",
       autocapture: false,
       disable_session_recording: true,
     }),

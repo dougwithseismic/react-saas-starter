@@ -13,6 +13,7 @@ import {
   auditListSchema,
   automationListSchema,
   automationRunListSchema,
+  backgroundWorkerListSchema,
   developersOverviewSchema,
   docsCoverageSchema,
   type HookRunQuery,
@@ -198,6 +199,13 @@ export const webhookDeliveriesOptions = (endpointId: string) =>
  * Admin → Developers (PRD 105): the hooks in code by event, and the guards.
  * Runs refresh while one is going, so a retry or test settles on screen.
  */
+export const workersOptions = queryOptions({
+  queryKey: [...adminKey, "developers", "workers"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/developers/workers", backgroundWorkerListSchema, signal),
+  refetchInterval: 15_000,
+});
+
 export const developersOptions = queryOptions({
   queryKey: [...adminKey, "developers"],
   queryFn: ({ signal }) =>

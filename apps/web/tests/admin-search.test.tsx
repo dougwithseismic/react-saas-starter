@@ -209,8 +209,7 @@ describe("the admin's index", () => {
       prefixes.add(match[1] as string);
     // The ad platforms' cards carry their own name.
     if (sources.includes("find={platform}")) {
-      marked.add("pinterest");
-      marked.add("tiktok");
+      for (const platform of contracts.eventPlatforms) marked.add(platform);
     }
     const registered = new Set([
       ...settingKeys,
