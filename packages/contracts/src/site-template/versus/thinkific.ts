@@ -97,8 +97,9 @@ export const thinkific: Competitor = {
     },
     {
       feature: "US sales tax remitted for you",
-      us: "partly",
-      usText: "You handle it; Stripe Tax is available",
+      us: "yes",
+      usText:
+        "Global MoR built in (Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop), with automatic fallback to standard Stripe for physical or mixed carts",
       them: "yes",
       themText: "US and Canada, on Thinkific Payments, for 0.5%",
     },
@@ -134,7 +135,7 @@ export const thinkific: Competitor = {
   ],
   picks: {
     us: "you build with Claude Code or another agent, want the code, the members and the Stripe account in your name, and would rather pay for hosting than a plan fee and extra percentages.",
-    them: "you want a hosted school with courses, communities and live events, your students on an app in the app stores, and US sales tax remitted for you, with no code or hosting to look after.",
+    them: "you want a hosted school with courses, communities and live events, your students on an app in the app stores, and no code or hosting to look after.",
   },
   cost: [
     {
@@ -196,7 +197,7 @@ export const thinkific: Competitor = {
     {
       question: "When is Thinkific the better choice?",
       answer:
-        "When you never want to look after code or hosting, want your students on an app in the app stores, or want Thinkific to collect and remit US sales tax for you.",
+        "When you never want to look after code or hosting, want your students on an app in the app stores, or want setup without a developer or agent.",
     },
   ],
   sources: [

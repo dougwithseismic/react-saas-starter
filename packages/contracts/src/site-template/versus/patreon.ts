@@ -46,7 +46,7 @@ export const patreon: Competitor = {
     {
       topic: "payments",
       them: "Patreon's own payments: 10% of what you earn, 2.9% + 30¢ a card, and 2.5% to convert a currency.",
-      us: "Your own Stripe account, in your name, with no cut on top. You're the seller, so sales tax is yours to file.",
+      us: "Your own Stripe account with no platform cut — or built-in Merchant of Record via Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop (falling back automatically to standard Stripe for physical goods or mixed carts).",
     },
     {
       topic: "roadmap",
@@ -86,8 +86,9 @@ export const patreon: Competitor = {
     },
     {
       feature: "Sales tax collected for you",
-      us: "partly",
-      usText: "You're the seller; Stripe Tax is available",
+      us: "yes",
+      usText:
+        "Built-in MoR (Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop), with standard Stripe fallback for physical or mixed carts",
       them: "yes",
       themText: "Most of it, by Patreon as a marketplace",
     },
@@ -140,7 +141,7 @@ export const patreon: Competitor = {
   ],
   picks: {
     us: "you want to keep the 10%, take payments in your own Stripe account, and run your own site with a newsletter, courses and a store beside the membership, in code you or your agent can change.",
-    them: "you want new fans to find you inside Patreon and follow you in its app, would rather Patreon handled payments and most sales tax, and want to start free and pay only once you earn.",
+    them: "you want new fans to find you inside Patreon and follow you in its app, want nothing to host or set up yourself, and want to start free and pay only once you earn.",
   },
   cost: [
     {
@@ -192,7 +193,7 @@ export const patreon: Competitor = {
     {
       question: "What about sales tax?",
       answer:
-        "Patreon adds sales tax or VAT to many payments as a marketplace, though in some places creators keep their own obligations. Here you're the seller, so sales tax and VAT are yours to handle. Stripe Tax is available in your own Stripe account.",
+        "Patreon collects sales tax or VAT on many payments as a marketplace. Here you can turn on Merchant of Record out of the box — via Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop — so global sales tax, VAT, fraud, and disputes are handled automatically for eligible digital memberships (falling back to standard Stripe for physical goods or mixed carts), or use direct Stripe with Stripe Tax.",
     },
     {
       question: "Do I need to be a developer?",
@@ -202,7 +203,7 @@ export const patreon: Competitor = {
     {
       question: "When is Patreon the better choice?",
       answer:
-        "When you want new fans to find you inside Patreon and follow you in its app, would rather Patreon handled payments and most sales tax, and want to start free and pay only once you earn.",
+        "When you want new fans to find you inside Patreon and follow you in its app, want nothing to host or set up yourself, and want to start free and pay only once you earn.",
     },
   ],
   sources: [
