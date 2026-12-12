@@ -130,6 +130,7 @@ export * from "./glossary-import.js";
 export * from "./glossary-today.js";
 export * from "./glossary-translations.js";
 export * from "./handbook.js";
+export * from "./health.js";
 export * from "./inline-markdown.js";
 export * from "./languages.js";
 export * from "./layout.js";

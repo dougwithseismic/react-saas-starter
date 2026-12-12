@@ -83,6 +83,8 @@ const AdminMediaPage = lazy(() => import("../features/media/library"));
 const AdminDevelopersPage = lazy(() => import("../features/admin/developers"));
 // Runtime feature flags & gradual rollouts (PRD 166)
 const AdminFlagsPage = lazy(() => import("../features/flags/admin/page"));
+// Activation checklist, customer health radar & in-app NPS (PRD 170)
+const AdminHealthPage = lazy(() => import("../features/health/admin/page"));
 const AdminDesignPage = lazy(() => import("../features/design/page"));
 const WorkshopComponentPage = lazy(
   () => import("../features/design/component-view"),
@@ -1740,6 +1742,16 @@ const adminFlags = createRoute({
   path: "flags",
   component: AdminFlagsPage,
 });
+// Customer health score churn radar & NPS feedback (PRD 170)
+const adminHealthSearch = z.object({
+  tab: z.enum(["radar", "nps"]).optional().catch(undefined),
+});
+const adminHealth = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "health",
+  component: AdminHealthPage,
+  validateSearch: (search) => adminHealthSearch.parse(search),
+});
 // The design workspace (PRD 107): every page and component on a canvas.
 const adminDesign = createRoute({
   getParentRoute: () => adminRoute,
@@ -2848,6 +2860,7 @@ const routeTree = root.addChildren([
     adminIntegrations,
     adminDevelopers,
     adminFlags,
+    adminHealth,
     adminDesign,
     adminDesignComponent,
     adminDesignBoard,

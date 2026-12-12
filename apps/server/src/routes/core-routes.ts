@@ -21,6 +21,7 @@ import { dataExportRoutes } from "../modules/data-export/routes.js";
 import { demoRoutes } from "../modules/demo/routes.js";
 import { emailHistory } from "../modules/email/versions.js";
 import { flagRoutes } from "../modules/flags/routes.js";
+import { customerHealthRoutes } from "../modules/health/routes.js";
 import { hookRoutes } from "../modules/hooks/routes.js";
 import { createLinkBulk } from "../modules/links/bulk.js";
 import { goRoutes, linkAdminRoutes } from "../modules/links/routes.js";
@@ -89,6 +90,7 @@ export const mountCoreRoutes: RouteRegistrar<ResolvedApiContext> = (
     supportCookies,
     notifications,
     flags,
+    health,
   } = ctx;
 
   app
@@ -170,5 +172,6 @@ export const mountCoreRoutes: RouteRegistrar<ResolvedApiContext> = (
       }),
     )
     .route("/api", notificationRoutes(auth, notifications, realtime))
-    .route("/api", flagRoutes(auth, flags, db));
+    .route("/api", flagRoutes(auth, flags, db))
+    .route("/api", customerHealthRoutes(db, auth, health));
 };

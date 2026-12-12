@@ -62,6 +62,32 @@
   --code-ref-hover-bg: rgba(248, 113, 113, 0.14);
 }
 
+/* Public `.site` docs, answers & articles are always light even when `<html>`
+   carries the admin shell's `data-theme="dark"` attribute. */
+.site .code-block {
+  --code-bg: #fafafa;
+  --code-header-bg: #f4f4f5;
+  --code-border: #e4e4e7;
+  --code-text: #18181b;
+  --code-muted: #71717a;
+  --code-gutter: #a1a1aa;
+  --code-btn-hover: #e4e4e7;
+  --code-kw: #be123c;
+  --code-type: #1d4ed8;
+  --code-fn: #6d28d9;
+  --code-str: #0f766e;
+  --code-num: #b45309;
+  --code-comment: #71717a;
+  --code-op: #52525b;
+  --code-punct: #71717a;
+  --code-prop: #334155;
+  --code-var: #0369a1;
+  --code-tag: #be123c;
+  --code-cmd: #6d28d9;
+  --code-ref-accent: #e11d48;
+  --code-ref-hover-bg: rgba(225, 29, 72, 0.08);
+}
+
 .code-block-header {
   display: flex;
   align-items: center;
