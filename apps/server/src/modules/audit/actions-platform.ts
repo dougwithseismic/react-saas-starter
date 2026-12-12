@@ -671,4 +671,25 @@ export const platformAuditRules: AuditRule[] = [
     path: "/api/admin/health/refresh",
     action: "health.refreshed",
   },
+  // Scoped Admin API keys (PRD 172).
+  {
+    method: "POST",
+    path: "/api/admin/api-keys",
+    action: "admin_api_key.created",
+    target: { type: "admin_api_key", response: "id" },
+    routeDetails: true,
+  },
+  {
+    method: "DELETE",
+    path: "/api/admin/api-keys/{keyId}",
+    action: "admin_api_key.revoked",
+    target: { type: "admin_api_key", param: "keyId" },
+    routeDetails: true,
+  },
+  {
+    method: "POST",
+    path: "/api/admin/api-keys/revoke-all",
+    action: "admin_api_key.revoked_all",
+    routeDetails: true,
+  },
 ];

@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
   adminAgentToolListSchema,
   adminAgentToolSchema,
+  adminKeyHasScope,
   agentProposalDeclineSchema,
   agentProposalListSchema,
   agentProposalQuerySchema,
@@ -29,6 +30,9 @@ import {
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
 import { rateLimit } from "../../middleware/rate-limit.js";
+import { isIpAllowed } from "../admin-api/ip-cidr.js";
+import { syntheticAdminSession } from "../admin-api/middleware.js";
+import { type AdminApiKeys, isAdminApiKeyToken } from "../admin-api/service.js";
 import {
   type Auth,
   personalTokenHeaders,
@@ -67,6 +71,7 @@ export function agentToolRoutes(
   agentTools: AgentTools,
   env: Pick<Environment, "APP_ORIGIN">,
   limits: { limit: number; windowMs: number } = requestLimit,
+  adminApiKeys?: AdminApiKeys,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -145,11 +150,91 @@ export function agentToolRoutes(
         403,
       );
     const token = bearer(c);
-    const who = token
-      ? token.startsWith(personalTokenPrefix)
-        ? await tokenCaller(c, token)
-        : null
-      : await caller(c);
+    let who: AgentCaller | null = null;
+    if (token && isAdminApiKeyToken(token)) {
+      const clientIp = c.req.header(CLIENT_IP_HEADER) ?? null;
+      const key = adminApiKeys
+        ? await adminApiKeys.authenticate(token, clientIp)
+        : null;
+      if (!key) {
+        c.header(
+          "WWW-Authenticate",
+          'Bearer error="invalid_token", error_description="Admin API key is invalid, expired, or revoked"',
+        );
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: rpcErrors.invalidRequest,
+              message:
+                "That admin API key doesn't work. It may be wrong, expired, or revoked.",
+            },
+          },
+          401,
+        );
+      }
+      if (!isIpAllowed(clientIp, key.allowedIps)) {
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: rpcErrors.invalidRequest,
+              message:
+                "This admin API key is restricted to specific IP addresses and cannot be used from your IP.",
+            },
+          },
+          403,
+        );
+      }
+      if (!adminKeyHasScope(key.scopes, "mcp:invoke")) {
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: {
+              code: rpcErrors.invalidRequest,
+              message:
+                'This admin API key lacks the required "mcp:invoke" scope for POST /api/mcp.',
+            },
+          },
+          403,
+        );
+      }
+      const rate = adminApiKeys?.takeRateLimit(key);
+      if (rate) {
+        c.header("X-RateLimit-Limit", String(rate.limit));
+        c.header("X-RateLimit-Remaining", String(rate.remaining));
+        c.header("X-RateLimit-Reset", String(rate.resetAtSeconds));
+        if (!rate.allowed) {
+          c.header("Retry-After", String(rate.retryAfterSeconds));
+          return c.json(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: rpcErrors.rateLimited,
+                message: `Admin API key rate limit (${rate.limit}/min) exceeded. Retry in ${rate.retryAfterSeconds}s.`,
+              },
+            },
+            429,
+          );
+        }
+      }
+      who = {
+        session: syntheticAdminSession(key),
+        headers: c.req.raw.headers,
+        ip: clientIp ?? "unknown",
+        adminApiKey: key,
+      };
+    } else {
+      who = token
+        ? token.startsWith(personalTokenPrefix)
+          ? await tokenCaller(c, token)
+          : null
+        : await caller(c);
+    }
     if (!who) {
       c.header(
         "WWW-Authenticate",

@@ -38,6 +38,7 @@ import { addressBlock, CLIENT_IP_HEADER } from "../../lib/client-ip.js";
 import type { AuditAlso, Session } from "../../lib/context.js";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
+import { adminKeyCanUseTool } from "../admin-api/scopes.js";
 import {
   type CallRecord,
   createMcpAnalytics,
@@ -308,6 +309,10 @@ export function createAgentTools(
         (tool) =>
           canUse(audience, tool.audience) &&
           !(readOnly && !viewersMay(tool)) &&
+          !(
+            caller.adminApiKey &&
+            !adminKeyCanUseTool(caller.adminApiKey.scopes, tool).ok
+          ) &&
           isEnabled(tool, rows.get(tool.name)),
       )
       .map((tool) => ({
@@ -673,6 +678,18 @@ export function createAgentTools(
         .where(eq(settings.name, tool.name))
         .limit(1);
       if (!isEnabled(tool, row)) return finish(missing);
+      if (caller.adminApiKey) {
+        const scopeCheck = adminKeyCanUseTool(caller.adminApiKey.scopes, tool);
+        if (!scopeCheck.ok) {
+          return finish(
+            failure(
+              "FORBIDDEN",
+              `This admin API key lacks the required "${scopeCheck.missing}" scope for ${tool.name}`,
+              403,
+            ),
+          );
+        }
+      }
       const admitted = admit(tool, caller.session, taken.input);
       if (!admitted.ok) return finish(admitted);
       const toolWait =

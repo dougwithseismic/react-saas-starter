@@ -117,6 +117,9 @@ export function requirePasskeyStepUp(
 ) {
   return createMiddleware<AppEnv>(async (c, next) => {
     if (env.ADMIN_PASSKEY_STEP_UP === "off") return next();
+    // Scoped Admin API keys (PRD 172) enforce domain + destructive scopes and
+    // IP allowlists instead of an interactive browser passkey prompt.
+    if (c.get("adminApiKey")) return next();
     if (!needsStepUp(c.req.method, c.req.path)) return next();
     const refusal = await stepUpRefusal(
       c,
@@ -140,6 +143,7 @@ const blockedWhileImpersonating = [
   /^\/api\/auth\/(link-social|unlink-account)$/,
   // Access tokens sign in as the person and would outlive the impersonation.
   /^\/api\/auth\/api-key\/(create|update|delete)$/,
+  /^\/api\/admin\/api-keys(\/|$)/,
   /^\/api\/auth\/revoke-(session|sessions|other-sessions)$/,
   /^\/api\/auth\/organization\/delete$/,
   /^\/api\/organizations\/[^/]+\/billing\//,

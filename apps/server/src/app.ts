@@ -43,6 +43,11 @@ import {
   readOnlySessions,
 } from "./middleware/read-only.js";
 import { requestLog } from "./middleware/request-log.js";
+import { adminApiKeyAuth } from "./modules/admin-api/middleware.js";
+import {
+  type AdminApiKeys,
+  createAdminApiKeys,
+} from "./modules/admin-api/service.js";
 import { adsFromEnv } from "./modules/ads/index.js";
 import type { Ads } from "./modules/ads/service.js";
 import {
@@ -285,6 +290,7 @@ export type AppOptions = {
   flags?: Flags;
   orgApiKeys?: OrgApiKeys;
   orgWebhooks?: OrgWebhooks;
+  adminApiKeys?: AdminApiKeys;
   notifications?: Notifications;
   health?: HealthService;
   credits?: Credits;
@@ -474,6 +480,12 @@ function buildApp(
       onEvent: (organizationId, event, data) => {
         void orgWebhooks.dispatch(organizationId, event, data);
       },
+    });
+  const adminApiKeys =
+    options.adminApiKeys ??
+    createAdminApiKeys(db, {
+      production: env.NODE_ENV === "production",
+      logger,
     });
   // Forms (PRD 73). Submissions are stored events for experiment goals.
   const forms =
@@ -742,6 +754,11 @@ function buildApp(
   app.use("/api/auth/list-sessions", readOnlySessions(auth));
   app.use("/api/auth/organization/*", readOnlyAuthReads(auth));
   app.use("/api/auth/admin/*", readOnlyAuthReads(auth));
+  // Scoped Admin API key dual-auth (PRD 172): authenticates Bearer
+  // `adm_live_` / `adm_test_` tokens on `/api/admin/*` with IP CIDR, rate
+  // limit, and domain/destructive scope enforcement before admin guards and
+  // audit middleware run.
+  app.use("/api/admin/*", adminApiKeyAuth(adminApiKeys));
   // A content editor (PRD 83, part B) opens only the admin routes listed
   // in middleware/content-editor.ts; every other one is refused here.
   app.use("/api/*", contentEditorGuard(auth));
@@ -1193,6 +1210,7 @@ function buildApp(
       orgApiKeys,
       health,
       credits,
+      adminApiKeys,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1347,6 +1365,13 @@ function buildApp(
         "AFFILIATES_READ_TOKEN, for reading affiliate reports from a script or an agent",
     },
   );
+  app.openAPIRegistry.registerComponent("securitySchemes", "adminApiKey", {
+    type: "http",
+    scheme: "bearer",
+    bearerFormat: "adm_live_...",
+    description:
+      "Scoped Admin API key (adm_live_... / adm_test_...) created in Admin → Developers → API Keys. Supports fine-grained domain scopes, optional IP CIDR allowlists, per-key rate limits, and scoped Admin MCP access.",
+  });
   registerDocumentation(app, auth);
   // Public pages as HTML, and the files crawlers read (PRD 33). Last, so
   // every API route matches first.

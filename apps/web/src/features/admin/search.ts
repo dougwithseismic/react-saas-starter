@@ -313,6 +313,7 @@ export const developerTabs = [
   "delivery",
   "guards",
   "extensions",
+  "api-keys",
 ] as const;
 export type DeveloperTab = (typeof developerTabs)[number];
 

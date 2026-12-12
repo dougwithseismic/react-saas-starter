@@ -1,6 +1,7 @@
 import {
   type AnalyticsWindow,
   type AutomationRecipe,
+  adminApiKeyListSchema,
   adminLiveSchema,
   adminOrganisationListSchema,
   adminOverviewSchema,
@@ -215,6 +216,12 @@ export const workersOptions = queryOptions({
   queryFn: ({ signal }) =>
     api("/api/admin/developers/workers", backgroundWorkerListSchema, signal),
   refetchInterval: 15_000,
+});
+
+export const adminApiKeysOptions = queryOptions({
+  queryKey: [...adminKey, "developers", "api-keys"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/api-keys", adminApiKeyListSchema, signal),
 });
 
 export const developersOptions = queryOptions({

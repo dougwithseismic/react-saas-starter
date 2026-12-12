@@ -1,5 +1,6 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
 import type { AppEnv } from "../lib/context.js";
+import { adminApiKeyRoutes } from "../modules/admin-api/routes.js";
 import { agentJobRoutes } from "../modules/agent-jobs/routes.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { annotationRoutes } from "../modules/annotations/routes.js";
@@ -34,9 +35,11 @@ export const mountDeveloperRoutes: RouteRegistrar<ResolvedApiContext> = (
     ship,
     agentJobs,
     agentTools,
+    adminApiKeys,
   } = ctx;
 
   app
+    .route("/api", adminApiKeyRoutes(auth, adminApiKeys, env.MCP_URL))
     .route("/api", designRoutes(auth, design))
     .route(
       "/api",
@@ -50,6 +53,9 @@ export const mountDeveloperRoutes: RouteRegistrar<ResolvedApiContext> = (
     .route("/api", videoRoutes(auth, videos, env))
     .route("/api", shipRoutes(auth, ship))
     .route("/api", agentJobRoutes(auth, agentJobs))
-    .route("/api", agentToolRoutes(auth, agentTools, env))
+    .route(
+      "/api",
+      agentToolRoutes(auth, agentTools, env, undefined, adminApiKeys),
+    )
     .route("/", healthRoutes(db));
 };

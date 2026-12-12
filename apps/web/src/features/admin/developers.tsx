@@ -20,6 +20,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
+import { AdminApiKeysSection } from "./developers-api-keys";
 import { BlocksCard } from "./developers-blocks";
 import { DeliveryLogCard, EventDetail } from "./developers-delivery";
 import { GuardsCard } from "./developers-guards";
@@ -27,7 +28,12 @@ import { HooksCard, RunDetail, RunsCard } from "./developers-hooks";
 import { JobsSection } from "./developers-jobs";
 import { ToolsCard } from "./developers-tools";
 import { WorkersSection } from "./developers-workers";
-import { developersOptions, jobsOptions, workersOptions } from "./queries";
+import {
+  adminApiKeysOptions,
+  developersOptions,
+  jobsOptions,
+  workersOptions,
+} from "./queries";
 import type { DeveloperTab } from "./search";
 
 function resolveTab(search: {
@@ -47,6 +53,7 @@ export default function AdminDevelopersPage() {
   const overview = useQuery(developersOptions);
   const jobs = useQuery(jobsOptions);
   const workers = useQuery(workersOptions);
+  const adminKeys = useQuery(adminApiKeysOptions);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const search = useSearch({ from: "/admin/developers" });
@@ -66,6 +73,9 @@ export default function AdminDevelopersPage() {
     : null;
   const extensionCount = overview.data
     ? overview.data.tools.length + overview.data.blocks.length
+    : null;
+  const activeKeyCount = adminKeys.data
+    ? adminKeys.data.keys.filter((k) => k.status === "active").length
     : null;
 
   return (
@@ -124,6 +134,12 @@ export default function AdminDevelopersPage() {
                   <Badge variant="neutral">{extensionCount}</Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="api-keys" className="gap-1.5">
+                API Keys
+                {activeKeyCount !== null && activeKeyCount > 0 && (
+                  <Badge variant="neutral">{activeKeyCount}</Badge>
+                )}
+              </TabsTrigger>
             </TabsList>
 
             <div className="mt-4 grid gap-5">
@@ -144,6 +160,9 @@ export default function AdminDevelopersPage() {
                   <ToolsCard tools={overview.data.tools} />
                   <BlocksCard blocks={overview.data.blocks} />
                 </>
+              )}
+              {tab === "api-keys" && (
+                <AdminApiKeysSection readOnly={readOnly} />
               )}
             </div>
           </Tabs>
