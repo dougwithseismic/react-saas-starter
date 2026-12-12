@@ -27,6 +27,7 @@ import {
 export const customerApiV1Prefix = "/api/v1";
 export const customerApiV1DocsPath = "/docs/api-v1";
 export const customerApiV1OpenApiPath = "/api/v1/openapi.json";
+export const customerApiV1McpPath = "/api/v1/mcp";
 
 export const v1CursorQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -273,3 +274,196 @@ export const v1WebhookDeliveriesResponseSchema = z.object({
 export type V1WebhookDeliveriesResponse = z.infer<
   typeof v1WebhookDeliveriesResponseSchema
 >;
+
+// ---------------------------------------------------------------------------
+// Customer & Organisation MCP Server tool catalog (PRD 174)
+// ---------------------------------------------------------------------------
+
+export const customerMcpToolNames = [
+  "get_workspace_overview",
+  "list_workspace_members",
+  "get_billing_status",
+  "get_credit_balance",
+  "list_credit_ledger",
+  "spend_credits",
+  "evaluate_feature_flags",
+  "check_feature_flag",
+  "list_roadmap_items",
+  "submit_roadmap_item",
+  "vote_roadmap_item",
+  "list_store_products",
+  "list_courses",
+  "list_upcoming_events",
+  "list_booking_types",
+  "list_webhooks",
+  "create_webhook",
+  "list_webhook_deliveries",
+] as const;
+export const customerMcpToolNameSchema = z.enum(customerMcpToolNames);
+export type CustomerMcpToolName = z.infer<typeof customerMcpToolNameSchema>;
+
+export const customerMcpToolCatalogEntrySchema = z.object({
+  name: customerMcpToolNameSchema,
+  title: z.string(),
+  description: z.string(),
+  requiredScope: orgApiKeyScopeSchema,
+  readOnly: z.boolean(),
+});
+export type CustomerMcpToolCatalogEntry = z.infer<
+  typeof customerMcpToolCatalogEntrySchema
+>;
+
+export const v1McpToolsResponseSchema = z.object({
+  endpoint: z.string(),
+  tools: z.array(customerMcpToolCatalogEntrySchema),
+});
+export type V1McpToolsResponse = z.infer<typeof v1McpToolsResponseSchema>;
+
+/**
+ * Canonical catalog of all 18 built-in Customer & Organisation MCP tools
+ * exposed by `POST /api/v1/mcp` (PRD 174). Shared between the server registry
+ * and the self-serve `/organisation/api` UI so strings never diverge.
+ */
+export const customerMcpToolCatalog: readonly CustomerMcpToolCatalogEntry[] = [
+  {
+    name: "get_workspace_overview",
+    title: "Workspace overview",
+    description:
+      "Read this organisation's profile, active plan, seat summary, and the caller's API key scopes.",
+    requiredScope: "org:read",
+    readOnly: true,
+  },
+  {
+    name: "list_workspace_members",
+    title: "List workspace members",
+    description:
+      "List members and their roles in this organisation with cursor pagination.",
+    requiredScope: "members:read",
+    readOnly: true,
+  },
+  {
+    name: "get_billing_status",
+    title: "Billing status",
+    description:
+      "Inspect subscription state, plan limits, entitlements, seats, and metered usage for this organisation.",
+    requiredScope: "billing:read",
+    readOnly: true,
+  },
+  {
+    name: "get_credit_balance",
+    title: "Credit balance",
+    description:
+      "Check the organisation's current credit balance, monthly allowance, and low-balance threshold.",
+    requiredScope: "credits:read",
+    readOnly: true,
+  },
+  {
+    name: "list_credit_ledger",
+    title: "Credit ledger",
+    description:
+      "List recent credit grants, top-ups, and debits for this organisation (newest first).",
+    requiredScope: "credits:read",
+    readOnly: true,
+  },
+  {
+    name: "spend_credits",
+    title: "Spend credits",
+    description:
+      "Atomically deduct credits from this organisation's wallet with optional idempotency key deduplication.",
+    requiredScope: "credits:write",
+    readOnly: false,
+  },
+  {
+    name: "evaluate_feature_flags",
+    title: "Evaluate feature flags",
+    description:
+      "Evaluate all runtime feature flags for this organisation and its active plan.",
+    requiredScope: "flags:read",
+    readOnly: true,
+  },
+  {
+    name: "check_feature_flag",
+    title: "Check feature flag",
+    description:
+      "Evaluate a single runtime feature flag by key for this organisation.",
+    requiredScope: "flags:read",
+    readOnly: true,
+  },
+  {
+    name: "list_roadmap_items",
+    title: "List roadmap items",
+    description:
+      "Browse public roadmap feature requests, statuses, and vote counts.",
+    requiredScope: "roadmap:read",
+    readOnly: true,
+  },
+  {
+    name: "submit_roadmap_item",
+    title: "Submit roadmap item",
+    description:
+      "Submit a new public roadmap feature request attributed to this organisation.",
+    requiredScope: "roadmap:write",
+    readOnly: false,
+  },
+  {
+    name: "vote_roadmap_item",
+    title: "Vote on roadmap item",
+    description:
+      "Toggle or cast a vote on a public roadmap item on behalf of this organisation.",
+    requiredScope: "roadmap:write",
+    readOnly: false,
+  },
+  {
+    name: "list_store_products",
+    title: "List store products",
+    description:
+      "List published store products, prices, tags, and currency with cursor pagination.",
+    requiredScope: "catalog:read",
+    readOnly: true,
+  },
+  {
+    name: "list_courses",
+    title: "List courses",
+    description: "List published courses with cursor pagination.",
+    requiredScope: "catalog:read",
+    readOnly: true,
+  },
+  {
+    name: "list_upcoming_events",
+    title: "List upcoming events",
+    description: "List published upcoming public events ordered by start time.",
+    requiredScope: "catalog:read",
+    readOnly: true,
+  },
+  {
+    name: "list_booking_types",
+    title: "List booking types",
+    description: "List active bookable session types, durations, and prices.",
+    requiredScope: "catalog:read",
+    readOnly: true,
+  },
+  {
+    name: "list_webhooks",
+    title: "List webhooks",
+    description:
+      "List configured organisation webhook endpoints (signing secrets are never returned).",
+    requiredScope: "webhooks:read",
+    readOnly: true,
+  },
+  {
+    name: "create_webhook",
+    title: "Create webhook",
+    description:
+      "Create an SSRF-validated outbound webhook endpoint for this organisation.",
+    requiredScope: "webhooks:write",
+    readOnly: false,
+  },
+  {
+    name: "list_webhook_deliveries",
+    title: "List webhook deliveries",
+    description:
+      "Inspect recent webhook delivery attempts for a specific endpoint owned by this organisation.",
+    requiredScope: "webhooks:read",
+    readOnly: true,
+  },
+] as const;

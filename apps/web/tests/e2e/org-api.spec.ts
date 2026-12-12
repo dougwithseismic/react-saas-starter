@@ -348,4 +348,25 @@ test("an entitled owner creates and revokes API keys, manages webhooks, sends a 
   await expect(failedRow).toContainText("Failed");
   await failedRow.getByRole("button", { name: "Retry" }).click();
   await expect(failedRow).toContainText("Delivered");
+
+  // 3. Verify self-serve Customer MCP Agent Access card, tabs, and searchable tool DataTable (PRD 174).
+  await expect(
+    page.getByRole("heading", { name: "MCP Agent Access" }),
+  ).toBeVisible();
+  await expect(page.getByText(/\/api\/v1\/mcp/).first()).toBeVisible();
+
+  // Claude Code snippet shown by default; Cursor and HTTP JSON-RPC tabs switch cleanly.
+  await expect(
+    page.getByText(/claude mcp add --transport http workspace/),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: "Cursor" }).click();
+  await expect(page.getByText(/"mcpServers"/)).toBeVisible();
+  await page.getByRole("tab", { name: "HTTP JSON-RPC" }).click();
+  await expect(page.getByText(/"method":"tools\/list"/)).toBeVisible();
+
+  // Searchable Customer MCP tools DataTable filters all 18 tools.
+  const mcpSearch = page.getByLabel("Search Customer MCP tools");
+  await mcpSearch.fill("spend_credits");
+  await expect(page.getByText("spend_credits")).toBeVisible();
+  await expect(page.getByText("credits:write")).toBeVisible();
 });

@@ -10,6 +10,7 @@ import { Link } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { useOrganisation } from "../organisations/context";
 import { ApiKeysPanel, CustomerApiQuickstartCard } from "./api-keys-panel";
+import { McpConnectPanel } from "./mcp-connect-panel";
 import { orgApiKeysOptions, orgWebhooksOptions } from "./queries";
 import { WebhooksPanel } from "./webhooks-panel";
 
@@ -56,6 +57,7 @@ export default function OrganisationApiPage() {
           <ul className="grid list-disc gap-1 pl-5 text-[13px] text-foreground sm:grid-cols-2">
             <li>Fine-grained scoped Bearer API keys &amp; IP allowlists</li>
             <li>Public Customer REST API v1 (/api/v1/*) &amp; /api/app/*</li>
+            <li>Workspace MCP Server (/api/v1/mcp) for AI agents</li>
             <li>Per-key rate limits &amp; metered API call allowances</li>
             <li>Signed HTTPS webhooks with automatic retries</li>
           </ul>
@@ -86,6 +88,8 @@ export default function OrganisationApiPage() {
           canManage={canManage}
         />
       )}
+
+      {entitled && <McpConnectPanel />}
     </div>
   );
 }
