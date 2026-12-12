@@ -2,6 +2,11 @@
 
 ## 2026-12-12
 
+### Unified DataTables across Admin Analytics & all reporting suites (PRD 171, part C) · Improved
+- Replaced all 25 legacy `<Table>` instances across **Admin → Analytics** (Traffic, Revenue, Content, Events, Ads, Links, Newsletter, Store, Speed, Videos), **Admin → Live**, **Admin → Support → Reports**, **Overlay Results**, and **Admin → Agents → Analytics** with `@repo/ui`'s sortable, searchable `DataTable` (`dense`, 10 rows/page default, `hideFooterWhenSinglePage`, right-aligned `tabular-nums` metrics, and consistent bordered framing).
+- Added live search and category filtering to large report tables (pages, registered events, live visitors, products, videos, short links, posts, campaigns, and MCP tools/clients/sessions) while preserving all existing charts, period windows, CSV exports, sample notices, row navigation, and "Say hi" chat actions.
+- Replaced the raw HTML `<select>` harness filter in **Admin → Agents → Analytics** with `@repo/ui` `Select`.
+
 ### Unified DataTables across People, Billing, Audit, Emails & Integrations (PRD 171, part B) · Improved
 - Upgraded **Admin → Users**, **Admin → Organisations**, **Admin → Subscriptions** (main tab + Retention KPI cards), **Admin → Audit**, and **Admin → Gifts** from legacy flat `<Table>` + custom pagers to `@repo/ui`'s server-paginated `DataTable` with integrated URL-backed search, sortable columns, animated loading skeletons, and consistent `KpiGrid`/`KpiCard` styling.
 - Upgraded **Admin → Emails** list view to `DataTable` (preserving collapsible stream sections, grid view, and row actions) and replaced the native `<select>` in `CampaignSegmentField` with `@repo/ui` `Select`.

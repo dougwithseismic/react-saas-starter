@@ -20,21 +20,17 @@ import {
 } from "@repo/contracts";
 import {
   Badge,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { experimentSpeedOptions, speedOptions } from "../analytics/queries";
 import { count } from "../experiments/queries";
-import { EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 
 const bandCopy = {
   good: { label: "Good", variant: "success" },
@@ -81,7 +77,7 @@ function Section({
         <h2 className="font-[550] text-foreground">{title}</h2>
         {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
       </div>
-      {children}
+      <div className="px-5 pb-5">{children}</div>
     </section>
   );
 }
@@ -101,54 +97,59 @@ function SiteTiles({ data }: { data: SpeedSummary }) {
   );
 }
 
+type SpeedPageRow = SpeedSummary["pages"][number];
+type VariantSpeedRow = ExperimentSpeed["variants"][number];
+
+const speedPageCol = createDataTableColumnHelper<SpeedPageRow>();
+const variantCol = createDataTableColumnHelper<VariantSpeedRow>();
+
+const speedPageColumns = [
+  speedPageCol.accessor("path", {
+    header: "Page",
+    cell: (info) => (
+      <span className="font-mono text-[11px] text-foreground">
+        {info.getValue()}
+      </span>
+    ),
+  }),
+  ...vitalMetrics.map((metric) =>
+    speedPageCol.accessor((row) => row.metrics[metric].p75 ?? -1, {
+      id: metric,
+      header: metric,
+      cell: ({ row }) => (
+        <VitalValue metric={metric} stat={row.original.metrics[metric]} />
+      ),
+    }),
+  ),
+  speedPageCol.accessor(
+    (row) => Math.max(...vitalMetrics.map((m) => row.metrics[m].samples)),
+    {
+      id: "samples",
+      header: "Samples",
+      cell: (info) => (
+        <span className="block text-right tabular-nums">
+          {count(info.getValue())}
+        </span>
+      ),
+    },
+  ),
+];
+
 function Pages({ data }: { data: SpeedSummary }) {
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Page</TableHead>
-          {vitalMetrics.map((metric) => (
-            <TableHead
-              key={metric}
-              className={
-                metric === "INP" || metric === "TTFB" ? "max-md:hidden" : ""
-              }
-            >
-              {metric}
-            </TableHead>
-          ))}
-          <TableHead className="text-right">Samples</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.pages.length === 0 && (
-          <EmptyRow columns={6}>
-            No samples in this window yet. One visit in{" "}
-            {Math.round(1 / vitalsLimits.sampleRate)} reports.
-          </EmptyRow>
-        )}
-        {data.pages.map((page) => (
-          <TableRow key={page.path}>
-            <TableCell className="font-mono text-[11px]">{page.path}</TableCell>
-            {vitalMetrics.map((metric) => (
-              <TableCell
-                key={metric}
-                className={
-                  metric === "INP" || metric === "TTFB" ? "max-md:hidden" : ""
-                }
-              >
-                <VitalValue metric={metric} stat={page.metrics[metric]} />
-              </TableCell>
-            ))}
-            <TableCell className="text-right tabular-nums">
-              {count(
-                Math.max(...vitalMetrics.map((m) => page.metrics[m].samples)),
-              )}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={data.pages}
+      columns={speedPageColumns}
+      getRowId={(row) => row.path}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Pages speed"
+      searchPlaceholder="Search pages…"
+      searchLabel="Search pages"
+      globalFilterFn={(row, query) => row.path.toLowerCase().includes(query)}
+      emptyState={`No samples in this window yet. One visit in ${Math.round(1 / vitalsLimits.sampleRate)} reports.`}
+    />
   );
 }
 
@@ -168,39 +169,61 @@ export function verdictCopy(
 
 function VariantTable({ experiment }: { experiment: ExperimentSpeed }) {
   const control = experiment.variants[0];
+  const columns = useMemo(
+    () => [
+      variantCol.accessor("name", {
+        header: "Variant",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      variantCol.accessor((row) => row.lcp.p75 ?? -1, {
+        id: "lcp",
+        header: "p75 LCP",
+        cell: ({ row }) => <VitalValue metric="LCP" stat={row.original.lcp} />,
+      }),
+      variantCol.accessor((row) => row.cls.p75 ?? -1, {
+        id: "cls",
+        header: "p75 CLS",
+        cell: ({ row }) => <VitalValue metric="CLS" stat={row.original.cls} />,
+      }),
+      variantCol.accessor((row) => row.lcp.samples, {
+        id: "samples",
+        header: "Samples",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      variantCol.accessor((row) => verdictCopy(row, control), {
+        id: "verdict",
+        header: "Against the control",
+        cell: ({ row }) => (
+          <span
+            className={
+              row.original.verdict === "slower"
+                ? "text-destructive"
+                : "text-(--fr-text-muted)"
+            }
+          >
+            {verdictCopy(row.original, control)}
+          </span>
+        ),
+      }),
+    ],
+    [control],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Variant</TableHead>
-          <TableHead>p75 LCP</TableHead>
-          <TableHead>p75 CLS</TableHead>
-          <TableHead className="text-right">Samples</TableHead>
-          <TableHead className="max-md:hidden">Against the control</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {experiment.variants.map((variant) => (
-          <TableRow key={variant.variantId}>
-            <TableCell>{variant.name}</TableCell>
-            <TableCell>
-              <VitalValue metric="LCP" stat={variant.lcp} />
-            </TableCell>
-            <TableCell>
-              <VitalValue metric="CLS" stat={variant.cls} />
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(variant.lcp.samples)}
-            </TableCell>
-            <TableCell
-              className={`max-md:hidden ${variant.verdict === "slower" ? "text-destructive" : "text-(--fr-text-muted)"}`}
-            >
-              {verdictCopy(variant, control)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={experiment.variants}
+      columns={columns}
+      getRowId={(row) => row.variantId}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel={experiment.name}
+    />
   );
 }
 
@@ -267,18 +290,20 @@ export function SpeedView({
             hint="p75 per variant, so a heavy variant can't win on conversions alone"
           >
             {data.experiments.length === 0 ? (
-              <p className="px-5 pb-5 text-(--fr-text-muted)">
+              <p className="text-(--fr-text-muted)">
                 No test variants were sampled in this window.
               </p>
             ) : (
-              data.experiments.map((experiment) => (
-                <div key={experiment.experimentId} className="pb-2.5">
-                  <h3 className="px-5 pt-2.5 pb-1 text-foreground">
-                    {experiment.name}
-                  </h3>
-                  <VariantTable experiment={experiment} />
-                </div>
-              ))
+              <div className="grid gap-4">
+                {data.experiments.map((experiment) => (
+                  <div key={experiment.experimentId} className="grid gap-1.5">
+                    <h3 className="font-[550] text-foreground">
+                      {experiment.name}
+                    </h3>
+                    <VariantTable experiment={experiment} />
+                  </div>
+                ))}
+              </div>
             )}
           </Section>
         </>

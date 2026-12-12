@@ -17,25 +17,21 @@ import {
 import {
   Alert,
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
   ShareBar,
   Sparkline,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { revenueOptions } from "../analytics/queries";
 import { sessionOptions } from "../auth/queries";
 import { count, percent, plural, shortDay } from "../experiments/queries";
-import { EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 
 const all = "all";
 
@@ -91,7 +87,7 @@ function Section({
         <h2 className="font-[550] text-foreground">{title}</h2>
         {hint && <span className="text-(--fr-text-muted)">{hint}</span>}
       </div>
-      {children}
+      <div className="px-5 pb-5">{children}</div>
     </section>
   );
 }
@@ -208,55 +204,119 @@ function Trend({ data }: { data: RevenueReport }) {
 const planName = (data: RevenueReport, plan: string | null) =>
   data.plans.find((each) => each.plan === plan)?.name ?? plan ?? "—";
 
+type SeriesRow = RevenueReport["series"][number];
+type PlanRow = RevenueReport["plans"][number];
+type PaidRow = {
+  id: string;
+  label: string;
+  partial: boolean;
+  isTotal: boolean;
+  plans: number;
+  store: number;
+  courses: number;
+  gifts: number;
+  total: number;
+  newsletter: number;
+};
+type CancellationRow = RevenueReport["cancellations"]["reasons"][number];
+type ChangeRow = RevenueReport["changes"][number] & { id: string };
+
+const monthCol = createDataTableColumnHelper<SeriesRow>();
+const planCol = createDataTableColumnHelper<PlanRow>();
+const paidCol = createDataTableColumnHelper<PaidRow>();
+const cancelCol = createDataTableColumnHelper<CancellationRow>();
+const changeCol = createDataTableColumnHelper<ChangeRow>();
+
 function Months({ data }: { data: RevenueReport }) {
   const { currency } = data;
-  const moved = (amount: number, sign: "+" | "−", className = "") => (
-    <TableCell className={`text-right tabular-nums ${className}`}>
-      <Moved amount={amount} currency={currency} sign={sign} />
-    </TableCell>
+  const rows = useMemo(() => [...data.series].reverse(), [data.series]);
+  const columns = useMemo(
+    () => [
+      monthCol.accessor("month", {
+        header: "Month",
+        cell: ({ row }) => (
+          <span className="text-foreground">
+            {monthName(row.original.month)}
+            {row.original.partial && (
+              <span className="text-(--fr-text-muted)"> so far</span>
+            )}
+          </span>
+        ),
+      }),
+      monthCol.accessor("new", {
+        header: "New",
+        meta: { className: "max-sm:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="+" />
+          </span>
+        ),
+      }),
+      monthCol.accessor("reactivation", {
+        header: "Reactivated",
+        meta: { className: "max-md:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="+" />
+          </span>
+        ),
+      }),
+      monthCol.accessor("expansion", {
+        header: "Expansion",
+        meta: { className: "max-md:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="+" />
+          </span>
+        ),
+      }),
+      monthCol.accessor("contraction", {
+        header: "Contraction",
+        meta: { className: "max-md:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="−" />
+          </span>
+        ),
+      }),
+      monthCol.accessor("churn", {
+        header: "Churned",
+        meta: { className: "max-sm:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="−" />
+          </span>
+        ),
+      }),
+      monthCol.accessor("net", {
+        header: "Net",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {signedMoney(info.getValue(), currency)}
+          </span>
+        ),
+      }),
+      monthCol.accessor("mrr", {
+        header: "MRR",
+        cell: (info) => (
+          <span className="block text-right text-foreground tabular-nums">
+            {formatPrice(info.getValue(), currency)}
+          </span>
+        ),
+      }),
+    ],
+    [currency],
   );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Month</TableHead>
-          <TableHead className="text-right max-sm:hidden">New</TableHead>
-          <TableHead className="text-right max-lg:hidden">
-            Reactivated
-          </TableHead>
-          <TableHead className="text-right max-md:hidden">Expansion</TableHead>
-          <TableHead className="text-right max-md:hidden">
-            Contraction
-          </TableHead>
-          <TableHead className="text-right max-sm:hidden">Churned</TableHead>
-          <TableHead className="text-right">Net</TableHead>
-          <TableHead className="text-right">MRR</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {[...data.series].reverse().map((row) => (
-          <TableRow key={row.month}>
-            <TableCell className="text-foreground">
-              {monthName(row.month)}
-              {row.partial && (
-                <span className="text-(--fr-text-muted)"> so far</span>
-              )}
-            </TableCell>
-            {moved(row.new, "+", "max-sm:hidden")}
-            {moved(row.reactivation, "+", "max-lg:hidden")}
-            {moved(row.expansion, "+", "max-md:hidden")}
-            {moved(row.contraction, "−", "max-md:hidden")}
-            {moved(row.churn, "−", "max-sm:hidden")}
-            <TableCell className="text-right tabular-nums">
-              {signedMoney(row.net, currency)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums text-foreground">
-              {formatPrice(row.mrr, currency)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row) => row.month}
+      dense
+      pageSize={24}
+      hideFooterWhenSinglePage
+      ariaLabel="MRR by month"
+    />
   );
 }
 
@@ -269,180 +329,283 @@ function Plans({ data }: { data: RevenueReport }) {
     value: plan.mrr,
     index: index + 1,
   }));
+  const columns = useMemo(
+    () => [
+      planCol.accessor("name", {
+        header: "Plan",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      planCol.accessor("subscriptions", {
+        header: "Subscriptions",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      planCol.accessor("mrr", {
+        header: "MRR",
+        cell: (info) => (
+          <span className="block text-right text-foreground tabular-nums">
+            {formatPrice(info.getValue(), currency)}
+          </span>
+        ),
+      }),
+      planCol.accessor((row) => (total > 0 ? row.mrr / total : -1), {
+        id: "share",
+        header: "Share",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {total > 0 ? percent(row.original.mrr / total, 0) : "—"}
+          </span>
+        ),
+      }),
+      planCol.accessor((row) => row.new + row.reactivation, {
+        id: "new",
+        header: "New",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="+" />
+          </span>
+        ),
+      }),
+      planCol.accessor("expansion", {
+        header: "Expansion",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="+" />
+          </span>
+        ),
+      }),
+      planCol.accessor("contraction", {
+        header: "Contraction",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="−" />
+          </span>
+        ),
+      }),
+      planCol.accessor("churn", {
+        header: "Churned",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            <Moved amount={info.getValue()} currency={currency} sign="−" />
+          </span>
+        ),
+      }),
+    ],
+    [currency, total],
+  );
   return (
-    <>
+    <div className="grid gap-3">
       {total > 0 && data.plans.length > 1 && (
-        <div className="grid gap-2 px-5 pb-3">
+        <div className="grid gap-2">
           <ShareBar segments={segments} aria-hidden />
           <ChartLegend items={segments.filter((each) => each.value > 0)} />
         </div>
       )}
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Plan</TableHead>
-            <TableHead className="text-right max-sm:hidden">
-              Subscriptions
-            </TableHead>
-            <TableHead className="text-right">MRR</TableHead>
-            <TableHead className="text-right">Share</TableHead>
-            <TableHead className="text-right max-md:hidden">New</TableHead>
-            <TableHead className="text-right max-lg:hidden">
-              Expansion
-            </TableHead>
-            <TableHead className="text-right max-lg:hidden">
-              Contraction
-            </TableHead>
-            <TableHead className="text-right max-md:hidden">Churned</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {data.plans.length === 0 && (
-            <EmptyRow columns={8}>
-              No plan has had a paying subscription in {data.currency} yet.
-            </EmptyRow>
-          )}
-          {data.plans.map((plan) => (
-            <TableRow key={plan.plan}>
-              <TableCell className="text-foreground">{plan.name}</TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {count(plan.subscriptions)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums text-foreground">
-                {formatPrice(plan.mrr, currency)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {total > 0 ? percent(plan.mrr / total, 0) : "—"}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-md:hidden">
-                <Moved
-                  amount={plan.new + plan.reactivation}
-                  currency={currency}
-                  sign="+"
-                />
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-lg:hidden">
-                <Moved amount={plan.expansion} currency={currency} sign="+" />
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-lg:hidden">
-                <Moved amount={plan.contraction} currency={currency} sign="−" />
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-md:hidden">
-                <Moved amount={plan.churn} currency={currency} sign="−" />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </>
+      <DataTable
+        data={data.plans}
+        columns={columns}
+        getRowId={(row) => row.plan}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="MRR by plan"
+        emptyState={`No plan has had a paying subscription in ${data.currency} yet.`}
+      />
+    </div>
   );
 }
 
+const sumRevenue = (row: RevenueReport["totals"]["revenue"]) =>
+  row.plans + row.store + row.courses + row.gifts;
+
 function Paid({ data }: { data: RevenueReport }) {
   const { currency } = data;
-  const sum = (row: RevenueReport["totals"]["revenue"]) =>
-    row.plans + row.store + row.courses + row.gifts;
-  const cells = (row: RevenueReport["totals"]["revenue"], strong = false) => (
-    <>
-      <TableCell className="text-right tabular-nums max-sm:hidden">
-        {formatPrice(row.plans, currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-sm:hidden">
-        {formatPrice(row.store, currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-md:hidden">
-        {formatPrice(row.courses, currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums max-md:hidden">
-        {formatPrice(row.gifts, currency)}
-      </TableCell>
-      <TableCell
-        className={`text-right tabular-nums ${strong ? "font-[550] text-foreground" : "text-foreground"}`}
-      >
-        {formatPrice(sum(row), currency)}
-      </TableCell>
-      <TableCell className="text-right tabular-nums">
-        {formatPrice(row.newsletter, currency)}
-      </TableCell>
-    </>
+  const none = sumRevenue(data.totals.revenue) === 0;
+  const rows = useMemo<PaidRow[]>(() => {
+    if (none) return [];
+    const monthly: PaidRow[] = [...data.series].reverse().map((row) => ({
+      id: row.month,
+      label: monthName(row.month),
+      partial: row.partial,
+      isTotal: false,
+      plans: row.revenue.plans,
+      store: row.revenue.store,
+      courses: row.revenue.courses,
+      gifts: row.revenue.gifts,
+      total: sumRevenue(row.revenue),
+      newsletter: row.revenue.newsletter,
+    }));
+    monthly.push({
+      id: "total",
+      label: `${data.months} months`,
+      partial: false,
+      isTotal: true,
+      plans: data.totals.revenue.plans,
+      store: data.totals.revenue.store,
+      courses: data.totals.revenue.courses,
+      gifts: data.totals.revenue.gifts,
+      total: sumRevenue(data.totals.revenue),
+      newsletter: data.totals.revenue.newsletter,
+    });
+    return monthly;
+  }, [data.months, data.series, data.totals.revenue, none]);
+
+  const columns = useMemo(
+    () => [
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.id), {
+        id: "month",
+        header: "Month",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span
+            className={
+              row.original.isTotal
+                ? "font-[550] text-foreground"
+                : "text-foreground"
+            }
+          >
+            {row.original.label}
+            {row.original.partial && (
+              <span className="text-(--fr-text-muted)"> so far</span>
+            )}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.plans), {
+        id: "plans",
+        header: "Plans",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(row.original.plans, currency)}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.store), {
+        id: "store",
+        header: "Store",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(row.original.store, currency)}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.courses), {
+        id: "courses",
+        header: "Courses",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(row.original.courses, currency)}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.gifts), {
+        id: "gifts",
+        header: "Gifts",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(row.original.gifts, currency)}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.total), {
+        id: "total",
+        header: "Total",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span
+            className={`block text-right tabular-nums ${
+              row.original.isTotal
+                ? "font-[550] text-foreground"
+                : "text-foreground"
+            }`}
+          >
+            {formatPrice(row.original.total, currency)}
+          </span>
+        ),
+      }),
+      paidCol.accessor((row) => (row.isTotal ? undefined : row.newsletter), {
+        id: "newsletter",
+        header: "From the newsletter",
+        sortUndefined: "last",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(row.original.newsletter, currency)}
+          </span>
+        ),
+      }),
+    ],
+    [currency],
   );
-  const none = sum(data.totals.revenue) === 0;
+
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Month</TableHead>
-          <TableHead className="text-right max-sm:hidden">Plans</TableHead>
-          <TableHead className="text-right max-sm:hidden">Store</TableHead>
-          <TableHead className="text-right max-md:hidden">Courses</TableHead>
-          <TableHead className="text-right max-md:hidden">Gifts</TableHead>
-          <TableHead className="text-right">Total</TableHead>
-          <TableHead className="text-right">From the newsletter</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {none ? (
-          <EmptyRow columns={7}>
-            Nothing was paid in {currency} in these {data.months} months.
-          </EmptyRow>
-        ) : (
-          <>
-            {[...data.series].reverse().map((row) => (
-              <TableRow key={row.month}>
-                <TableCell className="text-foreground">
-                  {monthName(row.month)}
-                  {row.partial && (
-                    <span className="text-(--fr-text-muted)"> so far</span>
-                  )}
-                </TableCell>
-                {cells(row.revenue)}
-              </TableRow>
-            ))}
-            <TableRow className="hover:bg-transparent">
-              <TableCell className="font-[550] text-foreground">
-                {data.months} months
-              </TableCell>
-              {cells(data.totals.revenue, true)}
-            </TableRow>
-          </>
-        )}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      dense
+      pageSize={25}
+      hideFooterWhenSinglePage
+      ariaLabel="Paid, less refunds"
+      emptyState={`Nothing was paid in ${currency} in these ${data.months} months.`}
+    />
   );
 }
 
 function Cancellations({ data }: { data: RevenueReport }) {
   const { cancellations } = data;
+  const columns = useMemo(
+    () => [
+      cancelCol.accessor((row) => cancellationReasons[row.reason], {
+        id: "reason",
+        header: "Reason",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      cancelCol.accessor("count", {
+        header: "Cancellations",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      cancelCol.accessor(
+        (row) =>
+          cancellations.total > 0 ? row.count / cancellations.total : 0,
+        {
+          id: "share",
+          header: "Share",
+          cell: (info) => (
+            <span className="block text-right tabular-nums">
+              {cancellations.total > 0 ? percent(info.getValue(), 0) : "—"}
+            </span>
+          ),
+        },
+      ),
+    ],
+    [cancellations.total],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Reason</TableHead>
-          <TableHead className="w-32 text-right">Cancellations</TableHead>
-          <TableHead className="w-24 text-right">Share</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {cancellations.total === 0 && (
-          <EmptyRow columns={3}>
-            Nobody cancelled in these {data.months} months.
-          </EmptyRow>
-        )}
-        {cancellations.reasons.map((row) => (
-          <TableRow key={row.reason}>
-            <TableCell className="text-foreground">
-              {cancellationReasons[row.reason]}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(row.count)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {percent(row.count / cancellations.total, 0)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={cancellations.reasons}
+      columns={columns}
+      getRowId={(row) => row.reason}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Why subscribers cancelled"
+      emptyState={`Nobody cancelled in these ${data.months} months.`}
+    />
   );
 }
 
@@ -456,59 +619,103 @@ const moves: Record<MrrMovement, "+" | "−"> = {
 
 function Changes({ data, demo }: { data: RevenueReport; demo: boolean }) {
   const { currency } = data;
+  const rows = useMemo<ChangeRow[]>(
+    () =>
+      data.changes.map((row, index) => ({
+        ...row,
+        id: `${row.day}-${row.kind}-${index}`,
+      })),
+    [data.changes],
+  );
+  const columns = useMemo(
+    () => [
+      changeCol.accessor("day", {
+        header: "Day",
+        cell: (info) => (
+          <span className="whitespace-nowrap tabular-nums">
+            {shortDay(info.getValue())}
+          </span>
+        ),
+      }),
+      changeCol.accessor(
+        (row) => row.organization?.name ?? "A deleted workspace",
+        {
+          id: "customer",
+          header: "Customer",
+          cell: ({ row }) =>
+            row.original.organization ? (
+              <span className="text-foreground">
+                {row.original.organization.name}
+              </span>
+            ) : (
+              <span className="text-(--fr-text-muted)">
+                A deleted workspace
+              </span>
+            ),
+        },
+      ),
+      changeCol.accessor((row) => mrrMovementLabels[row.kind], {
+        id: "kind",
+        header: "Change",
+        cell: (info) => info.getValue(),
+      }),
+      changeCol.accessor((row) => (row.plan ? planName(data, row.plan) : "—"), {
+        id: "plan",
+        header: "Plan",
+        cell: (info) => info.getValue(),
+      }),
+      changeCol.accessor(
+        (row) => (moves[row.kind] === "+" ? row.amount : -row.amount),
+        {
+          id: "amount",
+          header: "MRR moved",
+          cell: ({ row }) => (
+            <span className="block text-right text-foreground tabular-nums">
+              {moves[row.original.kind]}
+              {formatPrice(row.original.amount, currency)}
+            </span>
+          ),
+        },
+      ),
+      changeCol.accessor("mrr", {
+        header: "Their MRR",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(info.getValue(), currency)}
+          </span>
+        ),
+      }),
+    ],
+    [currency, data],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead className="w-24">Day</TableHead>
-          <TableHead>Customer</TableHead>
-          <TableHead>Change</TableHead>
-          <TableHead className="max-sm:hidden">Plan</TableHead>
-          <TableHead className="text-right">MRR moved</TableHead>
-          <TableHead className="text-right max-md:hidden">Their MRR</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.changes.length === 0 && (
-          <EmptyRow columns={6}>
-            {demo
-              ? "Each customer's changes are hidden in the demo: the totals and charts above count them."
-              : `No subscription started, changed or ended in these ${data.months} months.`}
-          </EmptyRow>
-        )}
-        {data.changes.map((row, index) => (
-          <TableRow
-            // Two movements can share a day, a kind and an amount.
-            // biome-ignore lint/suspicious/noArrayIndexKey: the list never reorders in place.
-            key={`${row.day}-${row.kind}-${index}`}
-          >
-            <TableCell className="whitespace-nowrap">
-              {shortDay(row.day)}
-            </TableCell>
-            <TableCell className="max-w-0 truncate max-sm:whitespace-normal">
-              {row.organization ? (
-                <span className="text-foreground">{row.organization.name}</span>
-              ) : (
-                <span className="text-(--fr-text-muted)">
-                  A deleted workspace
-                </span>
-              )}
-            </TableCell>
-            <TableCell>{mrrMovementLabels[row.kind]}</TableCell>
-            <TableCell className="max-sm:hidden">
-              {row.plan ? planName(data, row.plan) : "—"}
-            </TableCell>
-            <TableCell className="text-right tabular-nums text-foreground">
-              {moves[row.kind]}
-              {formatPrice(row.amount, currency)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums max-md:hidden">
-              {formatPrice(row.mrr, currency)}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <DataTable
+      data={rows}
+      columns={columns}
+      getRowId={(row) => row.id}
+      dense
+      pageSize={10}
+      hideFooterWhenSinglePage
+      ariaLabel="Latest changes"
+      searchPlaceholder={
+        rows.length > 0 ? "Search customer, plan or change…" : undefined
+      }
+      searchLabel="Search latest changes"
+      globalFilterFn={(row, query) =>
+        (row.organization?.name ?? "A deleted workspace")
+          .toLowerCase()
+          .includes(query) ||
+        mrrMovementLabels[row.kind].toLowerCase().includes(query) ||
+        (row.plan
+          ? planName(data, row.plan).toLowerCase().includes(query)
+          : false)
+      }
+      emptyState={
+        demo
+          ? "Each customer's changes are hidden in the demo: the totals and charts above count them."
+          : `No subscription started, changed or ended in these ${data.months} months.`
+      }
+    />
   );
 }
 

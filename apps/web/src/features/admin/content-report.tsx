@@ -12,23 +12,18 @@ import type {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { type ContentSort, contentOptions } from "../analytics/queries";
 import { formatDate } from "../billing/copy";
 import { count, percent } from "../experiments/queries";
-import { EmptyRow, SelectableRow } from "./list";
 
 const share = (part: number, whole: number) =>
   whole ? percent(part / whole, 0) : "—";
@@ -220,6 +215,89 @@ function PageCell({ page }: { page: ContentPage }) {
   );
 }
 
+const contentCol = createDataTableColumnHelper<ContentPage>();
+
+const contentColumns = [
+  contentCol.accessor((row) => row.title ?? row.path, {
+    id: "page",
+    header: "Page",
+    cell: ({ row }) => <PageCell page={row.original} />,
+  }),
+  contentCol.accessor("newVisitors", {
+    header: "New visitors",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  contentCol.accessor(
+    (row) => (row.sessions ? row.nextSteps / row.sessions : -1),
+    {
+      id: "wentOn",
+      header: "Went on",
+      cell: ({ row }) => {
+        const page = row.original;
+        return (
+          <span
+            className="block text-right tabular-nums"
+            title={`${count(page.nextSteps)} of ${count(page.sessions)} sessions clicked through or took a step`}
+          >
+            {share(page.nextSteps, page.sessions)}
+          </span>
+        );
+      },
+    },
+  ),
+  contentCol.accessor((row) => (row.sessions ? row.exits / row.sessions : -1), {
+    id: "exitRate",
+    header: "Exit rate",
+    cell: ({ row }) => {
+      const page = row.original;
+      return (
+        <span
+          className="block text-right tabular-nums"
+          title={`${count(page.exits)} of ${count(page.sessions)} sessions ended here`}
+        >
+          {share(page.exits, page.sessions)}
+        </span>
+      );
+    },
+  }),
+  contentCol.accessor("signUps", {
+    header: "Sign-ups",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  contentCol.accessor("paid", {
+    header: "Paying",
+    cell: (info) => {
+      const paid = info.getValue();
+      return (
+        <span className="block text-right tabular-nums">
+          {paid ? (
+            <span className="font-[550] text-success">{count(paid)}</span>
+          ) : (
+            "0"
+          )}
+        </span>
+      );
+    },
+  }),
+  contentCol.accessor((row) => row.updatedAt ?? "", {
+    id: "updatedAt",
+    header: "Changed",
+    cell: ({ row }) => (
+      <span className="block text-right text-(--fr-text-muted) tabular-nums">
+        {row.original.updatedAt ? formatDate(row.original.updatedAt) : "—"}
+      </span>
+    ),
+  }),
+];
+
 function Pages({
   data,
   sort,
@@ -229,71 +307,28 @@ function Pages({
   sort: ContentSort;
   onPage: (path: string) => void;
 }) {
-  const pages = sorted(data.pages, sort);
+  const pages = useMemo(() => sorted(data.pages, sort), [data.pages, sort]);
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Page</TableHead>
-          <TableHead className="text-right">New visitors</TableHead>
-          <TableHead className="text-right max-md:hidden">Went on</TableHead>
-          <TableHead className="text-right max-md:hidden">Exit rate</TableHead>
-          <TableHead className="text-right">Sign-ups</TableHead>
-          <TableHead className="text-right">Paying</TableHead>
-          <TableHead className="text-right max-lg:hidden">Changed</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {pages.length === 0 && (
-          <EmptyRow columns={7}>
-            Nothing to report yet. Pages show here once they're published or
-            visited.
-          </EmptyRow>
-        )}
-        {pages.map((page) => (
-          <SelectableRow
-            key={page.path}
-            selected={data.page === page.path}
-            onSelect={() => onPage(page.path)}
-            aria-label={`${page.title ?? page.path}: show its funnel`}
-          >
-            <TableCell className="max-w-0 w-[40%]">
-              <PageCell page={page} />
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(page.newVisitors)}
-            </TableCell>
-            <TableCell
-              className="text-right tabular-nums max-md:hidden"
-              title={`${count(page.nextSteps)} of ${count(page.sessions)} sessions clicked through or took a step`}
-            >
-              {share(page.nextSteps, page.sessions)}
-            </TableCell>
-            <TableCell
-              className="text-right tabular-nums max-md:hidden"
-              title={`${count(page.exits)} of ${count(page.sessions)} sessions ended here`}
-            >
-              {share(page.exits, page.sessions)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(page.signUps)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {page.paid ? (
-                <span className="font-[550] text-success">
-                  {count(page.paid)}
-                </span>
-              ) : (
-                "0"
-              )}
-            </TableCell>
-            <TableCell className="text-right text-(--fr-text-muted) tabular-nums max-lg:hidden">
-              {page.updatedAt ? formatDate(page.updatedAt) : "—"}
-            </TableCell>
-          </SelectableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="px-5">
+      <DataTable
+        data={pages}
+        columns={contentColumns}
+        getRowId={(row) => row.path}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Pages"
+        searchPlaceholder="Search pages…"
+        searchLabel="Search pages"
+        globalFilterFn={(row, query) =>
+          row.path.toLowerCase().includes(query) ||
+          (row.title ?? "").toLowerCase().includes(query)
+        }
+        onRowClick={(row) => onPage(row.path)}
+        isRowSelected={(row) => data.page === row.path}
+        emptyState="Nothing to report yet. Pages show here once they're published or visited."
+      />
+    </div>
   );
 }
 

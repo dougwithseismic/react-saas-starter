@@ -6,26 +6,23 @@
  */
 import {
   type AnalyticsWindow,
+  type NewsletterRevenueReport,
   newsletterAttributionDays,
   type TouchResults,
 } from "@repo/contracts";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@repo/ui";
+import { createDataTableColumnHelper, DataTable } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { count } from "../experiments/queries";
 import { money } from "../newsletter/admin/shared";
 import { newsletterRevenueOptions } from "../newsletter/queries";
-import { ClickableRow, EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 
 type Touch = "lastTouch" | "firstTouch";
+type NewsletterRow = NewsletterRevenueReport["rows"][number];
+const postCol = createDataTableColumnHelper<NewsletterRow>();
 
 function Totals({ touch, visits }: { touch: TouchResults; visits: number }) {
   return (
@@ -52,6 +49,65 @@ export function NewsletterView({
   const navigate = useNavigate();
   const touch: Touch = first ? "firstTouch" : "lastTouch";
   const report = useQuery(newsletterRevenueOptions(days));
+  const columns = useMemo(
+    () => [
+      postCol.accessor("title", {
+        header: "Post",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      postCol.accessor("visits", {
+        header: "Visits",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      postCol.accessor((row) => row[touch].signups, {
+        id: "signups",
+        header: "Sign-ups",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      postCol.accessor((row) => row[touch].paid, {
+        id: "paid",
+        header: "Paid",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      postCol.accessor((row) => row[touch].orders, {
+        id: "orders",
+        header: "Orders",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      postCol.accessor(
+        (row) =>
+          row[touch].revenue.reduce((sum, entry) => sum + entry.amount, 0),
+        {
+          id: "revenue",
+          header: "Revenue",
+          cell: ({ row }) => (
+            <span className="block text-right tabular-nums">
+              {money(row.original[touch].revenue)}
+            </span>
+          ),
+        },
+      ),
+    ],
+    [touch],
+  );
   if (report.isError)
     return (
       <div className="p-5">
@@ -106,72 +162,32 @@ export function NewsletterView({
             Posts whose emails brought a visit in the window, most visits first.
           </span>
         </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Post</TableHead>
-              <TableHead className="w-24 text-right">Visits</TableHead>
-              <TableHead className="w-24 text-right">Sign-ups</TableHead>
-              <TableHead className="w-24 text-right max-sm:hidden">
-                Paid
-              </TableHead>
-              <TableHead className="w-24 text-right max-sm:hidden">
-                Orders
-              </TableHead>
-              <TableHead className="w-32 text-right">Revenue</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.rows.length === 0 ? (
-              <EmptyRow columns={6}>
-                No visits from newsletter emails in this window yet.
-              </EmptyRow>
-            ) : (
-              data.rows.map((row) => {
-                const result = row[touch];
-                const cells = (
-                  <>
-                    <TableCell className="max-w-0 truncate text-foreground">
-                      {row.title}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {count(row.visits)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {count(result.signups)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums max-sm:hidden">
-                      {count(result.paid)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums max-sm:hidden">
-                      {count(result.orders)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {money(result.revenue)}
-                    </TableCell>
-                  </>
-                );
-                const postId = row.postId;
-                return postId ? (
-                  <ClickableRow
-                    key={row.campaign}
-                    onActivate={() =>
-                      void navigate({
-                        to: "/admin/newsletter/$postId",
-                        params: { postId },
-                        search: { panel: "results" },
-                      })
-                    }
-                  >
-                    {cells}
-                  </ClickableRow>
-                ) : (
-                  <TableRow key={row.campaign}>{cells}</TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+        <div className="px-5 pb-5">
+          <DataTable
+            data={data.rows}
+            columns={columns}
+            getRowId={(row) => row.campaign}
+            dense
+            pageSize={10}
+            hideFooterWhenSinglePage
+            ariaLabel="Posts"
+            searchPlaceholder="Search posts…"
+            searchLabel="Search posts"
+            globalFilterFn={(row, query) =>
+              row.title.toLowerCase().includes(query)
+            }
+            onRowClick={(row) => {
+              if (row.postId) {
+                void navigate({
+                  to: "/admin/newsletter/$postId",
+                  params: { postId: row.postId },
+                  search: { panel: "results" },
+                });
+              }
+            }}
+            emptyState="No visits from newsletter emails in this window yet."
+          />
+        </div>
       </section>
     </>
   );

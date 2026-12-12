@@ -351,11 +351,18 @@ export function DataTable<TData extends RowData>({
                         ? "descending"
                         : "none"
                     : undefined;
+                  const colMeta = header.column.columnDef.meta as
+                    | { className?: string; headerClassName?: string }
+                    | undefined;
                   return (
                     <TableHead
                       key={header.id}
                       aria-sort={ariaSort}
-                      className="h-9 text-[12px]"
+                      className={cn(
+                        "h-9 text-[12px]",
+                        colMeta?.className,
+                        colMeta?.headerClassName,
+                      )}
                     >
                       {header.isPlaceholder ? null : sortable ? (
                         <button
@@ -410,20 +417,28 @@ export function DataTable<TData extends RowData>({
                     "hover:text-(--fr-table-text)",
                   )}
                 >
-                  {leafColumns.map((col, colIdx) => (
-                    <TableCell
-                      key={col.id}
-                      className={cn(dense && "py-1.5 text-[12px]")}
-                    >
-                      <span
-                        aria-hidden
+                  {leafColumns.map((col, colIdx) => {
+                    const colMeta = col.columnDef.meta as
+                      | { className?: string }
+                      | undefined;
+                    return (
+                      <TableCell
+                        key={col.id}
                         className={cn(
-                          "block h-3.5 animate-pulse rounded bg-(--fr-input)",
-                          colIdx === 0 ? "w-3/4" : "w-1/2",
+                          dense && "py-1.5 text-[12px]",
+                          colMeta?.className,
                         )}
-                      />
-                    </TableCell>
-                  ))}
+                      >
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "block h-3.5 animate-pulse rounded bg-(--fr-input)",
+                            colIdx === 0 ? "w-3/4" : "w-1/2",
+                          )}
+                        />
+                      </TableCell>
+                    );
+                  })}
                 </TableRow>
               ))
             ) : rows.length === 0 ? (
@@ -472,14 +487,22 @@ export function DataTable<TData extends RowData>({
                         subRow && "border-b-0",
                       )}
                     >
-                      {row.getAllCells().map((cell) => (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(dense && "py-1.5 text-[12px]")}
-                        >
-                          <table.FlexRender cell={cell} />
-                        </TableCell>
-                      ))}
+                      {row.getAllCells().map((cell) => {
+                        const colMeta = cell.column.columnDef.meta as
+                          | { className?: string }
+                          | undefined;
+                        return (
+                          <TableCell
+                            key={cell.id}
+                            className={cn(
+                              dense && "py-1.5 text-[12px]",
+                              colMeta?.className,
+                            )}
+                          >
+                            <table.FlexRender cell={cell} />
+                          </TableCell>
+                        );
+                      })}
                     </TableRow>
                     {subRow && (
                       <TableRow className="h-auto bg-(--fr-input)/25 hover:text-(--fr-table-text)">

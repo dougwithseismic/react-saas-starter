@@ -19,21 +19,18 @@ import {
 } from "@repo/contracts";
 import {
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   ShareBar,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Monitor, Smartphone, Tablet } from "lucide-react";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { SampleDataBadge } from "../../components/sample-data";
 import { sessionOptions } from "../auth/queries";
-import { EmptyRow, ListToolbar } from "./list";
+import { ListToolbar } from "./list";
 import {
   LiveDot,
   MinuteChart,
@@ -135,69 +132,7 @@ function Who({ user }: { user: LiveVisitor["user"] }) {
   );
 }
 
-function VisitorRow({
-  row,
-  readOnly,
-}: {
-  row: LiveVisitor;
-  readOnly: boolean;
-}) {
-  const country = row.country ? countryName(row.country) : null;
-  const pages = row.pages === 1 ? "1 page" : `${row.pages} pages`;
-  const time = timeOnSite(row.startedAt, row.lastSeenAt);
-  return (
-    <TableRow>
-      <TableCell className="max-w-80 max-md:max-w-none">
-        <span className="grid min-w-0 gap-0.5">
-          <span
-            className="truncate font-mono text-[12px]"
-            title={row.path ?? ""}
-          >
-            {row.path ?? "—"}
-          </span>
-          {/* Narrow screens fold the other columns in under the page. */}
-          <span className="whitespace-normal text-muted-foreground md:hidden">
-            {[
-              pages,
-              cameFrom(row),
-              country,
-              row.device && devices[row.device].label,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </span>
-          {row.user && (
-            <span className="sm:hidden">
-              <Who user={row.user} />
-            </span>
-          )}
-        </span>
-      </TableCell>
-      <TableCell className="tabular-nums max-md:hidden">{row.pages}</TableCell>
-      <TableCell className="max-w-50 truncate max-md:hidden">
-        {cameFrom(row)}
-      </TableCell>
-      <TableCell className="max-md:hidden">
-        {country ?? <span className="text-muted-foreground">—</span>}
-      </TableCell>
-      <TableCell className="max-md:hidden">
-        <Device device={row.device} />
-      </TableCell>
-      <TableCell
-        className="whitespace-nowrap tabular-nums"
-        title={`Last seen ${new Date(row.lastSeenAt).toLocaleTimeString()}`}
-      >
-        {time}
-      </TableCell>
-      <TableCell className="max-w-60 max-sm:hidden">
-        <Who user={row.user} />
-      </TableCell>
-      <TableCell className="text-right">
-        <SayHi row={row} readOnly={readOnly} />
-      </TableCell>
-    </TableRow>
-  );
-}
+const liveCol = createDataTableColumnHelper<LiveVisitor>();
 
 /** The big number, who's in it, their devices and the last half hour. */
 function Now({ data }: { data: AdminLive }) {
@@ -296,6 +231,112 @@ function Breakdowns({ data }: { data: AdminLive }) {
 export default function AdminLivePage() {
   const live = useQuery(liveOptions);
   const readOnly = isReadOnly(useQuery(sessionOptions).data?.user.role);
+  const columns = useMemo(
+    () => [
+      liveCol.accessor((row) => row.path ?? "", {
+        id: "path",
+        header: "Page",
+        meta: { className: "max-w-80 max-md:max-w-[160px]" },
+        cell: ({ row }) => {
+          const item = row.original;
+          const country = item.country ? countryName(item.country) : null;
+          const pages = item.pages === 1 ? "1 page" : `${item.pages} pages`;
+          return (
+            <span className="grid min-w-0 gap-0.5">
+              <span
+                className="truncate font-mono text-[12px] text-foreground"
+                title={item.path ?? ""}
+              >
+                {item.path ?? "—"}
+              </span>
+              <span className="whitespace-normal text-[11px] text-muted-foreground md:hidden">
+                {[
+                  pages,
+                  cameFrom(item),
+                  country,
+                  item.device && devices[item.device].label,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              <span className="sm:hidden">
+                <Who user={item.user} />
+              </span>
+            </span>
+          );
+        },
+      }),
+      liveCol.accessor("pages", {
+        header: "Pages",
+        meta: { className: "max-md:hidden" },
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      liveCol.accessor((row) => cameFrom(row), {
+        id: "from",
+        header: "From",
+        meta: { className: "max-md:hidden" },
+        cell: (info) => (
+          <span className="block max-w-50 truncate">{info.getValue()}</span>
+        ),
+      }),
+      liveCol.accessor((row) => (row.country ? countryName(row.country) : ""), {
+        id: "country",
+        header: "Country",
+        meta: { className: "max-md:hidden" },
+        cell: ({ row }) =>
+          row.original.country ? (
+            countryName(row.original.country)
+          ) : (
+            <span className="text-muted-foreground">—</span>
+          ),
+      }),
+      liveCol.accessor((row) => (row.device ? devices[row.device].label : ""), {
+        id: "device",
+        header: "Device",
+        meta: { className: "max-md:hidden" },
+        cell: ({ row }) => <Device device={row.original.device} />,
+      }),
+      liveCol.accessor(
+        (row) => Date.parse(row.lastSeenAt) - Date.parse(row.startedAt),
+        {
+          id: "onSite",
+          header: "On the site",
+          cell: ({ row }) => {
+            const item = row.original;
+            return (
+              <span
+                className="whitespace-nowrap tabular-nums"
+                title={`Last seen ${new Date(item.lastSeenAt).toLocaleTimeString()}`}
+              >
+                {timeOnSite(item.startedAt, item.lastSeenAt)}
+              </span>
+            );
+          },
+        },
+      ),
+      liveCol.accessor((row) => row.user?.name ?? "Visitor", {
+        id: "who",
+        header: "Who",
+        meta: { className: "max-sm:hidden" },
+        cell: ({ row }) => <Who user={row.original.user} />,
+      }),
+      liveCol.display({
+        id: "chat",
+        header: "Chat",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <div className="flex justify-end">
+            <SayHi row={row.original} readOnly={readOnly} />
+          </div>
+        ),
+      }),
+    ],
+    [readOnly],
+  );
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListToolbar title="Live" total={live.data?.visitors}>
@@ -317,32 +358,37 @@ export default function AdminLivePage() {
             <p className="border-border border-b px-5 py-3 text-muted-foreground">
               {liveSummary(live.data)}
             </p>
-            <Table aria-label="On the site now">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Page</TableHead>
-                  <TableHead className="max-md:hidden">Pages</TableHead>
-                  <TableHead className="max-md:hidden">From</TableHead>
-                  <TableHead className="max-md:hidden">Country</TableHead>
-                  <TableHead className="max-md:hidden">Device</TableHead>
-                  <TableHead>On the site</TableHead>
-                  <TableHead className="max-sm:hidden">Who</TableHead>
-                  <TableHead className="text-right">Chat</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {live.data.rows.length === 0 && (
-                  <EmptyRow columns={8}>
-                    {live.data.unlistedTabs > 0
-                      ? "Nobody who said yes to cookies is on the site right now."
-                      : "Nobody's on the site right now."}
-                  </EmptyRow>
-                )}
-                {live.data.rows.map((row) => (
-                  <VisitorRow key={row.id} row={row} readOnly={readOnly} />
-                ))}
-              </TableBody>
-            </Table>
+            <div className="p-5">
+              <DataTable
+                data={live.data.rows}
+                columns={columns}
+                getRowId={(row) => row.id}
+                dense
+                pageSize={10}
+                hideFooterWhenSinglePage
+                ariaLabel="On the site now"
+                searchPlaceholder="Search page, referrer, country or visitor…"
+                searchLabel="Search live visitors"
+                globalFilterFn={(row, query) =>
+                  (row.path ?? "").toLowerCase().includes(query) ||
+                  cameFrom(row).toLowerCase().includes(query) ||
+                  (row.country
+                    ? countryName(row.country).toLowerCase().includes(query)
+                    : false) ||
+                  (row.device
+                    ? devices[row.device].label.toLowerCase().includes(query)
+                    : false) ||
+                  (row.user?.name.toLowerCase().includes(query) ?? false) ||
+                  (row.user?.organisation?.name.toLowerCase().includes(query) ??
+                    false)
+                }
+                emptyState={
+                  live.data.unlistedTabs > 0
+                    ? "Nobody who said yes to cookies is on the site right now."
+                    : "Nobody's on the site right now."
+                }
+              />
+            </div>
           </>
         )}
       </div>

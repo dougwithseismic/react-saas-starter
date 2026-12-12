@@ -5,21 +5,103 @@
  * revenue less refunds). Each row opens the link's own stats.
  */
 import type { AnalyticsWindow, LinksReport } from "@repo/contracts";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@repo/ui";
+import { createDataTableColumnHelper, DataTable } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { Loading, QueryError } from "../../components/query-state";
 import { count } from "../experiments/queries";
 import { linksReportOptions } from "../links/queries";
 import { linkPath, moneyText, linkName as name } from "../links/shared";
-import { ClickableRow, EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
+
+type ClicksRow = LinksReport["byClicks"][number];
+type RevenueRow = LinksReport["byRevenue"][number];
+
+const clicksCol = createDataTableColumnHelper<ClicksRow>();
+const revenueCol = createDataTableColumnHelper<RevenueRow>();
+
+const clicksColumns = [
+  clicksCol.accessor((row) => name(row), {
+    id: "link",
+    header: "Most followed",
+    cell: ({ row }) => {
+      const item = row.original;
+      return (
+        <span className="grid min-w-0">
+          <span className="truncate text-foreground">{name(item)}</span>
+          {name(item) !== linkPath(item) && (
+            <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
+              {linkPath(item)}
+            </span>
+          )}
+        </span>
+      );
+    },
+  }),
+  clicksCol.accessor("clicks", {
+    header: "Clicks",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  clicksCol.accessor("scans", {
+    header: "Scans",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  clicksCol.accessor("unique", {
+    header: "People",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+];
+
+const revenueColumns = [
+  revenueCol.accessor((row) => name(row), {
+    id: "link",
+    header: "Brought in the most",
+    cell: ({ row }) => (
+      <span className="text-foreground">{name(row.original)}</span>
+    ),
+  }),
+  revenueCol.accessor("signups", {
+    header: "Sign-ups",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  revenueCol.accessor((row) => row.orders + row.subscriptions, {
+    id: "orders",
+    header: "Orders",
+    cell: (info) => (
+      <span className="block text-right tabular-nums">
+        {count(info.getValue())}
+      </span>
+    ),
+  }),
+  revenueCol.accessor(
+    (row) => row.revenue.reduce((sum, entry) => sum + entry.amount, 0),
+    {
+      id: "revenue",
+      header: "Revenue",
+      cell: ({ row }) => (
+        <span className="block text-right tabular-nums">
+          {moneyText(row.original.revenue)}
+        </span>
+      ),
+    },
+  ),
+];
 
 function Tables({ data }: { data: LinksReport }) {
   const go = useNavigate();
@@ -28,89 +110,42 @@ function Tables({ data }: { data: LinksReport }) {
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-4 max-xl:grid-cols-1">
       <section aria-label="Most followed" className="min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Most followed</TableHead>
-              <TableHead className="w-20 text-right">Clicks</TableHead>
-              <TableHead className="w-20 text-right">Scans</TableHead>
-              <TableHead className="w-20 text-right max-sm:hidden">
-                People
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.byClicks.length === 0 ? (
-              <EmptyRow columns={4}>No visits through links yet.</EmptyRow>
-            ) : (
-              data.byClicks.map((row) => (
-                <ClickableRow key={row.id} onActivate={() => open(row.id)}>
-                  <TableCell className="max-w-0">
-                    <span className="grid min-w-0">
-                      <span className="truncate text-foreground">
-                        {name(row)}
-                      </span>
-                      {name(row) !== linkPath(row) && (
-                        <span className="truncate font-mono text-(--fr-text-muted) text-[11px]">
-                          {linkPath(row)}
-                        </span>
-                      )}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(row.clicks)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {count(row.scans)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-sm:hidden">
-                    {count(row.unique)}
-                  </TableCell>
-                </ClickableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          data={data.byClicks}
+          columns={clicksColumns}
+          getRowId={(row) => row.id}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Most followed"
+          searchPlaceholder="Search links…"
+          searchLabel="Search most followed links"
+          globalFilterFn={(row, query) =>
+            name(row).toLowerCase().includes(query) ||
+            linkPath(row).toLowerCase().includes(query)
+          }
+          onRowClick={(row) => open(row.id)}
+          emptyState="No visits through links yet."
+        />
       </section>
       <section aria-label="Brought in the most" className="min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Brought in the most</TableHead>
-              <TableHead className="w-20 text-right max-sm:hidden">
-                Sign-ups
-              </TableHead>
-              <TableHead className="w-20 text-right max-sm:hidden">
-                Orders
-              </TableHead>
-              <TableHead className="w-28 text-right">Revenue</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.byRevenue.length === 0 ? (
-              <EmptyRow columns={4}>
-                Nothing bought or signed up for through a link yet.
-              </EmptyRow>
-            ) : (
-              data.byRevenue.map((row) => (
-                <ClickableRow key={row.id} onActivate={() => open(row.id)}>
-                  <TableCell className="max-w-0 truncate text-foreground">
-                    {name(row)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-sm:hidden">
-                    {count(row.signups)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums max-sm:hidden">
-                    {count(row.orders + row.subscriptions)}
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {moneyText(row.revenue)}
-                  </TableCell>
-                </ClickableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+        <DataTable
+          data={data.byRevenue}
+          columns={revenueColumns}
+          getRowId={(row) => row.id}
+          dense
+          pageSize={10}
+          hideFooterWhenSinglePage
+          ariaLabel="Brought in the most"
+          searchPlaceholder="Search links…"
+          searchLabel="Search top revenue links"
+          globalFilterFn={(row, query) =>
+            name(row).toLowerCase().includes(query) ||
+            linkPath(row).toLowerCase().includes(query)
+          }
+          onRowClick={(row) => open(row.id)}
+          emptyState="Nothing bought or signed up for through a link yet."
+        />
       </section>
     </div>
   );

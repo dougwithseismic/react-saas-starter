@@ -9,9 +9,10 @@ import {
   type EventsReport,
   formatPrice,
 } from "@repo/contracts";
-import { Table, TableBody, TableCell, TableHead, TableHeader } from "@repo/ui";
+import { createDataTableColumnHelper, DataTable } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import {
   CampaignsTable,
@@ -23,7 +24,6 @@ import {
 } from "../events/admin/report";
 import { eventsReportOptions } from "../events/report-queries";
 import { count, percent } from "../experiments/queries";
-import { ClickableRow, EmptyRow } from "./list";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", {
@@ -32,60 +32,85 @@ const when = (iso: string) =>
     year: "numeric",
   });
 
+type EventRow = EventsReport["events"][number];
+const eventCol = createDataTableColumnHelper<EventRow>();
+
 function Events({ data }: { data: EventsReport }) {
   const navigate = useNavigate();
+  const columns = useMemo(
+    () => [
+      eventCol.accessor("title", {
+        header: "Event",
+        cell: (info) => (
+          <span className="text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      eventCol.accessor("startsAt", {
+        header: "Date",
+        cell: (info) => (
+          <span className="whitespace-nowrap tabular-nums">
+            {when(info.getValue())}
+          </span>
+        ),
+      }),
+      eventCol.accessor("tickets", {
+        header: "Sold",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      eventCol.accessor("revenue", {
+        header: "Revenue",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {formatPrice(info.getValue(), data.currency)}
+          </span>
+        ),
+      }),
+      eventCol.accessor((row) => row.checkIn.rate ?? -1, {
+        id: "checkIn",
+        header: "Checked in",
+        cell: ({ row }) => {
+          const event = row.original;
+          return (
+            <span className="block text-right tabular-nums">
+              {event.checkIn.rate === null
+                ? "—"
+                : event.ended
+                  ? percent(event.checkIn.rate, 0)
+                  : `${count(event.checkIn.checkedIn)} so far`}
+            </span>
+          );
+        },
+      }),
+    ],
+    [data.currency],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <tr>
-          <TableHead>Event</TableHead>
-          <TableHead className="w-28 max-md:hidden">Date</TableHead>
-          <TableHead className="w-24 text-right">Sold</TableHead>
-          <TableHead className="w-28 text-right">Revenue</TableHead>
-          <TableHead className="w-28 text-right max-sm:hidden">
-            Checked in
-          </TableHead>
-        </tr>
-      </TableHeader>
-      <TableBody>
-        {data.events.length === 0 ? (
-          <EmptyRow columns={5}>No ticketed events in this window.</EmptyRow>
-        ) : (
-          data.events.map((event) => (
-            <ClickableRow
-              key={event.id}
-              onActivate={() =>
-                void navigate({
-                  to: "/admin/events/$eventId",
-                  params: { eventId: event.id },
-                  search: { tab: "report" },
-                })
-              }
-            >
-              <TableCell className="max-w-0 truncate text-foreground">
-                {event.title}
-              </TableCell>
-              <TableCell className="tabular-nums max-md:hidden">
-                {when(event.startsAt)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {count(event.tickets)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {formatPrice(event.revenue, data.currency)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums max-sm:hidden">
-                {event.checkIn.rate === null
-                  ? "—"
-                  : event.ended
-                    ? percent(event.checkIn.rate, 0)
-                    : `${count(event.checkIn.checkedIn)} so far`}
-              </TableCell>
-            </ClickableRow>
-          ))
-        )}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-5">
+      <DataTable
+        data={data.events}
+        columns={columns}
+        getRowId={(row) => row.id}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="Events"
+        searchPlaceholder="Search events…"
+        searchLabel="Search events"
+        globalFilterFn={(row, query) => row.title.toLowerCase().includes(query)}
+        onRowClick={(event) =>
+          void navigate({
+            to: "/admin/events/$eventId",
+            params: { eventId: event.id },
+            search: { tab: "report" },
+          })
+        }
+        emptyState="No ticketed events in this window."
+      />
+    </div>
   );
 }
 

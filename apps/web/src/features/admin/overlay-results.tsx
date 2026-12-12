@@ -28,15 +28,11 @@ import {
   Badge,
   Button,
   ChartLegend,
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
   Sparkline,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   TrendChart,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -47,14 +43,14 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { ArrowLeft, BarChart3, Download, Inbox } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { sessionOptions } from "../auth/queries";
 import { count, percent, shortDay } from "../experiments/queries";
 import { FormScoresSection } from "../forms/admin/scores";
 import { PaywallReport } from "../paywalls/results";
 import { ExportLink } from "./export-link";
-import { EmptyRow, Tile } from "./list";
+import { Tile } from "./list";
 import {
   DeleteOverlayDialog,
   OverlayActions,
@@ -180,93 +176,152 @@ function Daily({ data }: { data: OverlayResults }) {
   );
 }
 
+type CloseRow = OverlayResults["closes"][number];
+
+const splitCol = createDataTableColumnHelper<Split>();
+const closeCol = createDataTableColumnHelper<CloseRow>();
+
 function SplitTable({
   rows,
   heading,
   label,
   mono = false,
+  searchable = false,
   empty,
 }: {
   rows: Split[];
   heading: string;
   label: (key: string | null) => string;
   mono?: boolean;
+  searchable?: boolean;
   empty: string;
 }) {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{heading}</TableHead>
-          <TableHead className="text-right">
-            <ShowsLabel short />
-          </TableHead>
-          <TableHead className="text-right">Conversions</TableHead>
-          <TableHead className="text-right">Rate</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.length === 0 && <EmptyRow columns={4}>{empty}</EmptyRow>}
-        {rows.map((row) => (
-          <TableRow key={row.key ?? "unknown"}>
-            <TableCell
-              className={
-                mono && row.key ? "font-mono text-[11px]" : "text-foreground"
-              }
-            >
-              {label(row.key)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(row.shows)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(row.conversions)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {row.shows
-                ? percent(overlayRate(row.shows, row.conversions))
+  const columns = useMemo(
+    () => [
+      splitCol.accessor((row) => label(row.key), {
+        id: "key",
+        header: heading,
+        cell: ({ row }) => (
+          <span
+            className={
+              mono && row.original.key
+                ? "font-mono text-[11px] text-foreground"
+                : "text-foreground"
+            }
+          >
+            {label(row.original.key)}
+          </span>
+        ),
+      }),
+      splitCol.accessor("shows", {
+        header: () => <ShowsLabel short />,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      splitCol.accessor("conversions", {
+        header: "Conversions",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      splitCol.accessor(
+        (row) => (row.shows ? overlayRate(row.shows, row.conversions) : -1),
+        {
+          id: "rate",
+          header: "Rate",
+          cell: ({ row }) => (
+            <span className="block text-right tabular-nums">
+              {row.original.shows
+                ? percent(
+                    overlayRate(row.original.shows, row.original.conversions),
+                  )
                 : "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+            </span>
+          ),
+        },
+      ),
+    ],
+    [heading, label, mono],
+  );
+  return (
+    <div className="px-5 pb-5">
+      <DataTable
+        data={rows}
+        columns={columns}
+        getRowId={(row) => row.key ?? "unknown"}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel={heading}
+        searchPlaceholder={searchable ? "Search pages…" : undefined}
+        searchLabel={searchable ? `Search ${heading.toLowerCase()}` : undefined}
+        globalFilterFn={
+          searchable
+            ? (row, query) => label(row.key).toLowerCase().includes(query)
+            : undefined
+        }
+        emptyState={empty}
+      />
+    </div>
   );
 }
 
 function Closes({ data }: { data: OverlayResults }) {
   const total = data.totals.closes;
+  const columns = useMemo(
+    () => [
+      closeCol.accessor(
+        (row) =>
+          row.how
+            ? (overlayCloseHowLabels[row.how as OverlayCloseHow] ??
+              capital(row.how))
+            : "Not recorded",
+        {
+          id: "how",
+          header: "Closed with",
+          cell: (info) => (
+            <span className="text-foreground">{info.getValue()}</span>
+          ),
+        },
+      ),
+      closeCol.accessor("closes", {
+        header: "Closes",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {count(info.getValue())}
+          </span>
+        ),
+      }),
+      closeCol.accessor((row) => (total ? row.closes / total : -1), {
+        id: "share",
+        header: "Share",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {total ? percent(row.original.closes / total, 0) : "—"}
+          </span>
+        ),
+      }),
+    ],
+    [total],
+  );
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Closed with</TableHead>
-          <TableHead className="text-right">Closes</TableHead>
-          <TableHead className="text-right">Share</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {data.closes.length === 0 && (
-          <EmptyRow columns={3}>Nobody has closed it in this window.</EmptyRow>
-        )}
-        {data.closes.map((row) => (
-          <TableRow key={row.how ?? "unknown"}>
-            <TableCell className="text-foreground">
-              {row.how
-                ? (overlayCloseHowLabels[row.how as OverlayCloseHow] ??
-                  capital(row.how))
-                : "Not recorded"}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {count(row.closes)}
-            </TableCell>
-            <TableCell className="text-right tabular-nums">
-              {total ? percent(row.closes / total, 0) : "—"}
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
+    <div className="px-5 pb-5">
+      <DataTable
+        data={data.closes}
+        columns={columns}
+        getRowId={(row) => row.how ?? "unknown"}
+        dense
+        pageSize={10}
+        hideFooterWhenSinglePage
+        ariaLabel="How it was closed"
+        emptyState="Nobody has closed it in this window."
+      />
+    </div>
   );
 }
 
@@ -371,6 +426,7 @@ function Report({ data }: { data: OverlayResults }) {
               rows={data.pages}
               heading="Page"
               mono
+              searchable
               label={(key) => key ?? "Not recorded"}
               empty="It hasn't shown on a page in this window."
             />
