@@ -54,6 +54,7 @@ function placeCard(anchor: DOMRect, height: number): Placement {
 }
 
 function isDarkCodeSurface(element: HTMLElement): boolean {
+  if (element.closest(".site")) return false;
   return Boolean(element.closest(".dark, [data-theme='dark']"));
 }
 
