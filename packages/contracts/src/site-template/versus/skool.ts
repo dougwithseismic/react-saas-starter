@@ -48,7 +48,7 @@ export const skool: Competitor = {
     {
       topic: "payments",
       them: "Skool bills on its own Stripe as merchant of record, so you can't bring your own account. USD only.",
-      us: "Your own Stripe account, in your name, with no cut on top. You're the seller, so sales tax is yours to file.",
+      us: "Your own Stripe account with no platform cut — or built-in Merchant of Record via Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop (with automatic fallback to standard Stripe for physical goods or mixed carts).",
     },
     {
       topic: "roadmap",
@@ -82,10 +82,17 @@ export const skool: Competitor = {
     },
     {
       feature: "Sales tax and VAT handled for you",
-      us: "partly",
-      usText: "You're the seller; the store can use Stripe Tax",
+      us: "yes",
+      usText:
+        "Built-in MoR (Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop); automatic fallback to standard Stripe for physical or mixed carts",
       them: "yes",
       themText: "Skool is merchant of record",
+    },
+    {
+      feature: "Nothing to host or keep up to date",
+      us: "no",
+      usText: "You host it, on Railway or anywhere",
+      them: "yes",
     },
     {
       feature: "Live calls built in",
@@ -144,7 +151,7 @@ export const skool: Competitor = {
   ],
   picks: {
     us: "you want your own site, domain and Stripe account with members you can export, want courses with quizzes and certificates, a newsletter and a store beside the community, and want to set your own points and levels, like points for answers.",
-    them: "you want Discovery to bring members to your group, want live calls built in, or would rather Skool handled sales tax and VAT as merchant of record.",
+    them: "you want Discovery to bring members to your group, want live calls built in, or want a hosted platform with nothing to deploy or maintain.",
   },
   cost: [
     {
@@ -224,7 +231,7 @@ export const skool: Competitor = {
     {
       question: "Who handles sales tax?",
       answer:
-        "You do, as the seller: you register and file. The store can have Stripe Tax work the tax out at checkout. On Skool, Skool is merchant of record and collects and remits sales tax and VAT for you.",
+        "Both can handle it as merchant of record. On Skool, Skool is always merchant of record. Here you choose: enable built-in Merchant of Record via Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop so global VAT, sales tax, fraud, and disputes are handled for digital memberships and courses (falling back automatically to standard Stripe for physical goods or mixed carts), or run direct Stripe with Stripe Tax.",
     },
     {
       question: "Do I need to be a developer?",
@@ -234,7 +241,7 @@ export const skool: Competitor = {
     {
       question: "When is Skool the better choice?",
       answer:
-        "When you want Discovery to bring members to your group, want live calls built in, or would rather Skool handled sales tax and VAT as merchant of record.",
+        "When you want Discovery to bring members to your group, want live calls built in, or want a hosted platform with nothing to deploy or maintain.",
     },
   ],
   sources: [

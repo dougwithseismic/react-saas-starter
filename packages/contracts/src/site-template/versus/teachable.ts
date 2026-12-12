@@ -88,8 +88,9 @@ export const teachable: Competitor = {
     },
     {
       feature: "Sales tax and VAT remitted for you",
-      us: "partly",
-      usText: "You handle it; Stripe Tax is available",
+      us: "yes",
+      usText:
+        "Built-in MoR (Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop), with standard Stripe fallback for physical or mixed carts",
       them: "yes",
       themText: "US sales tax, EU VAT and Canadian GST, on teachable:pay",
     },
@@ -132,7 +133,7 @@ export const teachable: Competitor = {
   ],
   picks: {
     us: "you build with Claude Code or another agent, want the code, the students and the Stripe account in your name, and want certificates and student imports without a higher plan or a fee per head.",
-    them: "you want to sell courses without looking after code or hosting, want your students on an app in the app stores, and want Teachable to work out and remit sales tax and VAT for you.",
+    them: "you want to sell courses without looking after code or hosting, want your students on a native app in the app stores, and want setup without a developer or agent.",
   },
   cost: [
     {
@@ -215,7 +216,7 @@ export const teachable: Competitor = {
     {
       question: "When is Teachable the better choice?",
       answer:
-        "When you never want to look after code or hosting, want your students on an app in the app stores, or want Teachable to remit sales tax and VAT for you.",
+        "When you never want to look after code or hosting, want your students on a native app in the app stores, or want setup without a developer or agent.",
     },
   ],
   sources: [

@@ -48,7 +48,7 @@ export const lovable: Competitor = {
     {
       topic: "payments",
       them: "Built-in payments: Lovable creates the Paddle or Stripe account. Paddle is merchant of record at 5% + 50¢.",
-      us: "Your own Stripe account from the start, with refunds, orders and Stripe's Customer Portal in reach.",
+      us: "Your own payment setup from the start — direct Stripe, Stripe Managed Payments (MoR), Paddle, Lemon Squeezy, or Whop — with refunds, orders, and Customer Portal built in.",
     },
     {
       topic: "roadmap",
@@ -83,9 +83,9 @@ export const lovable: Competitor = {
     },
     {
       feature: "Sales tax handled for you",
-      note: "Paddle handles tax as merchant of record. WithSeismic Starter can turn on Stripe Tax.",
-      us: "partly",
-      usText: "Stripe Tax",
+      note: "Both support Merchant of Record tax remittance; here physical goods or mixed carts automatically fall back to standard Stripe.",
+      us: "yes",
+      usText: "Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop",
       them: "yes",
       themText: "With Paddle",
     },
@@ -148,7 +148,7 @@ export const lovable: Competitor = {
   ],
   picks: {
     us: "you're comfortable directing Claude Code and want to start from tested payments, admin and an editor, want hosting, data and your Stripe account kept apart from any credit balance, and want owners who don't code to edit the site without spending credits.",
-    them: "you want to go from an idea to a hosted app today without setting anything up, you'd rather describe changes than read code and a credit balance suits how you work, or you want a merchant of record to handle sales tax from the first sale.",
+    them: "you want to go from an idea to a hosted app today without setting anything up, you'd rather describe changes than read code and a credit balance suits how you work, or you want free starter hosting and built-in connectors out of the box.",
   },
   cost: [
     {
@@ -231,7 +231,7 @@ export const lovable: Competitor = {
     {
       question: "When is Lovable the better choice?",
       answer:
-        "When you want to go from an idea to a hosted app today without setting anything up, when you'd rather describe changes than read code, or when you want a merchant of record to handle sales tax from the first sale.",
+        "When you want to go from an idea to a hosted app today without setting anything up, when you'd rather describe changes than read code, or when you want free starter hosting and built-in connectors.",
     },
   ],
   sources: [

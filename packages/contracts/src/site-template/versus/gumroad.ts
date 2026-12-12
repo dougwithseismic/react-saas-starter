@@ -17,7 +17,7 @@ export const gumroad: Competitor = {
   hero: {
     title:
       "Gumroad handles the checkout and the tax. WithSeismic Starter lets you keep the 10% + 50¢.",
-    text: "Both sell downloads and memberships. Gumroad has no monthly fee and is the merchant of record, so it handles sales tax, but it takes 10% + 50¢ a sale, plus card fees. Here the store, the customers and the Stripe account are yours, and you pay for hosting.",
+    text: "Both sell downloads and memberships, with Merchant of Record tax handling available on both. Gumroad has no monthly fee, but it takes 10% + 50¢ a sale, plus card fees. Here the store, the customers and the payment account are yours — direct Stripe, Stripe Managed Payments (MoR), Paddle, Lemon Squeezy, or Whop — and you pay for hosting.",
     stats: [
       {
         value: "$16,920",
@@ -46,7 +46,7 @@ export const gumroad: Competitor = {
     {
       topic: "payments",
       them: "Gumroad is the merchant of record: 10% + 50¢ a sale and 2.9% + 30¢ a card, paid out once you have $100.",
-      us: "Your own Stripe account, in your name, with no cut on top. You're the seller, so sales tax is yours to file.",
+      us: "Your own Stripe account with no platform cut — or built-in Merchant of Record via Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop (with automatic fallback to standard Stripe for physical goods or mixed carts).",
     },
     {
       topic: "domain",
@@ -88,8 +88,9 @@ export const gumroad: Competitor = {
     },
     {
       feature: "Sales tax and VAT handled for you",
-      us: "partly",
-      usText: "You're the seller; the store can use Stripe Tax",
+      us: "yes",
+      usText:
+        "Built-in MoR (Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop); automatic fallback to standard Stripe for physical or mixed carts",
       them: "yes",
       themText: "Merchant of record since 1 January 2025",
     },
@@ -141,7 +142,7 @@ export const gumroad: Competitor = {
   ],
   picks: {
     us: "you sell steadily and would rather pay for hosting than 10% + 50¢ a sale, want the money in your own Stripe account, and want courses, a community and a newsletter beside the store, in code you or your agent can change.",
-    them: "you want to start selling today with no monthly fee, want Gumroad to handle sales tax and VAT as merchant of record, or hope its Discover marketplace brings buyers you don't have yet.",
+    them: "you want to start selling today with no monthly fee, want nothing to host or configure yourself, or hope its Discover marketplace brings buyers you don't have yet.",
   },
   cost: [
     {
@@ -188,7 +189,7 @@ export const gumroad: Competitor = {
     {
       question: "Who handles sales tax?",
       answer:
-        "On Gumroad, Gumroad does: it has been the merchant of record for every sale since 1 January 2025. Here you're the seller, so sales tax and VAT are yours to handle. The store can work tax out at checkout with Stripe Tax in your own Stripe account.",
+        "On Gumroad, Gumroad does as merchant of record. Here you choose: enable Merchant of Record out of the box with Stripe Managed Payments, Paddle, Lemon Squeezy, or Whop so global VAT, sales tax, fraud, and disputes are handled for eligible digital goods (with automatic fallback to standard Stripe for physical goods or mixed carts) — or sell directly through standard Stripe with optional Stripe Tax.",
     },
     {
       question: "Gumroad connects to Claude too. What's different?",
@@ -203,7 +204,7 @@ export const gumroad: Competitor = {
     {
       question: "When is Gumroad the better choice?",
       answer:
-        "When you want to start selling today with no monthly fee, want Gumroad to handle sales tax and VAT as merchant of record, or hope its Discover marketplace brings buyers you don't have yet.",
+        "When you want to start selling today with no monthly fee, want nothing to host or configure yourself, or hope its Discover marketplace brings buyers you don't have yet.",
     },
   ],
   sources: [
