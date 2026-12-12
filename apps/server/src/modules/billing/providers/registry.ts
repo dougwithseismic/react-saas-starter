@@ -1,7 +1,6 @@
 import {
   type AdminPaymentProvidersOverview,
   type MorWebhookProviderId,
-  type PaidPlanId,
   type PaymentProviderEventItem,
   type PaymentProviderId,
   type PaymentProviderStatus,
@@ -19,6 +18,7 @@ import { createLemonSqueezyAdapter } from "./lemonsqueezy.js";
 import { createPaddleAdapter } from "./paddle.js";
 import { isStripeManagedPaymentsEnabled } from "./stripe-managed.js";
 import type { PaymentProviderAdapter } from "./types.js";
+import { createWhopAdapter } from "./whop.js";
 
 const DAY_MS = 86_400_000;
 const activeSubStatuses = ["active", "trialing", "past_due"];
@@ -56,42 +56,9 @@ function missingForEnv(
   });
 }
 
-function unconfiguredAdapter(
-  id: MorWebhookProviderId,
-  env: Environment,
-): PaymentProviderAdapter {
-  const meta = paymentProviderMeta[id];
-  return {
-    id,
-    isConfigured: () => missingForEnv(id, env).length === 0,
-    missingEnvVars: () => missingForEnv(id, env),
-    soldPlans(): { sold: PaidPlanId[]; yearly: PaidPlanId[] } {
-      return { sold: [], yearly: [] };
-    },
-    async createPlanCheckout() {
-      throw new HTTPException(503, {
-        message: `${meta.name} checkout adapter is not configured yet.`,
-      });
-    },
-    async createCustomerPortal() {
-      throw new HTTPException(503, {
-        message: `${meta.name} customer portal is not configured yet.`,
-      });
-    },
-    async verifyAndNormalizeWebhook() {
-      return {
-        ok: false,
-        status: 503,
-        code: "PROVIDER_NOT_CONFIGURED",
-        message: `${meta.name} webhook secret is not configured.`,
-      };
-    },
-  };
-}
-
 /**
  * Central registry for all 5 payment providers (`stripe`, `stripe_managed`,
- * `paddle`, `lemonsqueezy`, `whop`, PRD 176).
+ * `paddle`, `lemonsqueezy`, `whop`, PRD 176–178).
  */
 export function createPaymentProviderRegistry(
   db: Database,
@@ -109,7 +76,7 @@ export function createPaymentProviderRegistry(
     paddle: options.adapters?.paddle ?? createPaddleAdapter(env, { now }),
     lemonsqueezy:
       options.adapters?.lemonsqueezy ?? createLemonSqueezyAdapter(env, { now }),
-    whop: options.adapters?.whop ?? unconfiguredAdapter("whop", env),
+    whop: options.adapters?.whop ?? createWhopAdapter(env, { now }),
   };
 
   function getAdapter(provider: MorWebhookProviderId): PaymentProviderAdapter {

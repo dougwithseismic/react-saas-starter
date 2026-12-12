@@ -2,6 +2,12 @@
 
 ## 2026-12-12
 
+### Whop Payments adapter, Payment Providers & Leaving Lemon Squeezy guides, and MoR comparison updates (PRD 178, PRD 154 part B) · New
+- Implemented the **Whop Payments** Merchant of Record adapter (`PAYMENT_PROVIDER=whop`) with hosted checkout (`POST /api/v2/checkout_configurations`), membership portal resolution, Standard Webhooks (`webhook-id`, `webhook-timestamp`, `webhook-signature` + 5-minute replay guard) and legacy `x-whop-signature` HMAC-SHA256 verification, and full normalization into subscriptions, payments, failures, and refunds.
+- Published operator guides at `/docs/payment-providers` (comparing Direct Stripe, Stripe Managed Payments, Paddle, Lemon Squeezy, and Whop with env configs and mixed-cart fallback rules) and `/docs/leaving-lemon-squeezy` (zero-downtime migration guide).
+- Updated all 6 competitor comparison pages (Gumroad, Patreon, Skool, Teachable, Thinkific, and Lovable) to reflect built-in Merchant of Record support across Stripe Managed Payments, Paddle, Lemon Squeezy, and Whop.
+- Try it: `/docs/payment-providers`, `/docs/leaving-lemon-squeezy`, and **Admin → Subscriptions → Payment providers** (`/admin/subscriptions?tab=providers`).
+
 ### Paddle Billing & Lemon Squeezy Merchant of Record adapters (PRD 177) · New
 - Implemented the **Paddle Billing** MoR adapter (`PAYMENT_PROVIDER=paddle`) supporting sandbox/production environments, hosted checkout (`POST /transactions`), Customer Portal sessions (`POST /customers/{id}/portal-sessions`), and cryptographically verified `Paddle-Signature` (`ts=...;h1=...`) HMAC-SHA256 webhooks with a 5-minute replay guard and full normalization into subscriptions, payments, failures, and refunds.
 - Implemented the **Lemon Squeezy** MoR adapter (`PAYMENT_PROVIDER=lemonsqueezy`) supporting JSON:API hosted checkouts (`POST /v1/checkouts`), customer portal links, and timing-safe `X-Signature` HMAC-SHA256 webhooks with deterministic event deduplication and full subscription/order/refund normalization.
