@@ -18,12 +18,15 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
   DialogTrigger,
+  EmptyState,
   Feedback,
   Field,
   Input,
@@ -35,16 +38,11 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import {
+  BookOpen,
   Bot,
   Download,
   ExternalLink,
@@ -54,18 +52,11 @@ import {
   Plus,
   SearchX,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { relativeTime } from "../../account/shared";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  SelectableRow,
-  Tile,
-} from "../../admin/list";
+import { Fact, Inspector, ListToolbar, Tile } from "../../admin/list";
 import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { AnswerStatus } from "../../answers/admin/fields";
@@ -505,6 +496,8 @@ function GlossaryDesignButton() {
   );
 }
 
+const termCol = createDataTableColumnHelper<AdminGlossarySummary>();
+
 export default function AdminGlossaryPage() {
   const search = useSearch({ from: "/admin/glossary" });
   const navigate = useNavigate({ from: "/admin/glossary" });
@@ -531,6 +524,75 @@ export default function AdminGlossaryPage() {
         : filtered
           ? "No terms match."
           : "No terms yet. Define the first word your buyers ask about.";
+
+  const columns = useMemo(
+    () => [
+      termCol.accessor("name", {
+        header: "Term",
+        cell: ({ row }) => {
+          const term = row.original;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: double-click shortcut to open editor; row click/keyboard handled by DataTable
+            <span
+              className="block max-w-[320px] truncate font-[550] text-foreground"
+              onDoubleClick={() =>
+                void navigate({
+                  to: "/admin/glossary/$termId/edit",
+                  params: { termId: term.id },
+                })
+              }
+            >
+              {term.name}
+            </span>
+          );
+        },
+      }),
+      termCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const term = row.original;
+          return (
+            <span className="flex items-center gap-1.5">
+              <AnswerStatus status={term.status} />
+              {term.draftedByAgent && <DraftedByAgent short />}
+              <StaleBadge term={term} />
+            </span>
+          );
+        },
+      }),
+      termCol.accessor((term) => term.aliases.join(", "), {
+        id: "aliases",
+        header: "Also called",
+        cell: (info) => (
+          <span className="block max-w-[220px] truncate text-(--fr-text-muted)">
+            {info.getValue() || "—"}
+          </span>
+        ),
+      }),
+      termCol.accessor(
+        (term) => term.topics.map((topic) => topic.name).join(", "),
+        {
+          id: "topics",
+          header: "Topics",
+          cell: (info) => (
+            <span className="text-(--fr-text-muted)">
+              {info.getValue() || "—"}
+            </span>
+          ),
+        },
+      ),
+      termCol.accessor("updatedAt", {
+        header: "Edited",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatDay(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [navigate],
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListToolbar
@@ -570,137 +632,101 @@ export default function AdminGlossaryPage() {
         onOpenChange={(open) => !open && setCreating(null)}
       />
       <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-12 shrink-0 items-center gap-2.5 overflow-x-auto border-border border-b px-2.5">
-            <Segmented
-              type="single"
-              aria-label="Filter"
-              value={filter}
-              className="w-auto shrink-0"
-              onValueChange={(value) =>
-                value &&
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    status:
-                      value === "draft" || value === "published"
-                        ? value
-                        : undefined,
-                    show:
-                      value === "agent" || value === "stale"
-                        ? value
-                        : undefined,
-                  }),
-                })
-              }
-            >
-              {filters.map(({ value, label }) => (
-                <SegmentedItem
-                  key={value}
-                  value={value}
-                  className="flex-none whitespace-nowrap px-2.5"
-                >
-                  {label}
-                  <span className="text-(--fr-text-muted) tabular-nums">
-                    {counts?.[value] ?? ""}
-                  </span>
-                </SegmentedItem>
-              ))}
-            </Segmented>
-            <div className="w-28 shrink-0">
-              <Select
-                value={search.letter ?? ANY_LETTER}
-                onValueChange={(value) =>
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      letter:
-                        value === ANY_LETTER
-                          ? undefined
-                          : (value as GlossaryLetter),
-                    }),
-                  })
-                }
-              >
-                <SelectTrigger aria-label="Letter">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ANY_LETTER}>A–Z</SelectItem>
-                  {letters.map((letter) => (
-                    <SelectItem key={letter} value={letter}>
-                      {letter === "#" ? "0–9 and others" : letter}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div
-            className="min-h-0 flex-1 overflow-auto transition-opacity"
-            style={{ opacity: list.isPlaceholderData ? 0.6 : 1 }}
-          >
-            {list.isError ? (
-              <div className="p-5">
-                <QueryError error={list.error} retry={() => list.refetch()} />
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Term</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="max-lg:hidden">Also called</TableHead>
-                    <TableHead className="max-lg:hidden">Topics</TableHead>
-                    <TableHead className="max-md:hidden">Edited</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.data && terms.length === 0 && (
-                    <EmptyRow columns={5}>{empty}</EmptyRow>
-                  )}
-                  {terms.map((term) => (
-                    <SelectableRow
-                      key={term.id}
-                      selected={search.selected === term.id}
-                      onSelect={() =>
+        <div className="min-h-0 min-w-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          {list.isError ? (
+            <QueryError error={list.error} retry={() => list.refetch()} />
+          ) : (
+            <DataTable
+              data={terms}
+              columns={columns}
+              getRowId={(term) => term.id}
+              ariaLabel="Glossary terms"
+              pageSize={10}
+              loading={list.isPending || list.isPlaceholderData}
+              toolbar={
+                <div className="flex flex-wrap items-center gap-2">
+                  <Segmented
+                    type="single"
+                    aria-label="Filter"
+                    value={filter}
+                    className="w-auto shrink-0"
+                    onValueChange={(value) =>
+                      value &&
+                      void navigate({
+                        search: (prev) => ({
+                          ...prev,
+                          status:
+                            value === "draft" || value === "published"
+                              ? value
+                              : undefined,
+                          show:
+                            value === "agent" || value === "stale"
+                              ? value
+                              : undefined,
+                        }),
+                      })
+                    }
+                  >
+                    {filters.map(({ value, label }) => (
+                      <SegmentedItem
+                        key={value}
+                        value={value}
+                        className="flex-none whitespace-nowrap px-2.5"
+                      >
+                        {label}
+                        <span className="text-(--fr-text-muted) tabular-nums">
+                          {counts?.[value] ?? ""}
+                        </span>
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                  <div className="w-28 shrink-0">
+                    <Select
+                      value={search.letter ?? ANY_LETTER}
+                      onValueChange={(value) =>
                         void navigate({
-                          search: (prev) => ({ ...prev, selected: term.id }),
-                        })
-                      }
-                      onDoubleClick={() =>
-                        void navigate({
-                          to: "/admin/glossary/$termId/edit",
-                          params: { termId: term.id },
+                          search: (prev) => ({
+                            ...prev,
+                            letter:
+                              value === ANY_LETTER
+                                ? undefined
+                                : (value as GlossaryLetter),
+                          }),
                         })
                       }
                     >
-                      <TableCell className="max-w-[320px] truncate text-foreground">
-                        {term.name}
-                      </TableCell>
-                      <TableCell>
-                        <span className="flex items-center gap-1.5">
-                          <AnswerStatus status={term.status} />
-                          {term.draftedByAgent && <DraftedByAgent short />}
-                          <StaleBadge term={term} />
-                        </span>
-                      </TableCell>
-                      <TableCell className="max-w-[220px] truncate max-lg:hidden">
-                        {term.aliases.join(", ") || "—"}
-                      </TableCell>
-                      <TableCell className="max-lg:hidden">
-                        {term.topics.map((topic) => topic.name).join(", ") ||
-                          "—"}
-                      </TableCell>
-                      <TableCell className="max-md:hidden">
-                        {formatDay(term.updatedAt)}
-                      </TableCell>
-                    </SelectableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </div>
+                      <SelectTrigger
+                        aria-label="Letter"
+                        className="h-8 text-[12px]"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={ANY_LETTER}>A–Z</SelectItem>
+                        {letters.map((letter) => (
+                          <SelectItem key={letter} value={letter}>
+                            {letter === "#" ? "0–9 and others" : letter}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              }
+              onRowClick={(term) =>
+                void navigate({
+                  search: (prev) => ({ ...prev, selected: term.id }),
+                })
+              }
+              isRowSelected={(term) => search.selected === term.id}
+              emptyState={
+                <EmptyState
+                  icon={<BookOpen className="size-5" />}
+                  title={empty}
+                />
+              }
+            />
+          )}
         </div>
         {selected && (
           <TermInspector

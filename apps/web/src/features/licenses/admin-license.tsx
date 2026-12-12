@@ -16,19 +16,15 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   SettingsCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import { ArrowLeft, Ban, Power, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { post, problemOf, remove } from "../../lib/api";
 import { queryClient } from "../../lib/query-client";
@@ -86,6 +82,9 @@ function useLicenseChange(license: AdminLicense) {
   });
 }
 
+type LicenseInstance = AdminLicense["instances"][number];
+const instanceCol = createDataTableColumnHelper<LicenseInstance>();
+
 function Activations({
   license,
   readOnly,
@@ -98,6 +97,77 @@ function Activations({
     change.isPending && change.variables.kind === "remove"
       ? change.variables.activationId
       : null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: change.mutate is stable per mutation hook
+  const columns = useMemo(
+    () => [
+      instanceCol.accessor("name", {
+        header: "Name",
+        cell: ({ row }) => {
+          const instance = row.original;
+          return (
+            <span className="grid min-w-0 max-w-96">
+              <span className="truncate font-[550] text-foreground">
+                {instance.name}
+              </span>
+              {instance.deactivatedAt && (
+                <span className="truncate text-(--fr-text-muted) text-[11px]">
+                  {instance.removedBy
+                    ? `Removed by ${instance.removedBy.name}`
+                    : "Deactivated by the app"}{" "}
+                  {orderTime(instance.deactivatedAt)}
+                </span>
+              )}
+            </span>
+          );
+        },
+      }),
+      instanceCol.accessor("activatedAt", {
+        header: "Activated",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {orderTime(info.getValue())}
+          </span>
+        ),
+      }),
+      instanceCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="sr-only">Actions</span>,
+        cell: ({ row }) => {
+          const instance = row.original;
+          return (
+            <div className="flex justify-end">
+              {instance.deactivatedAt ? (
+                <Badge variant="outline">Inactive</Badge>
+              ) : readOnly ? (
+                <Badge variant="success">Active</Badge>
+              ) : (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={removing === instance.id}
+                  disabled={change.isPending}
+                  aria-label={`Remove ${instance.name}`}
+                  onClick={() =>
+                    change.mutate({
+                      kind: "remove",
+                      activationId: instance.id,
+                    })
+                  }
+                >
+                  <X />
+                  Remove
+                </Button>
+              )}
+            </div>
+          );
+        },
+      }),
+    ],
+    [readOnly, removing, change.isPending],
+  );
+
   return (
     <SettingsCard
       title="Activations"
@@ -108,66 +178,15 @@ function Activations({
           No app has activated this key yet.
         </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {/* The name takes the room the others leave, cut short only past it. */}
-              <TableHead className="w-full">Name</TableHead>
-              <TableHead className="max-sm:hidden">Activated</TableHead>
-              <TableHead className="text-right">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {license.instances.map((instance) => (
-              <TableRow key={instance.id}>
-                <TableCell className="w-full max-w-0">
-                  <span className="grid min-w-0">
-                    <span className="truncate text-foreground">
-                      {instance.name}
-                    </span>
-                    {instance.deactivatedAt && (
-                      <span className="truncate text-(--fr-text-muted) text-[11px]">
-                        {instance.removedBy
-                          ? `Removed by ${instance.removedBy.name}`
-                          : "Deactivated by the app"}{" "}
-                        {orderTime(instance.deactivatedAt)}
-                      </span>
-                    )}
-                  </span>
-                </TableCell>
-                <TableCell className="whitespace-nowrap text-(--fr-text-muted) max-sm:hidden">
-                  {orderTime(instance.activatedAt)}
-                </TableCell>
-                <TableCell className="text-right">
-                  {instance.deactivatedAt ? (
-                    <Badge variant="outline">Inactive</Badge>
-                  ) : readOnly ? (
-                    <Badge variant="success">Active</Badge>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={removing === instance.id}
-                      disabled={change.isPending}
-                      aria-label={`Remove ${instance.name}`}
-                      onClick={() =>
-                        change.mutate({
-                          kind: "remove",
-                          activationId: instance.id,
-                        })
-                      }
-                    >
-                      <X />
-                      Remove
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <DataTable
+          data={license.instances}
+          columns={columns}
+          getRowId={(instance) => instance.id}
+          ariaLabel="Activations"
+          pageSize={10}
+          hideFooterWhenSinglePage
+          dense
+        />
       )}
     </SettingsCard>
   );

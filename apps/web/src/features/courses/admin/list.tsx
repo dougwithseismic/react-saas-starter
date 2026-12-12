@@ -16,6 +16,8 @@ import {
   Alert,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -26,23 +28,18 @@ import {
   PrefixedInput,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
+  EmptyState as UiEmptyState,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Download, FileUp, GraduationCap, ImageOff, Plus } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
 import { ExportLink } from "../../admin/export-link";
-import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
 import { DesignsTab } from "../../designs/designs-tab";
 import { finalSlug, typedSlug, useReadOnly } from "../../store/admin/shared";
@@ -282,6 +279,7 @@ function CoursePagesAlert({
 }
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
+const courseCol = createDataTableColumnHelper<AdminCourseSummary>();
 
 export default function AdminCoursesPage() {
   const navigate = useNavigate();
@@ -293,34 +291,102 @@ export default function AdminCoursesPage() {
   const designs = search.tab === "designs";
   // Over the courses and over their designs: either needs the pages.
   const pagesAlert = data && (
-    <div className="grid gap-3 px-5 pt-4 empty:hidden">
+    <div className="grid gap-3 empty:hidden">
       <CoursePagesAlert pages={data.pages} />
     </div>
   );
   const empty = data && data.courses.length === 0;
   const term = search.q?.toLowerCase() ?? "";
-  const shown = (data?.courses ?? []).filter(
-    (row) =>
-      !term ||
-      row.title.toLowerCase().includes(term) ||
-      row.slug.includes(term),
+  const shown = useMemo(
+    () =>
+      (data?.courses ?? []).filter(
+        (row) =>
+          !term ||
+          row.title.toLowerCase().includes(term) ||
+          row.slug.includes(term),
+      ),
+    [data?.courses, term],
   );
+
+  const columns = useMemo(
+    () => [
+      courseCol.accessor("title", {
+        header: "Course",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="flex min-w-0 max-w-80 items-center gap-2.5">
+              <Cover src={item.cover?.src ?? null} />
+              <span className="grid min-w-0">
+                <Link
+                  to="/admin/courses/$courseId"
+                  params={{ courseId: item.id }}
+                  onClick={(event) => event.stopPropagation()}
+                  className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                >
+                  {item.title}
+                </Link>
+                <span className="truncate text-(--fr-text-muted) text-[11px]">
+                  {coursePath(item.slug)}
+                  {item.sample ? " · Sample content" : ""}
+                </span>
+              </span>
+            </span>
+          );
+        },
+      }),
+      courseCol.accessor("status", {
+        header: "Status",
+        cell: (info) => <CourseStatusBadge status={info.getValue()} />,
+      }),
+      courseCol.accessor("lessons", {
+        header: "Lessons",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block whitespace-nowrap text-right tabular-nums">
+              {item.published === item.lessons
+                ? item.lessons
+                : `${item.published} of ${item.lessons}`}
+            </span>
+          );
+        },
+      }),
+      courseCol.accessor("enrolments", {
+        header: "Enrolled",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      courseCol.accessor("completion", {
+        header: "Completed",
+        cell: ({ row }) => (
+          <span className="block text-right tabular-nums">
+            {row.original.enrolments ? percent(row.original.completion) : "—"}
+          </span>
+        ),
+      }),
+      courseCol.accessor((row) => courseAccessSentence(row.access), {
+        id: "access",
+        header: "Access",
+        cell: (info) => (
+          <span className="block max-w-60 truncate text-muted-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
         title="Courses"
         total={data?.courses.length}
         titleOnPhones={false}
-        search={designs ? undefined : search.q}
-        onSearch={
-          data?.courses.length && !designs
-            ? (q) =>
-                void navigate({
-                  to: "/admin/courses",
-                  search: (prev) => ({ ...prev, q: q || undefined }),
-                })
-            : undefined
-        }
       >
         <Segmented
           type="single"
@@ -373,92 +439,50 @@ export default function AdminCoursesPage() {
       </ListToolbar>
       {designs ? (
         <>
-          {pagesAlert}
+          {pagesAlert && <div className="px-5 pt-4">{pagesAlert}</div>}
           <DesignsTab kind={courseDesignKind} />
         </>
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto">
-          {pagesAlert}
-          {query.isError ? (
-            <div className="p-5">
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+          <div className="grid gap-4">
+            {pagesAlert}
+            {query.isError ? (
               <QueryError error={query.error} retry={() => query.refetch()} />
-            </div>
-          ) : !data ? (
-            <div className="p-5">
-              <Loading />
-            </div>
-          ) : empty ? (
-            <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
-          ) : (
-            <Table className="mt-2">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Course</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Lessons</TableHead>
-                  <TableHead className="text-right max-md:hidden">
-                    Enrolled
-                  </TableHead>
-                  <TableHead className="text-right max-md:hidden">
-                    Completed
-                  </TableHead>
-                  <TableHead className="max-lg:hidden">Access</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.length === 0 && (
-                  <EmptyRow columns={6}>No courses match.</EmptyRow>
-                )}
-                {shown.map((row) => (
-                  <ClickableRow
-                    key={row.id}
-                    onActivate={() =>
-                      void navigate({
-                        to: "/admin/courses/$courseId",
-                        params: { courseId: row.id },
-                      })
-                    }
-                  >
-                    <TableCell className="max-w-0 w-[40%]">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <Cover src={row.cover?.src ?? null} />
-                        <span className="grid min-w-0">
-                          <Link
-                            to="/admin/courses/$courseId"
-                            params={{ courseId: row.id }}
-                            className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                          >
-                            {row.title}
-                          </Link>
-                          <span className="truncate text-(--fr-text-muted) text-[11px]">
-                            {coursePath(row.slug)}
-                            {row.sample ? " · Sample content" : ""}
-                          </span>
-                        </span>
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <CourseStatusBadge status={row.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-right tabular-nums">
-                      {row.published === row.lessons
-                        ? row.lessons
-                        : `${row.published} of ${row.lessons}`}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums max-md:hidden">
-                      {row.enrolments}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums max-md:hidden">
-                      {row.enrolments ? percent(row.completion) : "—"}
-                    </TableCell>
-                    <TableCell className="max-w-0 truncate text-muted-foreground max-lg:hidden">
-                      {courseAccessSentence(row.access)}
-                    </TableCell>
-                  </ClickableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+            ) : empty ? (
+              <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
+            ) : (
+              <DataTable
+                data={shown}
+                columns={columns}
+                getRowId={(row) => row.id}
+                ariaLabel="Courses"
+                pageSize={10}
+                hideFooterWhenSinglePage
+                loading={query.isPending}
+                searchPlaceholder="Search courses…"
+                searchLabel="Search courses"
+                searchValue={search.q ?? ""}
+                onSearchChange={(q) =>
+                  void navigate({
+                    to: "/admin/courses",
+                    search: (prev) => ({ ...prev, q: q || undefined }),
+                  })
+                }
+                onRowClick={(row) =>
+                  void navigate({
+                    to: "/admin/courses/$courseId",
+                    params: { courseId: row.id },
+                  })
+                }
+                emptyState={
+                  <UiEmptyState
+                    icon={<GraduationCap className="size-5" />}
+                    title="No courses match."
+                  />
+                }
+              />
+            )}
+          </div>
         </div>
       )}
       <NewCourseDialog open={creating} onOpenChange={setCreating} />

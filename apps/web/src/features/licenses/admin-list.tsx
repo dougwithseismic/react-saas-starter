@@ -7,25 +7,24 @@
  * key, above the list, and plans' keys in it with their workspace.
  */
 import {
+  type AdminLicenseRow,
   type LicenseStatus,
   licenseStatuses,
   licenseStatusLabels,
 } from "@repo/contracts";
 import {
+  createDataTableColumnHelper,
+  DataTable,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  EmptyState as UiEmptyState,
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { Loading, QueryError } from "../../components/query-state";
-import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../admin/list";
+import { useEffect, useMemo, useState } from "react";
+import { QueryError } from "../../components/query-state";
+import { ListToolbar } from "../admin/list";
 import { StoreTabs } from "../store/admin/shared";
 import { LicensePlansCard } from "./plan-setting";
 import { adminLicensesOptions } from "./queries";
@@ -55,197 +54,238 @@ function EmptyState() {
   );
 }
 
+const licenseCol = createDataTableColumnHelper<AdminLicenseRow>();
+
 export default function AdminLicensesPage() {
   const search = useSearch({ from: "/admin/store/licenses" });
   const navigate = useNavigate({ from: "/admin/store/licenses" });
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
   const page = search.page ?? 1;
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
+
   const query = useQuery(
     adminLicensesOptions({ q: search.q, status: search.status, page }),
   );
   const data = query.data;
   const filtered = !!(search.q || search.status);
   const empty = data && data.counts.all === 0 && !search.q;
+
+  const columns = useMemo(
+    () => [
+      licenseCol.accessor("key", {
+        header: "Key",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid min-w-0 max-w-80 gap-0.5">
+              <Link
+                to="/admin/store/licenses/$licenseId"
+                params={{ licenseId: item.id }}
+                onClick={(event) => event.stopPropagation()}
+                className="truncate outline-none hover:underline focus-visible:underline"
+              >
+                <KeyText value={item.key} />
+              </Link>
+              <span className="truncate text-(--fr-text-muted) text-[11px]">
+                {item.order
+                  ? `${item.product.title} · #${item.order.number}`
+                  : `${item.product.title} plan`}
+              </span>
+            </span>
+          );
+        },
+      }),
+      licenseCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="grid justify-items-start gap-0.5">
+              <LicenseStatusBadge status={item.status} />
+              <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
+                {expiryText(item.expiresAt, item.source === "plan")}
+              </span>
+            </span>
+          );
+        },
+      }),
+      licenseCol.accessor(
+        (item) =>
+          item.organization?.name ??
+          item.buyer.name ??
+          item.buyer.email ??
+          "A guest",
+        {
+          id: "buyer",
+          header: "Buyer",
+          cell: ({ row }) => {
+            const item = row.original;
+            return item.organization ? (
+              <span className="grid min-w-0 max-w-56">
+                <span className="truncate text-foreground">
+                  {item.organization.name}
+                </span>
+                <span className="truncate text-(--fr-text-muted) text-[11px]">
+                  Workspace
+                </span>
+              </span>
+            ) : (
+              <span className="grid min-w-0 max-w-56">
+                <span className="truncate text-foreground">
+                  {item.buyer.name ?? item.buyer.email ?? "A guest"}
+                </span>
+                {item.buyer.name && item.buyer.email && (
+                  <span className="truncate text-(--fr-text-muted) text-[11px]">
+                    {item.buyer.email}
+                  </span>
+                )}
+              </span>
+            );
+          },
+        },
+      ),
+      licenseCol.accessor((item) => item.activations.used, {
+        id: "activations",
+        header: "Activations",
+        cell: ({ row }) => (
+          <span className="block whitespace-nowrap text-right tabular-nums">
+            {activationsText(row.original.activations)}
+          </span>
+        ),
+      }),
+      licenseCol.accessor("createdAt", {
+        header: "Issued",
+        cell: (info) => (
+          <span className="block whitespace-nowrap text-right text-(--fr-text-muted) tabular-nums">
+            {licenseDay(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ListToolbar
-        title="Store"
-        total={data?.counts.all}
-        search={search.q}
-        searchLabel="Search license keys"
-        onSearch={
-          empty
-            ? undefined
-            : (q) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    q: q || undefined,
-                    page: undefined,
-                  }),
-                })
-        }
-        titleOnPhones={false}
-      >
+      <ListToolbar title="Store" total={data?.counts.all} titleOnPhones={false}>
         <StoreTabs current="/admin/store/licenses" />
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="px-5 pt-4">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
           <LicensePlansCard />
-        </div>
-        {query.isError ? (
-          <div className="p-5">
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : empty ? (
-          <EmptyState />
-        ) : (
-          <>
-            <div className="flex items-center gap-2.5 overflow-x-auto px-5 pt-4 pb-1">
-              <Segmented
-                type="single"
-                aria-label="Show"
-                className="w-auto min-w-max"
-                value={search.status ?? "all"}
-                onValueChange={(value) =>
-                  value &&
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      status:
-                        value === "all" ? undefined : (value as LicenseStatus),
-                      page: undefined,
-                    }),
-                  })
-                }
-              >
-                <SegmentedItem value="all" className="px-2.5">
-                  All{" "}
-                  <span className="tabular-nums opacity-70">
-                    {data.counts.all}
-                  </span>
-                </SegmentedItem>
-                {licenseStatuses.map((status) => (
-                  <SegmentedItem key={status} value={status} className="px-2.5">
-                    {licenseStatusLabels[status]}{" "}
-                    <span className="tabular-nums opacity-70">
-                      {data.counts[status]}
-                    </span>
-                  </SegmentedItem>
-                ))}
-              </Segmented>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Key</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="max-md:hidden">Buyer</TableHead>
-                  <TableHead className="text-right max-lg:hidden">
-                    Activations
-                  </TableHead>
-                  <TableHead className="text-right max-sm:hidden">
-                    Issued
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.length === 0 ? (
-                  <EmptyRow columns={5}>
-                    {filtered
-                      ? "No license key matches."
-                      : "No license keys here yet."}
-                  </EmptyRow>
-                ) : (
-                  data.items.map((row) => (
-                    <ClickableRow
-                      key={row.id}
-                      onActivate={() =>
+          ) : empty ? (
+            <EmptyState />
+          ) : (
+            <DataTable
+              data={data?.items ?? []}
+              columns={columns}
+              getRowId={(row) => row.id}
+              ariaLabel="License keys"
+              searchPlaceholder="Search license keys…"
+              searchLabel="Search license keys"
+              searchValue={queryInput}
+              onSearchChange={setQueryInput}
+              loading={query.isPending || query.isFetching}
+              manualPagination={
+                data
+                  ? {
+                      page,
+                      total: data.total,
+                      pageSize: data.pageSize,
+                      onPageChange: (next) =>
                         void navigate({
-                          to: "/admin/store/licenses/$licenseId",
-                          params: { licenseId: row.id },
-                        })
-                      }
-                    >
-                      <TableCell className="max-w-0 w-[42%]">
-                        <span className="grid min-w-0 gap-0.5">
-                          <Link
-                            to="/admin/store/licenses/$licenseId"
-                            params={{ licenseId: row.id }}
-                            className="truncate outline-none hover:underline focus-visible:underline"
-                          >
-                            <KeyText value={row.key} />
-                          </Link>
-                          <span className="truncate text-(--fr-text-muted) text-[11px]">
-                            {row.order
-                              ? `${row.product.title} · #${row.order.number}`
-                              : `${row.product.title} plan`}
-                          </span>
+                          search: (prev) => ({
+                            ...prev,
+                            page: next > 1 ? next : undefined,
+                          }),
+                        }),
+                    }
+                  : undefined
+              }
+              toolbar={
+                data ? (
+                  <Segmented
+                    type="single"
+                    aria-label="Show"
+                    className="w-auto min-w-max"
+                    value={search.status ?? "all"}
+                    onValueChange={(value) =>
+                      value &&
+                      void navigate({
+                        search: (prev) => ({
+                          ...prev,
+                          status:
+                            value === "all"
+                              ? undefined
+                              : (value as LicenseStatus),
+                          page: undefined,
+                        }),
+                      })
+                    }
+                  >
+                    <SegmentedItem value="all" className="px-2.5">
+                      All{" "}
+                      <span className="tabular-nums opacity-70">
+                        {data.counts.all}
+                      </span>
+                    </SegmentedItem>
+                    {licenseStatuses.map((status) => (
+                      <SegmentedItem
+                        key={status}
+                        value={status}
+                        className="px-2.5"
+                      >
+                        {licenseStatusLabels[status]}{" "}
+                        <span className="tabular-nums opacity-70">
+                          {data.counts[status]}
                         </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="grid justify-items-start gap-0.5">
-                          <LicenseStatusBadge status={row.status} />
-                          <span className="whitespace-nowrap text-(--fr-text-muted) text-[11px]">
-                            {expiryText(row.expiresAt, row.source === "plan")}
-                          </span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="max-w-0 max-md:hidden">
-                        {row.organization ? (
-                          <span className="grid min-w-0">
-                            <span className="truncate text-foreground">
-                              {row.organization.name}
-                            </span>
-                            <span className="truncate text-(--fr-text-muted) text-[11px]">
-                              Workspace
-                            </span>
-                          </span>
-                        ) : (
-                          <span className="grid min-w-0">
-                            <span className="truncate text-foreground">
-                              {row.buyer.name ?? row.buyer.email ?? "A guest"}
-                            </span>
-                            {row.buyer.name && row.buyer.email && (
-                              <span className="truncate text-(--fr-text-muted) text-[11px]">
-                                {row.buyer.email}
-                              </span>
-                            )}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums max-lg:hidden">
-                        {activationsText(row.activations)}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right text-(--fr-text-muted) max-sm:hidden">
-                        {licenseDay(row.createdAt)}
-                      </TableCell>
-                    </ClickableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </>
-        )}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                ) : null
+              }
+              onRowClick={(row) =>
+                void navigate({
+                  to: "/admin/store/licenses/$licenseId",
+                  params: { licenseId: row.id },
+                })
+              }
+              emptyState={
+                <UiEmptyState
+                  icon={<KeyRound className="size-5" />}
+                  title={
+                    filtered
+                      ? "No license key matches."
+                      : "No license keys here yet."
+                  }
+                />
+              }
+            />
+          )}
+        </div>
       </div>
-      {data && (
-        <Pager
-          page={page}
-          pageSize={data.pageSize}
-          total={data.total}
-          onPage={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                page: next > 1 ? next : undefined,
-              }),
-            })
-          }
-        />
-      )}
     </div>
   );
 }

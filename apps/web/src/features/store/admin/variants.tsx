@@ -15,6 +15,9 @@ import {
 import {
   Button,
   Checkbox,
+  cn,
+  createDataTableColumnHelper,
+  DataTable,
   Field,
   Input,
   Select,
@@ -26,7 +29,7 @@ import {
   toast,
 } from "@repo/ui";
 import { Plus, Trash2 } from "lucide-react";
-import { type KeyboardEvent, useId, useState } from "react";
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { tickState } from "../../admin/list";
 import { MoneyInput, TagInput } from "./shared";
 
@@ -320,6 +323,8 @@ function BulkSet({
   );
 }
 
+const variantCol = createDataTableColumnHelper<VariantDraft>();
+
 export function VariantsTable({
   variants,
   onChange,
@@ -342,14 +347,30 @@ export function VariantsTable({
   invalid: ReadonlyMap<string, string>;
 }) {
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
-  const keys = variants.map(comboKey);
-  const live = new Set(keys.filter((key) => picked.has(key)));
-  const set = (key: string, change: Partial<VariantDraft>) =>
-    onChange(
-      variants.map((variant) =>
+  const keys = useMemo(() => variants.map(comboKey), [variants]);
+  const live = useMemo(
+    () => new Set(keys.filter((key) => picked.has(key))),
+    [keys, picked],
+  );
+  // Keep latest callbacks in refs so DataTable column definitions stay stable
+  // across keystrokes and inline inputs never lose focus.
+  const latestRef = useRef({
+    variants,
+    onChange,
+    validity,
+    live,
+    keys,
+  });
+  latestRef.current = { variants, onChange, validity, live, keys };
+
+  const set = (key: string, change: Partial<VariantDraft>) => {
+    const { variants: current, onChange: emit } = latestRef.current;
+    emit(
+      current.map((variant) =>
         comboKey(variant) === key ? { ...variant, ...change } : variant,
       ),
     );
+  };
   const priceHint = moneyInput(productPrice, currency);
   const offered = variants.filter((variant) => variant.available).length;
   // What the marked prices say, each once (moneyProblem).
@@ -360,6 +381,207 @@ export function VariantsTable({
         .map(([, problem]) => problem),
     ),
   ];
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: set reads latestRef to keep inputs mounted while typing
+  const columns = useMemo(
+    () => [
+      ...(!disabled
+        ? [
+            variantCol.display({
+              id: "pick",
+              enableSorting: false,
+              header: () => (
+                <Checkbox
+                  aria-label="Pick every variant"
+                  checked={tickState(
+                    latestRef.current.live.size,
+                    latestRef.current.keys.length,
+                  )}
+                  onCheckedChange={(value) =>
+                    setPicked(
+                      value === true
+                        ? new Set(latestRef.current.keys)
+                        : new Set(),
+                    )
+                  }
+                />
+              ),
+              cell: ({ row }) => {
+                const key = comboKey(row.original);
+                const name = comboName(row.original);
+                return (
+                  <Checkbox
+                    aria-label={`Pick ${name}`}
+                    checked={latestRef.current.live.has(key)}
+                    onCheckedChange={(value) =>
+                      setPicked((current) => {
+                        const next = new Set(current);
+                        if (value === true) next.add(key);
+                        else next.delete(key);
+                        return next;
+                      })
+                    }
+                  />
+                );
+              },
+            }),
+          ]
+        : []),
+      variantCol.accessor((variant) => comboName(variant), {
+        id: "variant",
+        header: "Variant",
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span
+            className={cn(
+              "font-[550]",
+              row.original.available
+                ? "text-foreground"
+                : "text-muted-foreground",
+            )}
+          >
+            {comboName(row.original)}
+          </span>
+        ),
+      }),
+      variantCol.display({
+        id: "price",
+        header: "Price",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const variant = row.original;
+          const key = comboKey(variant);
+          const name = comboName(variant);
+          return (
+            <div className="min-w-28">
+              <MoneyInput
+                aria-label={`Price for ${name}`}
+                currency={currency}
+                value={variant.price}
+                placeholder={priceHint}
+                disabled={disabled}
+                onChange={(price) => set(key, { price })}
+                onValidity={(problem) =>
+                  latestRef.current.validity(`variant:${key}:price`)(problem)
+                }
+              />
+            </div>
+          );
+        },
+      }),
+      variantCol.display({
+        id: "compareAt",
+        header: "Compare-at",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const variant = row.original;
+          const key = comboKey(variant);
+          const name = comboName(variant);
+          return (
+            <div className="min-w-28">
+              <MoneyInput
+                aria-label={`Compare-at price for ${name}`}
+                currency={currency}
+                value={variant.compareAtPrice}
+                disabled={disabled}
+                onChange={(compareAtPrice) => set(key, { compareAtPrice })}
+                onValidity={(problem) =>
+                  latestRef.current.validity(`variant:${key}:compare`)(problem)
+                }
+              />
+            </div>
+          );
+        },
+      }),
+      variantCol.display({
+        id: "sku",
+        header: "SKU",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const variant = row.original;
+          const key = comboKey(variant);
+          const name = comboName(variant);
+          return (
+            <div className="min-w-28">
+              <Input
+                aria-label={`SKU for ${name}`}
+                value={variant.sku}
+                maxLength={storeLimits.sku}
+                spellCheck={false}
+                disabled={disabled}
+                onChange={(event) => set(key, { sku: event.target.value })}
+              />
+            </div>
+          );
+        },
+      }),
+      ...(trackStock
+        ? [
+            variantCol.display({
+              id: "stock",
+              header: "Stock",
+              enableSorting: false,
+              cell: ({ row }) => {
+                const variant = row.original;
+                const key = comboKey(variant);
+                const name = comboName(variant);
+                return (
+                  <div className="min-w-20">
+                    <StockInput
+                      label={`Stock for ${name}`}
+                      value={variant.stock}
+                      disabled={disabled}
+                      onChange={(stock) => set(key, { stock })}
+                    />
+                  </div>
+                );
+              },
+            }),
+          ]
+        : []),
+      variantCol.display({
+        id: "image",
+        header: "Image",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const variant = row.original;
+          const key = comboKey(variant);
+          const name = comboName(variant);
+          return (
+            <div className="min-w-28">
+              <VariantImage
+                label={`Image for ${name}`}
+                value={variant.image}
+                media={media}
+                disabled={disabled}
+                onChange={(image) => set(key, { image })}
+              />
+            </div>
+          );
+        },
+      }),
+      variantCol.display({
+        id: "available",
+        header: "On sale",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const variant = row.original;
+          const key = comboKey(variant);
+          const name = comboName(variant);
+          return (
+            <Switch
+              aria-label={`Sell ${name}`}
+              checked={variant.available}
+              disabled={disabled}
+              onCheckedChange={(available) => set(key, { available })}
+            />
+          );
+        },
+      }),
+    ],
+    [disabled, currency, priceHint, trackStock, media, picked],
+  );
+
   return (
     <div className="grid gap-2.5">
       <p className="text-muted-foreground leading-[1.6]">
@@ -385,130 +607,15 @@ export function VariantsTable({
           }}
         />
       )}
-      <div className="overflow-x-auto rounded-lg border border-(--fr-card-border)">
-        <table className="w-full min-w-[640px] border-collapse text-left">
-          <caption className="sr-only">Variants</caption>
-          <thead>
-            <tr className="border-(--fr-card-border) border-b text-muted-foreground">
-              {!disabled && (
-                <th className="w-8 px-2 py-1.5 font-normal">
-                  <Checkbox
-                    aria-label="Pick every variant"
-                    checked={tickState(live.size, variants.length)}
-                    onCheckedChange={(value) =>
-                      setPicked(value === true ? new Set(keys) : new Set())
-                    }
-                  />
-                </th>
-              )}
-              <th className="px-2 py-1.5 font-normal">Variant</th>
-              <th className="w-30 px-2 py-1.5 font-normal">Price</th>
-              <th className="w-30 px-2 py-1.5 font-normal">Compare-at</th>
-              <th className="w-32 px-2 py-1.5 font-normal">SKU</th>
-              {trackStock && (
-                <th className="w-22 px-2 py-1.5 font-normal">Stock</th>
-              )}
-              <th className="w-30 px-2 py-1.5 font-normal">Image</th>
-              <th className="w-16 px-2 py-1.5 font-normal">On sale</th>
-            </tr>
-          </thead>
-          <tbody>
-            {variants.map((variant) => {
-              const key = comboKey(variant);
-              const name = comboName(variant);
-              return (
-                <tr
-                  key={key}
-                  className="border-(--fr-card-border) border-b last:border-b-0 data-[off=true]:text-muted-foreground"
-                  data-off={!variant.available}
-                >
-                  {!disabled && (
-                    <td className="px-2 py-1">
-                      <Checkbox
-                        aria-label={`Pick ${name}`}
-                        checked={live.has(key)}
-                        onCheckedChange={(value) =>
-                          setPicked((current) => {
-                            const next = new Set(current);
-                            if (value === true) next.add(key);
-                            else next.delete(key);
-                            return next;
-                          })
-                        }
-                      />
-                    </td>
-                  )}
-                  <th scope="row" className="px-2 py-1 font-[550]">
-                    {name}
-                  </th>
-                  <td className="px-2 py-1">
-                    <MoneyInput
-                      aria-label={`Price for ${name}`}
-                      currency={currency}
-                      value={variant.price}
-                      placeholder={priceHint}
-                      disabled={disabled}
-                      onChange={(price) => set(key, { price })}
-                      onValidity={validity(`variant:${key}:price`)}
-                    />
-                  </td>
-                  <td className="px-2 py-1">
-                    <MoneyInput
-                      aria-label={`Compare-at price for ${name}`}
-                      currency={currency}
-                      value={variant.compareAtPrice}
-                      disabled={disabled}
-                      onChange={(compareAtPrice) =>
-                        set(key, { compareAtPrice })
-                      }
-                      onValidity={validity(`variant:${key}:compare`)}
-                    />
-                  </td>
-                  <td className="px-2 py-1">
-                    <Input
-                      aria-label={`SKU for ${name}`}
-                      value={variant.sku}
-                      maxLength={storeLimits.sku}
-                      spellCheck={false}
-                      disabled={disabled}
-                      onChange={(event) =>
-                        set(key, { sku: event.target.value })
-                      }
-                    />
-                  </td>
-                  {trackStock && (
-                    <td className="px-2 py-1">
-                      <StockInput
-                        label={`Stock for ${name}`}
-                        value={variant.stock}
-                        disabled={disabled}
-                        onChange={(stock) => set(key, { stock })}
-                      />
-                    </td>
-                  )}
-                  <td className="px-2 py-1">
-                    <VariantImage
-                      label={`Image for ${name}`}
-                      value={variant.image}
-                      media={media}
-                      disabled={disabled}
-                      onChange={(image) => set(key, { image })}
-                    />
-                  </td>
-                  <td className="px-2 py-1">
-                    <Switch
-                      aria-label={`Sell ${name}`}
-                      checked={variant.available}
-                      disabled={disabled}
-                      onCheckedChange={(available) => set(key, { available })}
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        data={variants}
+        columns={columns}
+        getRowId={(variant) => comboKey(variant)}
+        ariaLabel="Variants"
+        pageSize={25}
+        hideFooterWhenSinglePage
+        dense
+      />
       {problems.length > 0 && (
         <div role="alert" className="grid text-[11px] text-destructive">
           {problems.map((problem) => (

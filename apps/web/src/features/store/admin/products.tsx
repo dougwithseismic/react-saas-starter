@@ -13,6 +13,8 @@ import {
 import {
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -23,22 +25,17 @@ import {
   PrefixedInput,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
+  EmptyState as UiEmptyState,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ImageOff, Plus, ShoppingBag } from "lucide-react";
-import { useId, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { useEffect, useId, useMemo, useState } from "react";
+import { QueryError } from "../../../components/query-state";
 import { post } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
-import { ClickableRow, EmptyRow, ListToolbar, Pager } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
 import { adminProductsOptions, refreshStore } from "../queries";
 import {
@@ -268,6 +265,7 @@ function Issues({ row }: { row: AdminProductRow }) {
 }
 
 const units = (count: number) => (count === 1 ? "1 unit" : `${count} units`);
+const productCol = createDataTableColumnHelper<AdminProductRow>();
 
 export default function AdminStoreProductsPage() {
   const search = useSearch({ from: "/admin/store" });
@@ -275,34 +273,110 @@ export default function AdminStoreProductsPage() {
   const readOnly = useReadOnly();
   const currency = useCurrency();
   const [creating, setCreating] = useState(false);
+  const [queryInput, setQueryInput] = useState(search.q ?? "");
   const page = search.page ?? 1;
+
+  useEffect(() => {
+    setQueryInput(search.q ?? "");
+  }, [search.q]);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    if (trimmed === (search.q ?? "")) return;
+    if (!trimmed) {
+      void navigate({
+        search: (prev) => ({ ...prev, q: undefined, page: undefined }),
+      });
+      return;
+    }
+    const timer = setTimeout(() => {
+      void navigate({
+        search: (prev) => ({ ...prev, q: trimmed, page: undefined }),
+      });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [queryInput, search.q, navigate]);
+
   const query = useQuery(
     adminProductsOptions({ q: search.q, status: search.status, page }),
   );
   const data = query.data;
   const filtered = !!(search.q || search.status);
   const empty = data && data.counts.all === 0 && !search.q;
+
+  const columns = useMemo(
+    () => [
+      productCol.accessor("title", {
+        header: "Product",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="flex min-w-0 max-w-96 items-center gap-2.5">
+              <Cover src={item.cover} />
+              <span className="grid min-w-0">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link
+                    to="/admin/store/products/$productId"
+                    params={{ productId: item.id }}
+                    onClick={(event) => event.stopPropagation()}
+                    className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
+                  >
+                    {item.title}
+                  </Link>
+                  {item.sample && <SampleBadge />}
+                </span>
+                <Issues row={item} />
+              </span>
+            </span>
+          );
+        },
+      }),
+      productCol.accessor("status", {
+        header: "Status",
+        cell: (info) => <ProductStatusBadge status={info.getValue()} />,
+      }),
+      productCol.accessor((row) => row.minPrice ?? -1, {
+        id: "price",
+        header: "Price",
+        cell: ({ row }) => (
+          <span className="block whitespace-nowrap text-right tabular-nums">
+            {priceText(row.original.minPrice, row.original.maxPrice, currency)}
+          </span>
+        ),
+      }),
+      productCol.accessor("variants", {
+        header: "Variants",
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue() > 1 ? info.getValue() : "—"}
+          </span>
+        ),
+      }),
+      productCol.accessor((row) => row.stock ?? -1, {
+        id: "stock",
+        header: "Stock",
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <span className="block whitespace-nowrap text-right tabular-nums">
+              {item.stock === null ? (
+                <span className="text-(--fr-text-muted)">Not tracked</span>
+              ) : item.stock === 0 ? (
+                <span className="text-(--fr-warning)">Out of stock</span>
+              ) : (
+                units(item.stock)
+              )}
+            </span>
+          );
+        },
+      }),
+    ],
+    [currency],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <ListToolbar
-        title="Store"
-        total={data?.counts.all}
-        search={search.q}
-        searchLabel="Search products"
-        onSearch={
-          empty
-            ? undefined
-            : (q) =>
-                void navigate({
-                  search: (prev) => ({
-                    ...prev,
-                    q: q || undefined,
-                    page: undefined,
-                  }),
-                })
-        }
-        titleOnPhones={false}
-      >
+      <ListToolbar title="Store" total={data?.counts.all} titleOnPhones={false}>
         <StoreTabs current="/admin/store" />
         {!readOnly && (
           <Button
@@ -315,150 +389,103 @@ export default function AdminStoreProductsPage() {
           </Button>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="grid gap-3 px-5 pt-4 empty:hidden">
-          <StorePagesAlert />
-          <SamplesNotice />
-        </div>
-        {query.isError ? (
-          <div className="p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
+          <div className="grid gap-3 empty:hidden">
+            <StorePagesAlert />
+            <SamplesNotice />
+          </div>
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : !data ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : empty ? (
-          <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
-        ) : (
-          <>
-            <div className="overflow-x-auto px-5 pt-4 pb-1">
-              <Segmented
-                type="single"
-                aria-label="Show"
-                className="w-auto min-w-max"
-                value={search.status ?? "all"}
-                onValueChange={(value) =>
-                  value &&
-                  void navigate({
-                    search: (prev) => ({
-                      ...prev,
-                      status:
-                        value === "all" ? undefined : (value as ProductStatus),
-                      page: undefined,
-                    }),
-                  })
-                }
-              >
-                <SegmentedItem value="all" className="px-2.5">
-                  All{" "}
-                  <span className="tabular-nums opacity-70">
-                    {data.counts.all}
-                  </span>
-                </SegmentedItem>
-                {productStatuses.map((status) => (
-                  <SegmentedItem key={status} value={status} className="px-2.5">
-                    {productStatusLabels[status]}{" "}
-                    <span className="tabular-nums opacity-70">
-                      {data.counts[status]}
-                    </span>
-                  </SegmentedItem>
-                ))}
-              </Segmented>
-            </div>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Price</TableHead>
-                  <TableHead className="text-right max-md:hidden">
-                    Variants
-                  </TableHead>
-                  <TableHead className="text-right max-lg:hidden">
-                    Stock
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.length === 0 ? (
-                  <EmptyRow columns={5}>
-                    {filtered ? "No product matches." : "No products here yet."}
-                  </EmptyRow>
-                ) : (
-                  data.items.map((row) => (
-                    <ClickableRow
-                      key={row.id}
-                      onActivate={() =>
+          ) : empty ? (
+            <EmptyState onNew={() => setCreating(true)} readOnly={readOnly} />
+          ) : (
+            <DataTable
+              data={data?.items ?? []}
+              columns={columns}
+              getRowId={(row) => row.id}
+              ariaLabel="Products"
+              searchPlaceholder="Search products…"
+              searchLabel="Search products"
+              searchValue={queryInput}
+              onSearchChange={setQueryInput}
+              loading={query.isPending || query.isFetching}
+              manualPagination={
+                data
+                  ? {
+                      page,
+                      total: data.total,
+                      pageSize: data.pageSize,
+                      onPageChange: (next) =>
                         void navigate({
-                          to: "/admin/store/products/$productId",
-                          params: { productId: row.id },
-                        })
-                      }
-                    >
-                      <TableCell className="max-w-0 w-[50%]">
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <Cover src={row.cover} />
-                          <span className="grid min-w-0">
-                            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                              <Link
-                                to="/admin/store/products/$productId"
-                                params={{ productId: row.id }}
-                                className="truncate font-[550] text-foreground outline-none hover:underline focus-visible:underline"
-                              >
-                                {row.title}
-                              </Link>
-                              {row.sample && <SampleBadge />}
-                            </span>
-                            <Issues row={row} />
-                          </span>
+                          search: (prev) => ({
+                            ...prev,
+                            page: next > 1 ? next : undefined,
+                          }),
+                        }),
+                    }
+                  : undefined
+              }
+              toolbar={
+                data ? (
+                  <Segmented
+                    type="single"
+                    aria-label="Show"
+                    className="w-auto min-w-max"
+                    value={search.status ?? "all"}
+                    onValueChange={(value) =>
+                      value &&
+                      void navigate({
+                        search: (prev) => ({
+                          ...prev,
+                          status:
+                            value === "all"
+                              ? undefined
+                              : (value as ProductStatus),
+                          page: undefined,
+                        }),
+                      })
+                    }
+                  >
+                    <SegmentedItem value="all" className="px-2.5">
+                      All{" "}
+                      <span className="tabular-nums opacity-70">
+                        {data.counts.all}
+                      </span>
+                    </SegmentedItem>
+                    {productStatuses.map((status) => (
+                      <SegmentedItem
+                        key={status}
+                        value={status}
+                        className="px-2.5"
+                      >
+                        {productStatusLabels[status]}{" "}
+                        <span className="tabular-nums opacity-70">
+                          {data.counts[status]}
                         </span>
-                      </TableCell>
-                      <TableCell>
-                        <ProductStatusBadge status={row.status} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums">
-                        {priceText(row.minPrice, row.maxPrice, currency)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums max-md:hidden">
-                        {row.variants > 1 ? row.variants : "—"}
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-right tabular-nums max-lg:hidden">
-                        {row.stock === null ? (
-                          <span className="text-(--fr-text-muted)">
-                            Not tracked
-                          </span>
-                        ) : row.stock === 0 ? (
-                          <span className="text-(--fr-warning)">
-                            Out of stock
-                          </span>
-                        ) : (
-                          units(row.stock)
-                        )}
-                      </TableCell>
-                    </ClickableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </>
-        )}
+                      </SegmentedItem>
+                    ))}
+                  </Segmented>
+                ) : null
+              }
+              onRowClick={(row) =>
+                void navigate({
+                  to: "/admin/store/products/$productId",
+                  params: { productId: row.id },
+                })
+              }
+              emptyState={
+                <UiEmptyState
+                  icon={<ShoppingBag className="size-5" />}
+                  title={
+                    filtered ? "No product matches." : "No products here yet."
+                  }
+                />
+              }
+            />
+          )}
+        </div>
       </div>
-      {data && (
-        <Pager
-          page={page}
-          pageSize={data.pageSize}
-          total={data.total}
-          onPage={(next) =>
-            void navigate({
-              search: (prev) => ({
-                ...prev,
-                page: next > 1 ? next : undefined,
-              }),
-            })
-          }
-        />
-      )}
       <NewProductDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

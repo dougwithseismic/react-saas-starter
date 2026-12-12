@@ -43,6 +43,8 @@ import {
   Checkbox,
   ConfirmAction,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -52,6 +54,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  EmptyState,
   Feedback,
   Field,
   FloatingToolbar,
@@ -59,12 +62,6 @@ import {
   PanelSection,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -91,7 +88,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { QueryError } from "../../components/query-state";
 import { post, remove } from "../../lib/api";
 import { useMediaQuery } from "../../lib/media-query";
@@ -112,16 +109,7 @@ import {
   ImportedFrom,
   ImportWithAgentDialog,
 } from "./import-site";
-import {
-  ClickableRow,
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  SelectableRow,
-  tickState,
-  withIds,
-} from "./list";
+import { Fact, Inspector, ListToolbar, tickState, withIds } from "./list";
 import {
   deleteWarning,
   FolderPasswordDialog,
@@ -643,12 +631,13 @@ const bulkDone: Record<PageBulkAction, string> = {
   delete: "deleted",
 };
 
+const pageRowCol = createDataTableColumnHelper<PageRow>();
+
 /**
- * The tick box cell of a row. A click anywhere in it ticks, without
- * opening the page; shift-click ticks every page between this and the last.
- * Without `onTick` the cell is empty.
+ * The tick box inside a row cell. A click ticks without opening the page;
+ * shift-click ticks every page between this and the last.
  */
-function TickCell({
+function TickBox({
   label,
   checked,
   onTick,
@@ -657,21 +646,17 @@ function TickCell({
   checked: boolean | "indeterminate";
   onTick?: (range: boolean) => void;
 }) {
+  if (!onTick) return null;
   return (
-    <TableCell
-      className="w-9 pr-0"
-      data-row-control={onTick ? "" : undefined}
-      onClick={(event) => onTick?.(event.shiftKey)}
-    >
-      {onTick && (
-        // The cell does the ticking, so clicks on the box and around it agree.
-        <Checkbox
-          checked={checked}
-          aria-label={label}
-          onClick={(event) => event.preventDefault()}
-        />
-      )}
-    </TableCell>
+    <Checkbox
+      checked={checked}
+      aria-label={label}
+      onClick={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        onTick(event.shiftKey);
+      }}
+    />
   );
 }
 
@@ -849,6 +834,275 @@ export function PagesList({
   });
   const act = (action: PageBulkAction) =>
     bulk.mutate({ ids: chosen.map((page) => page.id), action });
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: helpers close over current render state
+  const columns = useMemo(
+    () => [
+      pageRowCol.display({
+        id: "select",
+        enableSorting: false,
+        header: () => (
+          <TickBox
+            label="Select every page shown"
+            checked={tickState(shownTicked, tickable.length)}
+            onTick={
+              tickable.length && !writer
+                ? () =>
+                    tick(
+                      tickable.map((page) => page.id),
+                      shownTicked < tickable.length,
+                    )
+                : undefined
+            }
+          />
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          if (item.kind === "folder") {
+            const inside = item.pages.filter((page) =>
+              ticked.has(page.id),
+            ).length;
+            return (
+              <TickBox
+                label={`Select every page in ${pagePath(item.path)}/`}
+                checked={tickState(inside, item.pages.length)}
+                onTick={
+                  !writer
+                    ? () =>
+                        tick(
+                          item.pages.map((page) => page.id),
+                          inside < item.pages.length,
+                        )
+                    : undefined
+                }
+              />
+            );
+          }
+          const { page } = item;
+          const addressed = pageHasAddress(page.slug);
+          return (
+            <TickBox
+              label={`Select ${page.title}`}
+              checked={ticked.has(page.id)}
+              onTick={
+                addressed && !writer
+                  ? (range) => tickPage(page.id, range)
+                  : undefined
+              }
+            />
+          );
+        },
+      }),
+      pageRowCol.accessor(
+        (item) =>
+          item.kind === "folder" ? pageName(item.path) : item.page.title,
+        {
+          id: "title",
+          header: "Title",
+          enableSorting: !nested,
+          cell: ({ row }) => {
+            const item = row.original;
+            if (item.kind === "folder") {
+              const Icon = item.open ? FolderOpen : Folder;
+              const locked = site.folderPasswords.includes(item.path);
+              const members = !!folderAccess(item.path)?.rule;
+              return (
+                <span
+                  className="flex items-center gap-1.5"
+                  style={indent(item.depth)}
+                >
+                  <ChevronRight
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
+                      item.open && "rotate-90",
+                    )}
+                  />
+                  <Icon
+                    aria-hidden="true"
+                    className="size-3.5 shrink-0 text-(--fr-text-muted)"
+                  />
+                  <span className="truncate font-[550] text-foreground">
+                    {pageName(item.path)}
+                  </span>
+                  <Badge variant="count">{count(item.pages.length)}</Badge>
+                  {locked && (
+                    <span
+                      className="flex shrink-0 items-center text-(--fr-text-muted)"
+                      title="Asks for a password"
+                    >
+                      <LockKeyhole aria-hidden="true" className="size-3.5" />
+                      <span className="sr-only">Asks for a password</span>
+                    </span>
+                  )}
+                  {members && (
+                    <Badge variant="neutral" className="gap-1">
+                      <LockKeyhole aria-hidden="true" className="size-3" />
+                      Members
+                    </Badge>
+                  )}
+                  {!writer && (
+                    // biome-ignore lint/a11y/noStaticElementInteractions: stop menu clicks from toggling the folder row
+                    <span
+                      className="ml-auto shrink-0"
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyDown={(event) => event.stopPropagation()}
+                    >
+                      <FolderMenu
+                        folder={item.path}
+                        locked={locked}
+                        members={members}
+                        onNewPage={() => setCreating(item.path)}
+                        onRename={() => setRenaming(item.path)}
+                        onPassword={(mode) =>
+                          setLocking({ folder: item.path, mode })
+                        }
+                        onAccess={() => setMembering(item.path)}
+                        onAlone={
+                          item.path === search.folder
+                            ? undefined
+                            : () => onView({ folder: item.path })
+                        }
+                      />
+                    </span>
+                  )}
+                </span>
+              );
+            }
+            const { page } = item;
+            return (
+              // biome-ignore lint/a11y/noStaticElementInteractions: double-click shortcut to open editor; row click/keyboard handled by DataTable
+              <div
+                data-page-row={page.slug}
+                onDoubleClick={opens ? undefined : () => edit(page)}
+                className={cn(
+                  "min-w-0 transition-opacity",
+                  dimmed(page) && "opacity-40",
+                )}
+              >
+                <span
+                  className="flex items-center gap-1.5"
+                  style={indent(item.depth)}
+                >
+                  {nested && (
+                    <>
+                      <span aria-hidden="true" className="w-3.5" />
+                      <FileText
+                        aria-hidden="true"
+                        className={cn(
+                          "size-3.5 shrink-0 text-(--fr-text-muted)",
+                          onOpen && "sm:hidden",
+                        )}
+                      />
+                    </>
+                  )}
+                  {onOpen && (
+                    <PagePreview
+                      pageId={page.id}
+                      title={page.title}
+                      width={64}
+                      className="rounded-[3px] border border-(--fr-card-border) max-sm:hidden"
+                    />
+                  )}
+                  <span className="truncate font-[550] text-foreground">
+                    {page.title}
+                  </span>
+                  <PageOpenBy pageId={page.id} />
+                </span>
+                {phone && (
+                  <span
+                    className="mt-0.5 block truncate text-(--fr-text-muted) text-xs"
+                    style={indent(item.depth)}
+                  >
+                    <PageAddress slug={page.slug} />
+                  </span>
+                )}
+              </div>
+            );
+          },
+        },
+      ),
+      pageRowCol.accessor(
+        (item) =>
+          item.kind === "folder"
+            ? pagePath(item.path)
+            : pagePath(item.page.slug),
+        {
+          id: "address",
+          header: "Address",
+          enableSorting: !nested,
+          cell: ({ row }) => {
+            const item = row.original;
+            if (item.kind === "folder") {
+              return (
+                <span className="text-(--fr-text-muted)">
+                  {pagePath(item.path)}/
+                </span>
+              );
+            }
+            return <PageAddress slug={item.page.slug} />;
+          },
+        },
+      ),
+      pageRowCol.accessor(
+        (item) => (item.kind === "folder" ? "" : item.page.status),
+        {
+          id: "status",
+          header: "Status",
+          enableSorting: !nested,
+          cell: ({ row }) => {
+            const item = row.original;
+            if (item.kind === "folder") {
+              const published = item.pages.filter(
+                (page) => page.status === "published",
+              ).length;
+              return (
+                <span className="text-(--fr-text-muted)">
+                  {published === item.pages.length
+                    ? "All published"
+                    : `${count(published)} of ${count(item.pages.length)} published`}
+                </span>
+              );
+            }
+            return <PageStatus page={item.page} />;
+          },
+        },
+      ),
+      pageRowCol.accessor(
+        (item) => (item.kind === "folder" ? "" : item.page.updatedAt),
+        {
+          id: "updatedAt",
+          header: "Edited",
+          enableSorting: !nested,
+          cell: ({ row }) => {
+            const item = row.original;
+            if (item.kind === "folder") {
+              return <span className="text-(--fr-text-muted)">—</span>;
+            }
+            return (
+              <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+                {formatDate(item.page.updatedAt)}
+              </span>
+            );
+          },
+        },
+      ),
+    ],
+    [
+      shownTicked,
+      tickable,
+      writer,
+      ticked,
+      nested,
+      site.folderPasswords,
+      locks.data,
+      search.folder,
+      onOpen,
+      opens,
+      phone,
+      marked,
+    ],
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="relative flex min-w-0 flex-1 flex-col">
@@ -976,156 +1230,59 @@ export function PagesList({
                 />
               )
             ) : (
-              <Table>
-                <TableHeader data-tour="pages-list">
-                  <TableRow>
-                    <TickCell
-                      label="Select every page shown"
-                      checked={tickState(shownTicked, tickable.length)}
-                      onTick={
-                        tickable.length && !writer
-                          ? () =>
-                              tick(
-                                tickable.map((page) => page.id),
-                                shownTicked < tickable.length,
-                              )
-                          : undefined
-                      }
-                    />
-                    <TableHead>Title</TableHead>
-                    {/* On a phone the address sits under the title. */}
-                    <TableHead className="max-sm:hidden">Address</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="max-md:hidden">Edited</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {list.data && rows.length === 0 && (
-                    <EmptyRow columns={5}>
-                      {term ? (
-                        "No pages match."
-                      ) : (
-                        <span className="grid justify-items-center gap-3">
-                          {writer ? (
-                            "No pages yet."
-                          ) : (
-                            <>
-                              No pages yet. Create one to start building, or
-                              bring your current site over.
-                              <ImportWithAgentDialog variant="primary" />
-                            </>
-                          )}
-                        </span>
-                      )}
-                    </EmptyRow>
-                  )}
-                  {rows.map((row) => {
-                    if (row.kind === "folder")
-                      return (
-                        <FolderRow
-                          key={`folder:${row.path}`}
-                          row={row}
-                          ticked={ticked}
-                          onTick={writer ? undefined : tick}
-                          onToggle={(open) => toggle(row.path, open)}
-                          locked={site.folderPasswords.includes(row.path)}
-                          onNewPage={() => setCreating(row.path)}
-                          onRename={() => setRenaming(row.path)}
-                          onPassword={(mode) =>
-                            setLocking({ folder: row.path, mode })
-                          }
-                          members={!!folderAccess(row.path)?.rule}
-                          onAccess={() => setMembering(row.path)}
-                          onAlone={
-                            row.path === search.folder
-                              ? undefined
-                              : () => onView({ folder: row.path })
-                          }
-                        />
-                      );
-                    const { page } = row;
-                    const addressed = pageHasAddress(page.slug);
-                    return (
-                      <SelectableRow
-                        key={page.id}
-                        data-page-row={page.slug}
-                        selected={selected?.id === page.id}
-                        onSelect={() => open(page)}
-                        // In Design the click has opened the map already,
-                        // and a content editor's opens the editor.
-                        onDoubleClick={opens ? undefined : () => edit(page)}
-                        aria-label={
-                          onOpen ? `Open ${page.title}'s map` : undefined
+              <div data-tour="pages-list" className="grid gap-4 p-5 max-sm:p-3">
+                <DataTable
+                  data={rows}
+                  columns={columns}
+                  getRowId={(row) =>
+                    row.kind === "folder" ? `folder:${row.path}` : row.page.id
+                  }
+                  ariaLabel="Pages"
+                  pageSize={onOpen ? Math.max(50, rows.length) : 10}
+                  hideFooterWhenSinglePage={Boolean(onOpen)}
+                  loading={list.isPending}
+                  onRowClick={(row) =>
+                    row.kind === "folder" ? toggle(row.path) : open(row.page)
+                  }
+                  isRowSelected={(row) =>
+                    row.kind === "page" && selected?.id === row.page.id
+                  }
+                  emptyState={
+                    term ? (
+                      <EmptyState
+                        icon={<FileText className="size-5" />}
+                        title="No pages match."
+                        description={`No pages matched “${search.q}”.`}
+                      />
+                    ) : (
+                      <EmptyState
+                        icon={<FileText className="size-5" />}
+                        title="No pages yet."
+                        description={
+                          writer
+                            ? "Pages will appear here once they are created."
+                            : "Create one to start building, or bring your current site over."
                         }
-                        className={cn(
-                          "transition-opacity",
-                          dimmed(page) && "opacity-40",
-                        )}
-                      >
-                        <TickCell
-                          label={`Select ${page.title}`}
-                          checked={ticked.has(page.id)}
-                          onTick={
-                            addressed && !writer
-                              ? (range) => tickPage(page.id, range)
-                              : undefined
-                          }
-                        />
-                        <TableCell>
-                          <span
-                            className="flex items-center gap-1.5"
-                            style={indent(row.depth)}
-                          >
-                            {nested && (
-                              <>
-                                <span aria-hidden="true" className="w-3.5" />
-                                <FileText
-                                  aria-hidden="true"
-                                  className={cn(
-                                    "size-3.5 shrink-0 text-(--fr-text-muted)",
-                                    onOpen && "sm:hidden",
-                                  )}
-                                />
-                              </>
-                            )}
-                            {/* In Design, its draft, live (PRD 107, part
-                                B). Not on a phone, where the row keeps its
-                                width and Grid draws them large. */}
-                            {onOpen && (
-                              <PagePreview
-                                pageId={page.id}
-                                title={page.title}
-                                width={64}
-                                className="rounded-[3px] border border-(--fr-card-border) max-sm:hidden"
-                              />
-                            )}
-                            <span className="truncate">{page.title}</span>
-                            <PageOpenBy pageId={page.id} />
-                          </span>
-                          {phone && (
-                            <span
-                              className="mt-0.5 block truncate text-(--fr-text-muted) text-xs"
-                              style={indent(row.depth)}
-                            >
-                              <PageAddress slug={page.slug} />
-                            </span>
-                          )}
-                        </TableCell>
-                        <TableCell className="max-sm:hidden">
-                          {!phone && <PageAddress slug={page.slug} />}
-                        </TableCell>
-                        <TableCell>
-                          <PageStatus page={page} />
-                        </TableCell>
-                        <TableCell className="max-md:hidden">
-                          {formatDate(page.updatedAt)}
-                        </TableCell>
-                      </SelectableRow>
-                    );
-                  })}
-                  {screens?.rows}
-                </TableBody>
-              </Table>
+                        action={
+                          writer ? undefined : (
+                            <ImportWithAgentDialog variant="primary" />
+                          )
+                        }
+                      />
+                    )
+                  }
+                />
+                {screens?.rows && (
+                  <div className="overflow-hidden rounded-lg border border-border">
+                    <table
+                      aria-label="App screens"
+                      className="w-full border-collapse text-left text-[12px]"
+                    >
+                      <tbody>{screens.rows}</tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             )}
           </FrameRoot.Provider>
         </div>
@@ -1246,120 +1403,6 @@ export function PagesList({
         />
       )}
     </div>
-  );
-}
-
-/** A folder: a click, Enter or Space opens or closes it, as do the arrow keys. */
-function FolderRow({
-  row,
-  ticked,
-  locked,
-  onTick,
-  onToggle,
-  onNewPage,
-  onRename,
-  onPassword,
-  members,
-  onAccess,
-  onAlone,
-}: {
-  row: Extract<PageRow, { kind: "folder" }>;
-  ticked: ReadonlySet<string>;
-  /** Asks for a password of its own (PRD 80, part H). */
-  locked: boolean;
-  /** Left out for a content editor: no ticks, and no folder menu. */
-  onTick?: (ids: string[], on: boolean) => void;
-  onToggle: (open?: boolean) => void;
-  onNewPage: () => void;
-  onRename: () => void;
-  onPassword: (mode: "set" | "remove") => void;
-  /** Locked to members (PRD 94). */
-  members: boolean;
-  onAccess: () => void;
-  /** Shows the folder alone (PRD 107, part B); not when it already is. */
-  onAlone?: () => void;
-}) {
-  const inside = row.pages.filter((page) => ticked.has(page.id)).length;
-  const published = row.pages.filter(
-    (page) => page.status === "published",
-  ).length;
-  const Icon = row.open ? FolderOpen : Folder;
-  return (
-    <ClickableRow
-      aria-expanded={row.open}
-      onActivate={() => onToggle()}
-      onKeyDown={(event) => {
-        if (event.key === "ArrowRight") onToggle(true);
-        else if (event.key === "ArrowLeft") onToggle(false);
-      }}
-    >
-      <TickCell
-        label={`Select every page in ${pagePath(row.path)}/`}
-        checked={tickState(inside, row.pages.length)}
-        onTick={
-          onTick
-            ? () =>
-                onTick(
-                  row.pages.map((page) => page.id),
-                  inside < row.pages.length,
-                )
-            : undefined
-        }
-      />
-      <TableCell>
-        <span className="flex items-center gap-1.5" style={indent(row.depth)}>
-          <ChevronRight
-            aria-hidden="true"
-            className={cn(
-              "size-3.5 shrink-0 text-(--fr-text-muted) transition-transform",
-              row.open && "rotate-90",
-            )}
-          />
-          <Icon
-            aria-hidden="true"
-            className="size-3.5 shrink-0 text-(--fr-text-muted)"
-          />
-          <span className="truncate font-[550]">{pageName(row.path)}</span>
-          <Badge variant="count">{count(row.pages.length)}</Badge>
-          {locked && (
-            <span
-              className="flex shrink-0 items-center text-(--fr-text-muted)"
-              title="Asks for a password"
-            >
-              <LockKeyhole aria-hidden="true" className="size-3.5" />
-              <span className="sr-only">Asks for a password</span>
-            </span>
-          )}
-          {members && (
-            <Badge variant="neutral" className="gap-1">
-              <LockKeyhole aria-hidden="true" className="size-3" />
-              Members
-            </Badge>
-          )}
-          {onTick && (
-            <FolderMenu
-              folder={row.path}
-              locked={locked}
-              members={members}
-              onNewPage={onNewPage}
-              onRename={onRename}
-              onPassword={onPassword}
-              onAccess={onAccess}
-              onAlone={onAlone}
-            />
-          )}
-        </span>
-      </TableCell>
-      <TableCell className="text-(--fr-text-muted) max-sm:hidden">
-        {pagePath(row.path)}/
-      </TableCell>
-      <TableCell className="text-(--fr-text-muted)">
-        {published === row.pages.length
-          ? "All published"
-          : `${count(published)} of ${count(row.pages.length)} published`}
-      </TableCell>
-      <TableCell className="max-md:hidden" />
-    </ClickableRow>
   );
 }
 

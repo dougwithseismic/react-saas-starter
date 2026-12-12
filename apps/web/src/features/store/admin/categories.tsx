@@ -27,6 +27,8 @@ import {
   AlertDialogTitle,
   Badge,
   Button,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -42,12 +44,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   toast,
 } from "@repo/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -62,11 +58,11 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Loading, QueryError } from "../../../components/query-state";
+import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
 import { ApiError } from "../../../lib/auth-client";
 import { queryClient } from "../../../lib/query-client";
-import { ClickableRow, EmptyRow, ListToolbar } from "../../admin/list";
+import { ListToolbar } from "../../admin/list";
 import { slugify } from "../../admin/pages";
 import { PageDesign } from "../../designs/design-card";
 import { MarkdownEditor } from "../../markdown/markdown-editor";
@@ -693,6 +689,8 @@ function EmptyState({
   );
 }
 
+const categoryCol = createDataTableColumnHelper<AdminCategory>();
+
 export default function AdminStoreCategoriesPage() {
   const readOnly = useReadOnly();
   const query = useQuery(adminCategoriesOptions);
@@ -702,7 +700,7 @@ export default function AdminStoreCategoriesPage() {
   const navigate = useNavigate({ from: "/admin/store/categories" });
   const [deleting, setDeleting] = useState<AdminCategory | null>(null);
   const all = query.data?.categories ?? [];
-  const tree = categoryTree(all);
+  const tree = useMemo(() => categoryTree(all), [all]);
   const editing =
     search.category === "new"
       ? "new"
@@ -755,6 +753,108 @@ export default function AdminStoreCategoriesPage() {
   };
   const siblingsOf = (category: AdminCategory) =>
     tree.filter((each) => each.parentId === category.parentId);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: move/siblingsOf close over tree & reorder
+  const columns = useMemo(
+    () => [
+      categoryCol.accessor("title", {
+        header: "Category",
+        enableSorting: false,
+        cell: ({ row }) => {
+          const category = row.original;
+          return (
+            <span
+              className={`flex min-w-0 max-w-80 items-center gap-2.5 ${category.parentId ? "pl-6" : ""}`}
+            >
+              <Cover src={category.image || null} />
+              <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="truncate font-[550] text-foreground">
+                  {category.title}
+                </span>
+                {category.sample && <SampleBadge />}
+              </span>
+            </span>
+          );
+        },
+      }),
+      categoryCol.accessor("slug", {
+        header: "Address",
+        enableSorting: false,
+        cell: (info) => (
+          <span className="text-muted-foreground">
+            {categoryPath(info.getValue())}
+          </span>
+        ),
+      }),
+      categoryCol.accessor("status", {
+        header: "Status",
+        enableSorting: false,
+        cell: (info) => (
+          <Badge variant={info.getValue() === "active" ? "success" : "neutral"}>
+            {info.getValue() === "active" ? "Active" : "Draft"}
+          </Badge>
+        ),
+      }),
+      categoryCol.accessor((row) => row.productIds.length, {
+        id: "products",
+        header: "Products",
+        enableSorting: false,
+        cell: (info) => (
+          <span className="block text-right tabular-nums">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      categoryCol.display({
+        id: "actions",
+        enableSorting: false,
+        header: () => <span className="sr-only">Order and actions</span>,
+        cell: ({ row }) => {
+          if (readOnly) return null;
+          const category = row.original;
+          const siblings = siblingsOf(category);
+          const at = siblings.findIndex((each) => each.id === category.id);
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: stop action clicks from opening category dialog
+            <span
+              className="flex justify-end gap-0.5"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Move ${category.title} up`}
+                disabled={at === 0 || reorder.isPending}
+                onClick={() => move(category, -1)}
+              >
+                <ArrowUp />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Move ${category.title} down`}
+                disabled={at === siblings.length - 1 || reorder.isPending}
+                onClick={() => move(category, 1)}
+              >
+                <ArrowDown />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                aria-label={`Delete ${category.title}`}
+                onClick={() => setDeleting(category)}
+              >
+                <Trash2 />
+              </Button>
+            </span>
+          );
+        },
+      }),
+    ],
+    [tree, readOnly, reorder.isPending],
+  );
+
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <ListToolbar
@@ -770,117 +870,36 @@ export default function AdminStoreCategoriesPage() {
           </Button>
         )}
       </ListToolbar>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="grid gap-3 px-5 pt-4 empty:hidden">
-          <StorePagesAlert />
-          <SamplesNotice />
-        </div>
-        {query.isError ? (
-          <div className="p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        <div className="grid gap-4">
+          <div className="grid gap-3 empty:hidden">
+            <StorePagesAlert />
+            <SamplesNotice />
+          </div>
+          {query.isError ? (
             <QueryError error={query.error} retry={() => query.refetch()} />
-          </div>
-        ) : query.isPending ? (
-          <div className="p-5">
-            <Loading />
-          </div>
-        ) : all.length === 0 ? (
-          <EmptyState onNew={() => setEditing("new")} readOnly={readOnly} />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Category</TableHead>
-                <TableHead className="max-md:hidden">Address</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Products</TableHead>
-                <TableHead className="w-28">
-                  <span className="sr-only">Order and actions</span>
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tree.length === 0 ? (
-                <EmptyRow columns={5}>No categories.</EmptyRow>
-              ) : (
-                tree.map((category) => {
-                  const siblings = siblingsOf(category);
-                  const at = siblings.findIndex(
-                    (each) => each.id === category.id,
-                  );
-                  return (
-                    <ClickableRow
-                      key={category.id}
-                      onActivate={() => setEditing(category)}
-                    >
-                      <TableCell className="max-w-0 w-[45%]">
-                        <span
-                          className={`flex min-w-0 items-center gap-2.5 ${category.parentId ? "pl-6" : ""}`}
-                        >
-                          <Cover src={category.image || null} />
-                          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="truncate font-[550] text-foreground">
-                              {category.title}
-                            </span>
-                            {category.sample && <SampleBadge />}
-                          </span>
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground max-md:hidden">
-                        {categoryPath(category.slug)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            category.status === "active" ? "success" : "neutral"
-                          }
-                        >
-                          {category.status === "active" ? "Active" : "Draft"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {category.productIds.length}
-                      </TableCell>
-                      <TableCell>
-                        {!readOnly && (
-                          <span className="flex justify-end gap-0.5">
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Move ${category.title} up`}
-                              disabled={at === 0 || reorder.isPending}
-                              onClick={() => move(category, -1)}
-                            >
-                              <ArrowUp />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Move ${category.title} down`}
-                              disabled={
-                                at === siblings.length - 1 || reorder.isPending
-                              }
-                              onClick={() => move(category, 1)}
-                            >
-                              <ArrowDown />
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              aria-label={`Delete ${category.title}`}
-                              onClick={() => setDeleting(category)}
-                            >
-                              <Trash2 />
-                            </Button>
-                          </span>
-                        )}
-                      </TableCell>
-                    </ClickableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        )}
+          ) : !query.isPending && all.length === 0 ? (
+            <EmptyState onNew={() => setEditing("new")} readOnly={readOnly} />
+          ) : (
+            <DataTable
+              data={tree}
+              columns={columns}
+              getRowId={(category) => category.id}
+              ariaLabel="Categories"
+              pageSize={10}
+              hideFooterWhenSinglePage
+              loading={query.isPending}
+              searchPlaceholder="Search categories…"
+              searchLabel="Search categories"
+              globalFilterFn={(row, q) =>
+                row.title.toLowerCase().includes(q) ||
+                row.slug.toLowerCase().includes(q)
+              }
+              onRowClick={(category) => setEditing(category)}
+              emptyState="No categories."
+            />
+          )}
+        </div>
       </div>
       {editing && (
         <CategoryDialog

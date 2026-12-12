@@ -25,6 +25,9 @@ import {
   Button,
   Checkbox,
   cn,
+  createDataTableColumnHelper,
+  DataTable,
+  EmptyState,
   Kbd,
   SearchField,
   Segmented,
@@ -34,12 +37,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tooltip,
   toast,
 } from "@repo/ui";
@@ -62,12 +59,12 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Loading, QueryError } from "../../../components/query-state";
 import { shortcutsWait } from "../../../lib/layers";
 import { relativeTime } from "../../account/shared";
 import { ExportLink } from "../../admin/export-link";
-import { EmptyRow, Inspector, Pager } from "../../admin/list";
+import { Inspector } from "../../admin/list";
 import { overlaysOptions } from "../../admin/queries";
 import { isTyping } from "../../editor/autosave";
 import { count } from "../../experiments/queries";
@@ -590,6 +587,8 @@ function NewSubmission({
   );
 }
 
+const submissionCol = createDataTableColumnHelper<Submission>();
+
 export function Submissions({ form }: { form: FormDetail }) {
   const search = useSearch({ from: "/admin/forms/$formId" });
   const navigate = useNavigate({ from: "/admin/forms/$formId" });
@@ -713,6 +712,128 @@ export function Submissions({ form }: { form: FormDetail }) {
     rows.length > 0 && rows.every((row) => checked.has(row.id));
   const spamView = filter === "spam";
   const archivedView = filter === "archived";
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run/setChecked close over current rows & bulk
+  const tableColumns = useMemo(
+    () => [
+      submissionCol.display({
+        id: "select",
+        enableSorting: false,
+        header: () => (
+          <Checkbox
+            aria-label="Pick every row"
+            checked={allChecked ? true : checked.size ? "indeterminate" : false}
+            onCheckedChange={(value) =>
+              setChecked(value ? new Set(rows.map((row) => row.id)) : new Set())
+            }
+          />
+        ),
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: stop checkbox click from opening drawer
+            <span
+              data-row={item.id}
+              className="inline-flex items-center"
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <Checkbox
+                aria-label="Pick this row"
+                checked={checked.has(item.id)}
+                onCheckedChange={(value) =>
+                  setChecked((prev) => {
+                    const next = new Set(prev);
+                    if (value) next.add(item.id);
+                    else next.delete(item.id);
+                    return next;
+                  })
+                }
+              />
+            </span>
+          );
+        },
+      }),
+      submissionCol.display({
+        id: "starred",
+        enableSorting: false,
+        header: () => <span className="sr-only">Starred</span>,
+        cell: ({ row }) => {
+          const item = row.original;
+          return (
+            <button
+              type="button"
+              aria-label={item.starred ? "Unstar" : "Star"}
+              aria-pressed={item.starred}
+              onClick={(event) => {
+                event.stopPropagation();
+                run(item.starred ? "unstar" : "star", [item.id]);
+              }}
+              className="grid size-6 place-content-center rounded text-(--fr-text-muted) hover:text-foreground"
+            >
+              <Star
+                className={cn(
+                  "size-3.5",
+                  item.starred && "fill-(--fr-warning) text-(--fr-warning)",
+                )}
+              />
+            </button>
+          );
+        },
+      }),
+      ...shown.map((field, at) =>
+        submissionCol.accessor((item) => answerText(field, item), {
+          id: `field:${field.key}`,
+          header: field.label || field.key,
+          cell: ({ row }) => {
+            const item = row.original;
+            const unread = item.status === "new";
+            const text = answerText(field, item);
+            return (
+              <span
+                className={cn(
+                  "block max-w-60 truncate",
+                  unread && "font-[550] text-foreground",
+                )}
+              >
+                {at === 0 && unread && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="mr-1.5 inline-block size-1.5 rounded-full bg-tint align-middle"
+                    />
+                    <span className="sr-only">New: </span>
+                  </>
+                )}
+                {text || <span className="text-(--fr-text-muted)">—</span>}
+              </span>
+            );
+          },
+        }),
+      ),
+      submissionCol.accessor((item) => sourceOf(item), {
+        id: "source",
+        header: "Source",
+        cell: (info) => (
+          <span className="block max-w-40 truncate text-muted-foreground">
+            {info.getValue()}
+          </span>
+        ),
+      }),
+      submissionCol.accessor("createdAt", {
+        header: "Received",
+        cell: (info) => (
+          <span
+            className="block whitespace-nowrap text-right text-muted-foreground tabular-nums"
+            title={dateTime(info.getValue())}
+          >
+            {relativeTime(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [allChecked, checked, rows, shown],
+  );
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
@@ -898,16 +1019,14 @@ export function Submissions({ form }: { form: FormDetail }) {
             </>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
           {list.isError ? (
-            <div className="p-5">
-              <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
-          ) : list.isPending ? (
-            <div className="p-5">
-              <Loading />
-            </div>
-          ) : !counts.all && !counts.spam && filter === "inbox" && !search.q ? (
+            <QueryError error={list.error} retry={() => list.refetch()} />
+          ) : !list.isPending &&
+            !counts.all &&
+            !counts.spam &&
+            filter === "inbox" &&
+            !search.q ? (
             <div className="mx-auto grid max-w-[420px] justify-items-center gap-3 px-5 py-16 text-center">
               <span className="grid size-10 place-content-center rounded-full bg-(--fr-input)">
                 <Inbox className="size-4 text-(--fr-component)" />
@@ -924,143 +1043,38 @@ export function Submissions({ form }: { form: FormDetail }) {
               </p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-8">
-                    <Checkbox
-                      aria-label="Pick every row"
-                      checked={
-                        allChecked
-                          ? true
-                          : checked.size
-                            ? "indeterminate"
-                            : false
-                      }
-                      onCheckedChange={(value) =>
-                        setChecked(
-                          value
-                            ? new Set(rows.map((row) => row.id))
-                            : new Set(),
-                        )
-                      }
-                    />
-                  </TableHead>
-                  <TableHead className="w-8">
-                    <span className="sr-only">Starred</span>
-                  </TableHead>
-                  {shown.map((field) => (
-                    <TableHead key={field.key} className="max-w-60">
-                      {field.label || field.key}
-                    </TableHead>
-                  ))}
-                  <TableHead className="max-lg:hidden">Source</TableHead>
-                  <TableHead className="text-right">Received</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.length === 0 && (
-                  <EmptyRow columns={shown.length + 4}>
-                    {search.q
+            <DataTable
+              data={rows}
+              columns={tableColumns}
+              getRowId={(row) => row.id}
+              ariaLabel="Submissions"
+              loading={list.isPending || list.isFetching}
+              manualPagination={
+                list.data
+                  ? {
+                      page: list.data.page,
+                      total: list.data.total,
+                      pageSize: list.data.pageSize,
+                      onPageChange: (page) =>
+                        setSearch({ page: page > 1 ? page : undefined }),
+                    }
+                  : undefined
+              }
+              onRowClick={(row) => open(row.id)}
+              isRowSelected={(row) => row.id === search.open}
+              emptyState={
+                <EmptyState
+                  icon={<Inbox className="size-5" />}
+                  title={
+                    search.q
                       ? "No answers match."
-                      : `Nothing in ${filterLabels[filter].toLowerCase()}.`}
-                  </EmptyRow>
-                )}
-                {rows.map((row) => {
-                  const unread = row.status === "new";
-                  const active = row.id === search.open;
-                  return (
-                    <TableRow
-                      key={row.id}
-                      data-row={row.id}
-                      tabIndex={0}
-                      aria-selected={active}
-                      data-state={active ? "selected" : undefined}
-                      onClick={() => open(row.id)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") open(row.id);
-                      }}
-                      className={cn(
-                        "cursor-default outline-none focus-visible:bg-muted",
-                        unread && "font-[550] text-foreground",
-                      )}
-                    >
-                      <TableCell onClick={(event) => event.stopPropagation()}>
-                        <Checkbox
-                          aria-label="Pick this row"
-                          checked={checked.has(row.id)}
-                          onCheckedChange={(value) =>
-                            setChecked((prev) => {
-                              const next = new Set(prev);
-                              if (value) next.add(row.id);
-                              else next.delete(row.id);
-                              return next;
-                            })
-                          }
-                        />
-                      </TableCell>
-                      <TableCell onClick={(event) => event.stopPropagation()}>
-                        <button
-                          type="button"
-                          aria-label={row.starred ? "Unstar" : "Star"}
-                          aria-pressed={row.starred}
-                          onClick={() =>
-                            run(row.starred ? "unstar" : "star", [row.id])
-                          }
-                          className="grid size-6 place-content-center rounded text-(--fr-text-muted) hover:text-foreground"
-                        >
-                          <Star
-                            className={cn(
-                              "size-3.5",
-                              row.starred &&
-                                "fill-(--fr-warning) text-(--fr-warning)",
-                            )}
-                          />
-                        </button>
-                      </TableCell>
-                      {shown.map((field, at) => (
-                        <TableCell
-                          key={field.key}
-                          className="max-w-60 truncate"
-                        >
-                          {at === 0 && unread && (
-                            <>
-                              <span
-                                aria-hidden="true"
-                                className="mr-1.5 inline-block size-1.5 rounded-full bg-tint align-middle"
-                              />
-                              <span className="sr-only">New: </span>
-                            </>
-                          )}
-                          {answerText(field, row) || (
-                            <span className="text-(--fr-text-muted)">—</span>
-                          )}
-                        </TableCell>
-                      ))}
-                      <TableCell className="max-w-40 truncate text-muted-foreground max-lg:hidden">
-                        {sourceOf(row)}
-                      </TableCell>
-                      <TableCell
-                        className="whitespace-nowrap text-right text-muted-foreground"
-                        title={dateTime(row.createdAt)}
-                      >
-                        {relativeTime(row.createdAt)}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+                      : `Nothing in ${filterLabels[filter].toLowerCase()}.`
+                  }
+                />
+              }
+            />
           )}
         </div>
-        {list.data && (
-          <Pager
-            page={list.data.page}
-            pageSize={list.data.pageSize}
-            total={list.data.total}
-            onPage={(page) => setSearch({ page: page > 1 ? page : undefined })}
-          />
-        )}
         {rows.length > 0 && (
           <div className="flex h-8 shrink-0 items-center gap-3 border-border border-t px-3 text-(--fr-text-muted) max-md:hidden">
             <span>

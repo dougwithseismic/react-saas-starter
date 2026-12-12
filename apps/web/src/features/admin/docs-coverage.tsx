@@ -11,22 +11,14 @@ import {
   docsCoverageKindInfo,
   docsCoversField,
 } from "@repo/contracts";
-import {
-  Badge,
-  cn,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@repo/ui";
+import { Badge, cn, createDataTableColumnHelper, DataTable } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
+import { useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
 import { formatDay } from "../answers/format";
 import { DocsTabs } from "./docs-tabs";
-import { EmptyRow, ListToolbar, Tile } from "./list";
+import { ListToolbar, Tile } from "./list";
 import { docsCoverageOptions } from "./queries";
 
 const dayOf = (iso: string | null) => (iso ? formatDay(iso) : "—");
@@ -68,6 +60,9 @@ function Kinds({
   );
 }
 
+type UncoveredItem = DocsCoverage["kinds"][number]["uncovered"][number];
+const uncoveredCol = createDataTableColumnHelper<UncoveredItem>();
+
 function Uncovered({
   report,
   kind,
@@ -76,13 +71,51 @@ function Uncovered({
   kind: DocsCoverageKind;
 }) {
   const entry = report.kinds.find((each) => each.kind === kind);
-  if (!entry) return null;
   const info = docsCoverageKindInfo[kind];
-  const grouped = entry.uncovered.some((item) => item.group);
-  const named = entry.uncovered.some((item) => item.label !== item.key);
+  const uncovered = entry?.uncovered ?? [];
+  const grouped = uncovered.some((item) => item.group);
+  const named = uncovered.some((item) => item.label !== item.key);
+
+  const columns = useMemo(
+    () => [
+      uncoveredCol.accessor("key", {
+        header: "Key",
+        cell: (infoCell) => (
+          <code className="font-mono text-[11px] text-foreground">
+            {infoCell.getValue()}
+          </code>
+        ),
+      }),
+      ...(named
+        ? [
+            uncoveredCol.accessor("label", {
+              header: "Name",
+              cell: ({ row }) =>
+                row.original.label === row.original.key
+                  ? ""
+                  : row.original.label,
+            }),
+          ]
+        : []),
+      ...(grouped
+        ? [
+            uncoveredCol.accessor("group", {
+              header: "Group",
+              cell: (infoCell) => infoCell.getValue() ?? "—",
+            }),
+          ]
+        : []),
+    ],
+    [named, grouped],
+  );
+
+  if (!entry) return null;
   return (
-    <section aria-label={`${info.label} no doc covers`}>
-      <div className="flex flex-wrap items-center gap-2.5 px-5 py-2.5">
+    <section
+      aria-label={`${info.label} no doc covers`}
+      className="grid gap-3 px-5 pb-5 max-sm:px-3"
+    >
+      <div className="flex flex-wrap items-center gap-2.5">
         <h2 className="font-[550] text-foreground">
           {info.label} no doc covers
         </h2>
@@ -94,38 +127,25 @@ function Uncovered({
             ` The check holds ${entry.baseline} covered.`}
         </span>
       </div>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Key</TableHead>
-            {named && <TableHead className="max-md:hidden">Name</TableHead>}
-            {grouped && <TableHead>Group</TableHead>}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {entry.uncovered.length === 0 ? (
-            <EmptyRow columns={1 + Number(named) + Number(grouped)}>
-              Every one of the {entry.total} has a doc.
-            </EmptyRow>
-          ) : (
-            entry.uncovered.map((item) => (
-              <TableRow key={item.key}>
-                <TableCell>
-                  <code className="font-mono text-[11px] text-foreground">
-                    {item.key}
-                  </code>
-                </TableCell>
-                {named && (
-                  <TableCell className="max-md:hidden">
-                    {item.label === item.key ? "" : item.label}
-                  </TableCell>
-                )}
-                {grouped && <TableCell>{item.group}</TableCell>}
-              </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+      <DataTable
+        data={uncovered}
+        columns={columns}
+        getRowId={(item) => item.key}
+        ariaLabel={`${info.label} no doc covers`}
+        pageSize={10}
+        hideFooterWhenSinglePage
+        searchPlaceholder={
+          uncovered.length > 0
+            ? `Search uncovered ${info.label.toLowerCase()}…`
+            : undefined
+        }
+        globalFilterFn={(row, query) =>
+          row.key.toLowerCase().includes(query) ||
+          row.label.toLowerCase().includes(query) ||
+          (row.group ?? "").toLowerCase().includes(query)
+        }
+        emptyState={`Every one of the ${entry.total} has a doc.`}
+      />
     </section>
   );
 }

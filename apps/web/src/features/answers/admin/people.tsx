@@ -20,30 +20,33 @@ import {
 import {
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
   DialogTrigger,
+  EmptyState,
   Feedback,
   Field,
   Input,
   PanelSection,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { Plus, Trash2 } from "lucide-react";
-import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { Plus, Tag, Trash2, Users } from "lucide-react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
-import { EmptyRow, Inspector, SelectableRow } from "../../admin/list";
+import { Inspector } from "../../admin/list";
 import { ShortTextField } from "../../markdown/short-text-field";
 import {
   adminAuthorsOptions,
@@ -413,6 +416,9 @@ const authorDraft = (author?: AdminAuthor): AuthorDraft => ({
   links: author?.links ?? [],
 });
 
+const authorCol = createDataTableColumnHelper<AdminAuthor>();
+const topicCol = createDataTableColumnHelper<AdminTopic>();
+
 export function AuthorsTab() {
   const list = useQuery(adminAuthorsOptions);
   const { selected, select } = useTabSearch();
@@ -424,6 +430,37 @@ export function AuthorsTab() {
     if (!parsed.success) throw new Error(firstIssue(parsed.error));
     return parsed.data;
   };
+  const columns = useMemo(
+    () => [
+      authorCol.accessor("name", {
+        header: "Name",
+        cell: (info) => (
+          <span className="font-[550] text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      authorCol.accessor("role", {
+        header: "Role",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">
+            {info.getValue() || "—"}
+          </span>
+        ),
+      }),
+      authorCol.accessor("slug", {
+        header: "Address",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">
+            {authorPath(info.getValue())}
+          </span>
+        ),
+      }),
+      authorCol.accessor("answers", {
+        header: "Answers",
+        cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
+      }),
+    ],
+    [],
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -443,48 +480,34 @@ export function AuthorsTab() {
             }
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
           {list.isError ? (
-            <div className="p-5">
-              <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
+            <QueryError error={list.error} retry={() => list.refetch()} />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="max-md:hidden">Address</TableHead>
-                  <TableHead>Answers</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data && authors.length === 0 && (
-                  <EmptyRow columns={4}>
-                    No authors yet. Add the person who answers buyers'
-                    questions.
-                  </EmptyRow>
-                )}
-                {authors.map((author) => (
-                  <SelectableRow
-                    key={author.id}
-                    selected={selected === author.id}
-                    onSelect={() => select(author.id)}
-                  >
-                    <TableCell className="text-foreground">
-                      {author.name}
-                    </TableCell>
-                    <TableCell>{author.role || "—"}</TableCell>
-                    <TableCell className="max-md:hidden">
-                      {authorPath(author.slug)}
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {author.answers}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              data={authors}
+              columns={columns}
+              getRowId={(author) => author.id}
+              ariaLabel="Authors"
+              pageSize={10}
+              loading={list.isPending}
+              searchPlaceholder="Search authors…"
+              searchLabel="Search authors"
+              globalFilterFn={(row, query) =>
+                row.name.toLowerCase().includes(query) ||
+                row.role.toLowerCase().includes(query) ||
+                row.slug.toLowerCase().includes(query)
+              }
+              onRowClick={(author) => select(author.id)}
+              isRowSelected={(author) => selected === author.id}
+              emptyState={
+                <EmptyState
+                  icon={<Users className="size-5" />}
+                  title="No authors yet."
+                  description="Add the person who answers buyers' questions."
+                />
+              }
+            />
           )}
         </div>
       </div>
@@ -539,6 +562,33 @@ export function TopicsTab() {
     if (!parsed.success) throw new Error(firstIssue(parsed.error));
     return parsed.data;
   };
+  const columns = useMemo(
+    () => [
+      topicCol.accessor("name", {
+        header: "Name",
+        cell: (info) => (
+          <span className="font-[550] text-foreground">{info.getValue()}</span>
+        ),
+      }),
+      topicCol.accessor("slug", {
+        header: "Address",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">
+            {topicPath(info.getValue())}
+          </span>
+        ),
+      }),
+      topicCol.accessor("published", {
+        header: "Published",
+        cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
+      }),
+      topicCol.accessor("answers", {
+        header: "All answers",
+        cell: (info) => <span className="tabular-nums">{info.getValue()}</span>,
+      }),
+    ],
+    [],
+  );
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -558,49 +608,33 @@ export function TopicsTab() {
             }
           />
         </div>
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className="min-h-0 flex-1 overflow-auto p-5 max-sm:p-3">
           {list.isError ? (
-            <div className="p-5">
-              <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
+            <QueryError error={list.error} retry={() => list.refetch()} />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="max-md:hidden">Address</TableHead>
-                  <TableHead>Published</TableHead>
-                  <TableHead>All answers</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data && topics.length === 0 && (
-                  <EmptyRow columns={4}>
-                    No topics yet. Add one here, or type a new one in an answer.
-                  </EmptyRow>
-                )}
-                {topics.map((topic) => (
-                  <SelectableRow
-                    key={topic.id}
-                    selected={selected === topic.id}
-                    onSelect={() => select(topic.id)}
-                  >
-                    <TableCell className="text-foreground">
-                      {topic.name}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {topicPath(topic.slug)}
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {topic.published}
-                    </TableCell>
-                    <TableCell className="tabular-nums">
-                      {topic.answers}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable
+              data={topics}
+              columns={columns}
+              getRowId={(topic) => topic.id}
+              ariaLabel="Topics"
+              pageSize={10}
+              loading={list.isPending}
+              searchPlaceholder="Search topics…"
+              searchLabel="Search topics"
+              globalFilterFn={(row, query) =>
+                row.name.toLowerCase().includes(query) ||
+                row.slug.toLowerCase().includes(query)
+              }
+              onRowClick={(topic) => select(topic.id)}
+              isRowSelected={(topic) => selected === topic.id}
+              emptyState={
+                <EmptyState
+                  icon={<Tag className="size-5" />}
+                  title="No topics yet."
+                  description="Add one here, or type a new one in an answer."
+                />
+              }
+            />
           )}
         </div>
       </div>

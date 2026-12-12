@@ -15,39 +15,36 @@ import {
   Badge,
   Button,
   ConfirmAction,
+  createDataTableColumnHelper,
+  DataTable,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
   DialogTrigger,
+  EmptyState,
   Feedback,
   Field,
   Input,
   PanelSection,
   Segmented,
   SegmentedItem,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   tabTriggerClass,
 } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { ExternalLink, Paintbrush, Pencil, Plus } from "lucide-react";
-import { useState } from "react";
+import {
+  ExternalLink,
+  HelpCircle,
+  Paintbrush,
+  Pencil,
+  Plus,
+} from "lucide-react";
+import { useMemo, useState } from "react";
 import { QueryError } from "../../../components/query-state";
 import { post, remove } from "../../../lib/api";
-import {
-  EmptyRow,
-  Fact,
-  Inspector,
-  ListToolbar,
-  SelectableRow,
-} from "../../admin/list";
+import { Fact, Inspector, ListToolbar } from "../../admin/list";
 import { pagesOptions } from "../../admin/queries";
 import { DraftedByAgent } from "../../agent-tools/agent-handoff";
 import { formatDay } from "../format";
@@ -311,6 +308,8 @@ function AnswerInspector({
   );
 }
 
+const answerCol = createDataTableColumnHelper<AdminAnswerSummary>();
+
 function AnswersTab() {
   const search = useSearch({ from: "/admin/answers" });
   const navigate = useNavigate({ from: "/admin/answers" });
@@ -334,109 +333,138 @@ function AnswersTab() {
         : filtered
           ? "No answers match."
           : "No answers yet. Write the first question buyers ask you.";
+
+  const columns = useMemo(
+    () => [
+      answerCol.accessor("question", {
+        header: "Question",
+        cell: ({ row }) => {
+          const answer = row.original;
+          return (
+            // biome-ignore lint/a11y/noStaticElementInteractions: double-click shortcut to open editor; row click/keyboard handled by DataTable
+            <span
+              className="block max-w-[420px] truncate font-[550] text-foreground"
+              onDoubleClick={() =>
+                void navigate({
+                  to: "/admin/answers/$answerId/edit",
+                  params: { answerId: answer.id },
+                })
+              }
+            >
+              {answer.question}
+            </span>
+          );
+        },
+      }),
+      answerCol.accessor("status", {
+        header: "Status",
+        cell: ({ row }) => {
+          const answer = row.original;
+          return (
+            <span className="flex items-center gap-1.5">
+              <AnswerStatus status={answer.status} />
+              {answer.draftedByAgent && <DraftedByAgent short />}
+              <RefreshBadge answer={answer} />
+            </span>
+          );
+        },
+      }),
+      answerCol.accessor(
+        (answer) => answer.topics.map((topic) => topic.name).join(", "),
+        {
+          id: "topics",
+          header: "Topics",
+          cell: (info) => (
+            <span className="text-(--fr-text-muted)">
+              {info.getValue() || "—"}
+            </span>
+          ),
+        },
+      ),
+      answerCol.accessor("authorName", {
+        header: "Author",
+        cell: (info) => (
+          <span className="text-(--fr-text-muted)">
+            {info.getValue() ?? "—"}
+          </span>
+        ),
+      }),
+      answerCol.accessor("updatedAt", {
+        header: "Edited",
+        cell: (info) => (
+          <span className="whitespace-nowrap text-(--fr-text-muted) tabular-nums">
+            {formatDay(info.getValue())}
+          </span>
+        ),
+      }),
+    ],
+    [navigate],
+  );
+
   return (
     <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex h-12 shrink-0 items-center gap-2.5 overflow-x-auto border-border border-b px-2.5">
-          <Segmented
-            type="single"
-            aria-label="Filter"
-            value={filter}
-            className="w-auto shrink-0"
-            onValueChange={(value) =>
-              value &&
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto p-5 max-sm:p-3">
+        {list.isError ? (
+          <QueryError error={list.error} retry={() => list.refetch()} />
+        ) : (
+          <DataTable
+            data={answers}
+            columns={columns}
+            getRowId={(answer) => answer.id}
+            ariaLabel="Answers"
+            pageSize={10}
+            loading={list.isPending || list.isPlaceholderData}
+            toolbar={
+              <Segmented
+                type="single"
+                aria-label="Filter"
+                value={filter}
+                className="w-auto shrink-0"
+                onValueChange={(value) =>
+                  value &&
+                  void navigate({
+                    search: (prev) => ({
+                      ...prev,
+                      status:
+                        value === "draft" || value === "published"
+                          ? value
+                          : undefined,
+                      show:
+                        value === "agent" || value === "stale"
+                          ? value
+                          : undefined,
+                    }),
+                  })
+                }
+              >
+                {filters.map(({ value, label }) => (
+                  <SegmentedItem
+                    key={value}
+                    value={value}
+                    className="flex-none whitespace-nowrap px-2.5"
+                  >
+                    {label}
+                    <span className="text-(--fr-text-muted) tabular-nums">
+                      {counts?.[value] ?? ""}
+                    </span>
+                  </SegmentedItem>
+                ))}
+              </Segmented>
+            }
+            onRowClick={(answer) =>
               void navigate({
-                search: (prev) => ({
-                  ...prev,
-                  status:
-                    value === "draft" || value === "published"
-                      ? value
-                      : undefined,
-                  show:
-                    value === "agent" || value === "stale" ? value : undefined,
-                }),
+                search: (prev) => ({ ...prev, selected: answer.id }),
               })
             }
-          >
-            {filters.map(({ value, label }) => (
-              <SegmentedItem
-                key={value}
-                value={value}
-                className="flex-none whitespace-nowrap px-2.5"
-              >
-                {label}
-                <span className="text-(--fr-text-muted) tabular-nums">
-                  {counts?.[value] ?? ""}
-                </span>
-              </SegmentedItem>
-            ))}
-          </Segmented>
-        </div>
-        <div
-          className="min-h-0 flex-1 overflow-auto transition-opacity"
-          style={{ opacity: list.isPlaceholderData ? 0.6 : 1 }}
-        >
-          {list.isError ? (
-            <div className="p-5">
-              <QueryError error={list.error} retry={() => list.refetch()} />
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Question</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="max-lg:hidden">Topics</TableHead>
-                  <TableHead className="max-lg:hidden">Author</TableHead>
-                  <TableHead className="max-md:hidden">Edited</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {list.data && answers.length === 0 && (
-                  <EmptyRow columns={5}>{empty}</EmptyRow>
-                )}
-                {answers.map((answer) => (
-                  <SelectableRow
-                    key={answer.id}
-                    selected={search.selected === answer.id}
-                    onSelect={() =>
-                      void navigate({
-                        search: (prev) => ({ ...prev, selected: answer.id }),
-                      })
-                    }
-                    onDoubleClick={() =>
-                      void navigate({
-                        to: "/admin/answers/$answerId/edit",
-                        params: { answerId: answer.id },
-                      })
-                    }
-                  >
-                    <TableCell className="max-w-[420px] truncate text-foreground">
-                      {answer.question}
-                    </TableCell>
-                    <TableCell>
-                      <span className="flex items-center gap-1.5">
-                        <AnswerStatus status={answer.status} />
-                        {answer.draftedByAgent && <DraftedByAgent short />}
-                        <RefreshBadge answer={answer} />
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-lg:hidden">
-                      {answer.topics.map((topic) => topic.name).join(", ") ||
-                        "—"}
-                    </TableCell>
-                    <TableCell className="max-lg:hidden">
-                      {answer.authorName ?? "—"}
-                    </TableCell>
-                    <TableCell className="max-md:hidden">
-                      {formatDay(answer.updatedAt)}
-                    </TableCell>
-                  </SelectableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+            isRowSelected={(answer) => search.selected === answer.id}
+            emptyState={
+              <EmptyState
+                icon={<HelpCircle className="size-5" />}
+                title={empty}
+              />
+            }
+          />
+        )}
       </div>
       {selected && (
         <AnswerInspector
