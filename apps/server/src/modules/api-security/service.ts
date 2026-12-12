@@ -68,10 +68,7 @@ const defaultPolicy: ApiSecurityPolicy = {
   updatedAt: null,
 };
 
-function hashIp(
-  ip: string | null | undefined,
-  salt: string,
-): string | null {
+function hashIp(ip: string | null | undefined, salt: string): string | null {
   if (!ip || ip === "unknown") return null;
   return createHash("sha256")
     .update(`${salt}:${ip.trim()}`)
@@ -169,8 +166,10 @@ export function createApiSecurity(
     const current = await getPolicy();
     const at = now();
     const next = {
-      customerApiEnabled: patch.customerApiEnabled ?? current.customerApiEnabled,
-      customerMcpEnabled: patch.customerMcpEnabled ?? current.customerMcpEnabled,
+      customerApiEnabled:
+        patch.customerApiEnabled ?? current.customerApiEnabled,
+      customerMcpEnabled:
+        patch.customerMcpEnabled ?? current.customerMcpEnabled,
       adminApiKeysEnabled:
         patch.adminApiKeysEnabled ?? current.adminApiKeysEnabled,
       adminMcpKeysEnabled:
@@ -205,7 +204,8 @@ export function createApiSecurity(
       .returning();
 
     const dto = toPolicyDto(saved);
-    cachedPolicy = cacheMs > 0 ? { value: dto, expiresAt: at.getTime() + cacheMs } : null;
+    cachedPolicy =
+      cacheMs > 0 ? { value: dto, expiresAt: at.getTime() + cacheMs } : null;
     return dto;
   }
 

@@ -17,8 +17,12 @@ export const apiSecurityPolicies = pgTable("api_security_policies", {
   id: text("id").primaryKey(),
   customerApiEnabled: boolean("customer_api_enabled").default(true).notNull(),
   customerMcpEnabled: boolean("customer_mcp_enabled").default(true).notNull(),
-  adminApiKeysEnabled: boolean("admin_api_keys_enabled").default(true).notNull(),
-  adminMcpKeysEnabled: boolean("admin_mcp_keys_enabled").default(true).notNull(),
+  adminApiKeysEnabled: boolean("admin_api_keys_enabled")
+    .default(true)
+    .notNull(),
+  adminMcpKeysEnabled: boolean("admin_mcp_keys_enabled")
+    .default(true)
+    .notNull(),
   requireApprovalForDestructiveMcp: boolean(
     "require_approval_for_destructive_mcp",
   )

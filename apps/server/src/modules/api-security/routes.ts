@@ -66,7 +66,10 @@ export function apiSecurityRoutes(auth: Auth, security: ApiSecurityService) {
         tags,
         security: signedIn,
         request: {
-          body: { content: json(apiSecurityPolicyUpdateSchema), required: true },
+          body: {
+            content: json(apiSecurityPolicyUpdateSchema),
+            required: true,
+          },
         },
         responses: {
           200: {

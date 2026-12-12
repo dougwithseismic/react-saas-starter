@@ -24,6 +24,7 @@ import { createSpeed } from "./modules/analytics/speed.js";
 import { createEventStore } from "./modules/analytics/store.js";
 import { createNotesDigest } from "./modules/annotations/digest.js";
 import { createAnnotations } from "./modules/annotations/service.js";
+import { createApiSecurity } from "./modules/api-security/service.js";
 import { createAudience } from "./modules/audience/service.js";
 import { createAudit } from "./modules/audit/service.js";
 import { createAuth } from "./modules/auth/auth.js";
@@ -373,6 +374,10 @@ const mcpAnalytics = mcpAnalyticsFromEnv(db, env, {
   logger,
   beforeSend: buyerApp.analytics.beforeSend,
 });
+const apiSecurity = createApiSecurity(db, {
+  logger,
+  ipHashSalt: env.BETTER_AUTH_SECRET,
+});
 const auth = createAuth(db, env, analytics, logger, [], {
   seats: billing.seats,
   appEvents,
@@ -446,6 +451,7 @@ const app = createApp(db, auth, env, {
   meta,
   feeds,
   mcpAnalytics,
+  apiSecurity,
   status,
   dataExports,
   ads,
@@ -843,6 +849,16 @@ scheduler.every(
   {
     immediate: true,
     errorMessage: "Pruning the agent tool log failed; the next run retries",
+  },
+);
+scheduler.every(
+  "api-security.prune",
+  6 * HOUR,
+  () => apiSecurity.pruneOldEvents(),
+  {
+    immediate: true,
+    errorMessage:
+      "Pruning old API security events failed; the next run retries",
   },
 );
 

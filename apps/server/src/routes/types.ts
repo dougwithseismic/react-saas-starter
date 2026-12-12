@@ -9,6 +9,7 @@ import type { Attribution } from "../modules/analytics/attribution.js";
 import type { EventStore } from "../modules/analytics/store.js";
 import type { Annotations } from "../modules/annotations/service.js";
 import type { Answers } from "../modules/answers/service.js";
+import type { ApiSecurityService } from "../modules/api-security/service.js";
 import type { Audience } from "../modules/audience/service.js";
 import type { Audit } from "../modules/audit/service.js";
 import type { AutomationFlows } from "../modules/automations/flows.js";
@@ -220,6 +221,8 @@ export type ApiRoutesOptions = {
   credits?: Credits;
   // Scoped Admin API keys (PRD 172).
   adminApiKeys?: AdminApiKeys;
+  // MCP & API security policy and telemetry (PRD 175).
+  apiSecurity?: ApiSecurityService;
 };
 
 /** A cohesive domain registrar mounting a subset of routes onto the shared OpenAPIHono app. */

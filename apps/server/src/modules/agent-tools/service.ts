@@ -39,6 +39,7 @@ import type { AuditAlso, Session } from "../../lib/context.js";
 import { privacyFor } from "../../lib/demo-privacy.js";
 import type { Logger } from "../../lib/logger.js";
 import { adminKeyCanUseTool } from "../admin-api/scopes.js";
+import type { ApiSecurityService } from "../api-security/service.js";
 import {
   type CallRecord,
   createMcpAnalytics,
@@ -65,6 +66,7 @@ import {
   viewersMay,
   windowCounter,
 } from "./registry.js";
+import { sanitizeMcpToolResult } from "./safety.js";
 import { type AgentToolServices, startingTools } from "./tools.js";
 
 export type AgentToolsOptions = {
@@ -79,6 +81,8 @@ export type AgentToolsOptions = {
   mcpUrl?: string;
   // Where each call is logged (PRD 113); without it, the log alone.
   analytics?: McpAnalytics;
+  // Persisted API & MCP security policy and telemetry (PRD 175).
+  security?: ApiSecurityService;
   // Told about every successful call of a tool that writes, for the audit
   // log. Its failure never fails the call.
   onWrite?: (call: {
@@ -423,6 +427,20 @@ export function createAgentTools(
         : tool.demo === "content"
           ? privacy.who(result)
           : privacy.people(result);
+      if (source === "mcp") {
+        const sanitized = sanitizeMcpToolResult(tool.name, shown ?? null);
+        if (sanitized.flagged) {
+          options.security?.recordEvent({
+            surface: "admin_mcp",
+            eventType: "prompt_injection_flagged",
+            keyPrefix: caller.adminApiKey?.prefix ?? null,
+            clientIp: caller.ip,
+            pathOrTool: tool.name,
+            detail: `Flagged suspicious prompt-injection pattern in UGC tool output (stripped ${sanitized.strippedChars} control chars)`,
+          });
+        }
+        return { ok: true, result: sanitized.result };
+      }
       return { ok: true, result: shown ?? null };
     } catch (error) {
       // A buyer's tool past its time limit may still write: audited if so.
@@ -681,6 +699,17 @@ export function createAgentTools(
       if (caller.adminApiKey) {
         const scopeCheck = adminKeyCanUseTool(caller.adminApiKey.scopes, tool);
         if (!scopeCheck.ok) {
+          options.security?.recordEvent({
+            surface: "admin_mcp",
+            eventType:
+              scopeCheck.missing === "admin:destructive"
+                ? "destructive_blocked"
+                : "insufficient_scope",
+            keyPrefix: caller.adminApiKey.prefix,
+            clientIp: caller.ip,
+            pathOrTool: tool.name,
+            detail: `Missing required scope "${scopeCheck.missing}"`,
+          });
           return finish(
             failure(
               "FORBIDDEN",
@@ -702,7 +731,14 @@ export function createAgentTools(
           status: 429,
           retryAfter: toolWait,
         });
-      if (modeOf(tool, row) === "approval")
+      const destructiveNeedsApproval =
+        Boolean(caller.adminApiKey) &&
+        tool.annotations.destructiveHint &&
+        !tool.noApproval &&
+        ((await options.security?.getPolicy())
+          ?.requireApprovalForDestructiveMcp ??
+          false);
+      if (modeOf(tool, row) === "approval" || destructiveNeedsApproval)
         return finish({
           ok: true,
           result: await propose(tool, admitted.input, caller, source),

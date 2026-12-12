@@ -2,7 +2,7 @@
 title: MCP & API Security
 summary: How scoped Admin MCP, isolated Customer MCP, IP CIDR allowlists, destructive action guards, untrusted-UGC prompt-injection framing, and emergency kill switches protect your app.
 section: Operate
-covers-features: agents, api
+covers-features: agents
 covers-screens: /admin/developers, /organisation/api
 covers-api: Agent tools, Admin API keys, API security
 sources: apps/server/src/modules/admin-api/**, apps/server/src/modules/agent-tools/safety.ts, apps/server/src/modules/api-security/**

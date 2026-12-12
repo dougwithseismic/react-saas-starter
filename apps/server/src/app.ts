@@ -74,6 +74,11 @@ import {
 import { annotationPaths } from "./modules/annotations/routes.js";
 import { answersSource } from "./modules/answers/seo.js";
 import { createAnswers } from "./modules/answers/service.js";
+import { customerSurfaceKillSwitch } from "./modules/api-security/middleware.js";
+import {
+  type ApiSecurityService,
+  createApiSecurity,
+} from "./modules/api-security/service.js";
 import { type Audience, createAudience } from "./modules/audience/service.js";
 import { auditChanges } from "./modules/audit/middleware.js";
 import { createAudit } from "./modules/audit/service.js";
@@ -297,6 +302,7 @@ export type AppOptions = {
   orgApiKeys?: OrgApiKeys;
   orgWebhooks?: OrgWebhooks;
   adminApiKeys?: AdminApiKeys;
+  apiSecurity?: ApiSecurityService;
   notifications?: Notifications;
   health?: HealthService;
   credits?: Credits;
@@ -492,6 +498,13 @@ function buildApp(
     createAdminApiKeys(db, {
       production: env.NODE_ENV === "production",
       logger,
+    });
+  const apiSecurity =
+    options.apiSecurity ??
+    createApiSecurity(db, {
+      logger,
+      cacheMs: env.NODE_ENV === "test" ? 0 : 5_000,
+      ipHashSalt: env.BETTER_AUTH_SECRET,
     });
   // Forms (PRD 73). Submissions are stored events for experiment goals.
   const forms =
@@ -775,7 +788,7 @@ function buildApp(
   // `adm_live_` / `adm_test_` tokens on `/api/admin/*` with IP CIDR, rate
   // limit, and domain/destructive scope enforcement before admin guards and
   // audit middleware run.
-  app.use("/api/admin/*", adminApiKeyAuth(adminApiKeys));
+  app.use("/api/admin/*", adminApiKeyAuth(adminApiKeys, apiSecurity));
   // A content editor (PRD 83, part B) opens only the admin routes listed
   // in middleware/content-editor.ts; every other one is refused here.
   app.use("/api/*", contentEditorGuard(auth));
@@ -1228,6 +1241,7 @@ function buildApp(
       health,
       credits,
       adminApiKeys,
+      apiSecurity,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.
@@ -1244,7 +1258,8 @@ function buildApp(
     credits: credits.client,
   });
   if (buyerRoutes) app.route("/api/app", buyerRoutes);
-  // Public Customer REST API v1 (`/api/v1/*`, PRD 173).
+  // Public Customer REST API v1 (`/api/v1/*`, PRD 173) with master kill switch (PRD 175).
+  app.use(`${customerApiV1Prefix}/*`, customerSurfaceKillSwitch(apiSecurity));
   app.route(
     customerApiV1Prefix,
     customerApiV1Routes({

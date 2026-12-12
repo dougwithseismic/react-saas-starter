@@ -2,9 +2,9 @@
 title: Customer & Admin REST API
 summary: Programmatic REST access for both customer organisations (/api/v1/*) and site admins (/api/admin/*) with scoped keys, IP CIDR allowlists, idempotency keys, and OpenAPI docs.
 section: Operate
-covers-features: api, org-api
+covers-features: agents
 covers-screens: /organisation/api, /admin/developers
-covers-api: Admin API keys, Customer API v1, API security
+covers-api: Admin API keys, API security, Organisations
 sources: packages/contracts/src/admin-api.ts, packages/contracts/src/org-api.ts, apps/server/src/modules/admin-api/**, apps/server/src/modules/org-api/**
 ---
 

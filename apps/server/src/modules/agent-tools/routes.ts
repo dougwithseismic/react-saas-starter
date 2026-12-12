@@ -33,6 +33,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import { isIpAllowed } from "../admin-api/ip-cidr.js";
 import { syntheticAdminSession } from "../admin-api/middleware.js";
 import { type AdminApiKeys, isAdminApiKeyToken } from "../admin-api/service.js";
+import type { ApiSecurityService } from "../api-security/service.js";
 import {
   type Auth,
   personalTokenHeaders,
@@ -72,6 +73,7 @@ export function agentToolRoutes(
   env: Pick<Environment, "APP_ORIGIN">,
   limits: { limit: number; windowMs: number } = requestLimit,
   adminApiKeys?: AdminApiKeys,
+  security?: ApiSecurityService,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -153,10 +155,46 @@ export function agentToolRoutes(
     let who: AgentCaller | null = null;
     if (token && isAdminApiKeyToken(token)) {
       const clientIp = c.req.header(CLIENT_IP_HEADER) ?? null;
+      const prefix = token.slice(0, 14);
+      if (security) {
+        const policy = await security.getPolicy();
+        if (!policy.adminMcpKeysEnabled) {
+          security.recordEvent({
+            surface: "admin_mcp",
+            eventType: "surface_disabled",
+            keyPrefix: prefix,
+            clientIp,
+            method: "POST",
+            pathOrTool: "/api/mcp",
+            detail: "Admin MCP API key access is paused by security policy",
+          });
+          return c.json(
+            {
+              jsonrpc: "2.0",
+              id: null,
+              error: {
+                code: rpcErrors.invalidRequest,
+                message:
+                  "Admin MCP API key access is temporarily paused by security policy.",
+              },
+            },
+            503,
+          );
+        }
+      }
       const key = adminApiKeys
         ? await adminApiKeys.authenticate(token, clientIp)
         : null;
       if (!key) {
+        security?.recordEvent({
+          surface: "admin_mcp",
+          eventType: "invalid_key",
+          keyPrefix: prefix,
+          clientIp,
+          method: "POST",
+          pathOrTool: "/api/mcp",
+          detail: "Invalid, expired, or revoked admin API key on MCP",
+        });
         c.header(
           "WWW-Authenticate",
           'Bearer error="invalid_token", error_description="Admin API key is invalid, expired, or revoked"',
@@ -175,6 +213,15 @@ export function agentToolRoutes(
         );
       }
       if (!isIpAllowed(clientIp, key.allowedIps)) {
+        security?.recordEvent({
+          surface: "admin_mcp",
+          eventType: "ip_blocked",
+          keyPrefix: key.prefix,
+          clientIp,
+          method: "POST",
+          pathOrTool: "/api/mcp",
+          detail: `Client IP blocked by allowlist on key "${key.name}"`,
+        });
         return c.json(
           {
             jsonrpc: "2.0",
@@ -189,6 +236,15 @@ export function agentToolRoutes(
         );
       }
       if (!adminKeyHasScope(key.scopes, "mcp:invoke")) {
+        security?.recordEvent({
+          surface: "admin_mcp",
+          eventType: "insufficient_scope",
+          keyPrefix: key.prefix,
+          clientIp,
+          method: "POST",
+          pathOrTool: "/api/mcp",
+          detail: 'Missing required scope "mcp:invoke"',
+        });
         return c.json(
           {
             jsonrpc: "2.0",
@@ -208,6 +264,15 @@ export function agentToolRoutes(
         c.header("X-RateLimit-Remaining", String(rate.remaining));
         c.header("X-RateLimit-Reset", String(rate.resetAtSeconds));
         if (!rate.allowed) {
+          security?.recordEvent({
+            surface: "admin_mcp",
+            eventType: "rate_limited",
+            keyPrefix: key.prefix,
+            clientIp,
+            method: "POST",
+            pathOrTool: "/api/mcp",
+            detail: `Rate limit (${rate.limit}/min) exceeded`,
+          });
           c.header("Retry-After", String(rate.retryAfterSeconds));
           return c.json(
             {

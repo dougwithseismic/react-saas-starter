@@ -16,6 +16,7 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import type { ApiSecurityService } from "../api-security/service.js";
 import type { Auth } from "../auth/auth.js";
 import type { AdminApiKeys } from "./service.js";
 
@@ -37,6 +38,7 @@ export function adminApiKeyRoutes(
   auth: Auth,
   adminApiKeys: AdminApiKeys,
   mcpUrl?: string | null,
+  security?: ApiSecurityService,
 ) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
@@ -138,6 +140,13 @@ export function adminApiKeyRoutes(
       async (c) => {
         const session = c.get("session");
         const revokedCount = await adminApiKeys.revokeAll(session.user.id);
+        security?.recordEvent({
+          surface: "admin_api",
+          eventType: "kill_switch",
+          method: "POST",
+          pathOrTool: "/api/admin/api-keys/revoke-all",
+          detail: `Emergency kill switch revoked ${revokedCount} active admin API key(s)`,
+        });
         c.set("auditDetails", { revokedCount });
         return c.json({ revokedCount }, 200);
       },

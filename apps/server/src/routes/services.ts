@@ -15,6 +15,7 @@ import { createEventStore } from "../modules/analytics/store.js";
 import { createAnnotations } from "../modules/annotations/service.js";
 import { answersSource } from "../modules/answers/seo.js";
 import { createAnswers } from "../modules/answers/service.js";
+import { createApiSecurity } from "../modules/api-security/service.js";
 import { publicForms } from "../modules/audience/routes.js";
 import { createAudience } from "../modules/audience/service.js";
 import { auditAgentToolWrites } from "../modules/audit/agent-tools.js";
@@ -374,6 +375,7 @@ export function resolveApiContext(
     health: givenHealth,
     credits: givenCredits,
     adminApiKeys: givenAdminApiKeys,
+    apiSecurity: givenApiSecurity,
   } = options;
 
   const gate =
@@ -415,6 +417,13 @@ export function resolveApiContext(
     createAdminApiKeys(db, {
       production: env.NODE_ENV === "production",
       logger,
+    });
+  const apiSecurity =
+    givenApiSecurity ??
+    createApiSecurity(db, {
+      logger,
+      cacheMs: env.NODE_ENV === "test" ? 0 : 5_000,
+      ipHashSalt: env.BETTER_AUTH_SECRET,
     });
   community.connect({ mailReady, realtime });
   const eventRoom = createEventRoom(db, {
@@ -736,6 +745,7 @@ export function resolveApiContext(
       logger,
       mcpUrl: env.MCP_URL,
       analytics: mcpAnalytics,
+      security: apiSecurity,
       onWrite: (call) => {
         components.forgetUsage();
         return auditAgentToolWrites(audit)(call);
@@ -827,6 +837,7 @@ export function resolveApiContext(
     health,
     credits,
     adminApiKeys,
+    apiSecurity,
     eventRoom,
     publicEvents,
     automationFlows,

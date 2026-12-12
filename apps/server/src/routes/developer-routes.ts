@@ -4,6 +4,7 @@ import { adminApiKeyRoutes } from "../modules/admin-api/routes.js";
 import { agentJobRoutes } from "../modules/agent-jobs/routes.js";
 import { agentToolRoutes } from "../modules/agent-tools/routes.js";
 import { annotationRoutes } from "../modules/annotations/routes.js";
+import { apiSecurityRoutes } from "../modules/api-security/routes.js";
 import { designRoutes } from "../modules/design/routes.js";
 import { designTaskRoutes } from "../modules/design-tasks/routes.js";
 import { docsAdminRoutes } from "../modules/docs/admin-routes.js";
@@ -36,10 +37,15 @@ export const mountDeveloperRoutes: RouteRegistrar<ResolvedApiContext> = (
     agentJobs,
     agentTools,
     adminApiKeys,
+    apiSecurity,
   } = ctx;
 
   app
-    .route("/api", adminApiKeyRoutes(auth, adminApiKeys, env.MCP_URL))
+    .route(
+      "/api",
+      adminApiKeyRoutes(auth, adminApiKeys, env.MCP_URL, apiSecurity),
+    )
+    .route("/api", apiSecurityRoutes(auth, apiSecurity))
     .route("/api", designRoutes(auth, design))
     .route(
       "/api",
@@ -55,7 +61,14 @@ export const mountDeveloperRoutes: RouteRegistrar<ResolvedApiContext> = (
     .route("/api", agentJobRoutes(auth, agentJobs))
     .route(
       "/api",
-      agentToolRoutes(auth, agentTools, env, undefined, adminApiKeys),
+      agentToolRoutes(
+        auth,
+        agentTools,
+        env,
+        undefined,
+        adminApiKeys,
+        apiSecurity,
+      ),
     )
     .route("/", healthRoutes(db));
 };
