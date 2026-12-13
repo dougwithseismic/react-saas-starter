@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { jobLimits } from "@repo/contracts";
+import { jobLimits, platformModules } from "@repo/contracts";
 import { createDatabase } from "@repo/db";
 import buyerApp from "./app/index.js";
 import { createApp } from "./app.js";
@@ -126,7 +126,7 @@ const DAY = 24 * HOUR;
 const env = readEnvironment();
 const { db, pool } = createDatabase(env.DATABASE_URL);
 const logger = createLogger(env);
-const scheduler = createTaskScheduler(logger);
+const scheduler = createTaskScheduler(logger, { modules: platformModules });
 const audit = createAudit(db, { logger });
 const siteSettings = createSiteSettings(db);
 const siteTitle = () =>

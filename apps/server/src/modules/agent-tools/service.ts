@@ -16,6 +16,8 @@ import {
   isReadOnly,
   isSampleData,
   listedToolName,
+  moduleForToolName,
+  type ResolvedPlatformModules,
   sampleDataCopy,
   toolOfListedName,
 } from "@repo/contracts";
@@ -83,6 +85,8 @@ export type AgentToolsOptions = {
   analytics?: McpAnalytics;
   // Persisted API & MCP security policy and telemetry (PRD 175).
   security?: ApiSecurityService;
+  // Declarative platform module manifest (PRD 182): hides tools for disabled modules.
+  modules?: ResolvedPlatformModules;
   // Told about every successful call of a tool that writes, for the audit
   // log. Its failure never fails the call.
   onWrite?: (call: {
@@ -198,10 +202,15 @@ export function createAgentTools(
       };
     },
   });
+  const activeModules = options.modules;
   const builtIn = [
     ...(options.tools ?? startingTools(services)),
     getProposalTool,
-  ];
+  ].filter((tool) => {
+    if (!activeModules) return true;
+    const owner = moduleForToolName(tool.name);
+    return owner === null || activeModules.enabled.has(owner);
+  });
   // The buyer's own tools, from apps/server/src/app (PRD 105, part C1).
   const buyers = services.appEvents
     ? appTools(

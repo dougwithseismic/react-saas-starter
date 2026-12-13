@@ -91,6 +91,14 @@ const docsSellingNone: Record<string, string> = {
     "the public status page that comes with running it, not a feature on the features page",
   "jobs-for-your-agent":
     "the agents and automations features' page on work left for the site's own agent",
+  "customer-and-admin-api":
+    "the developer API and org keys guide supporting the core platform",
+  "mcp-security":
+    "the MCP and API security guardrails guide supporting agent tools",
+  "payment-providers":
+    "the billing feature's second page on Stripe, Paddle, Lemon Squeezy and Whop",
+  "leaving-lemon-squeezy":
+    "the billing migration guide for teams switching Merchant of Record providers",
 };
 /** Template pages of the kinds that sell features but sell none, and why. */
 const pagesSellingNone: Record<string, string> = {

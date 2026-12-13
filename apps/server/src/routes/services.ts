@@ -1,3 +1,4 @@
+import { platformModules as defaultPlatformModules } from "@repo/contracts";
 import type { Database } from "@repo/db";
 import { type Environment, environmentSchema } from "../config/env.js";
 import { createLogger } from "../lib/logger.js";
@@ -121,6 +122,7 @@ import { createViewers } from "../modules/paywalls/access.js";
 import { createReaders } from "../modules/paywalls/readers.js";
 import { createPaywalls } from "../modules/paywalls/service.js";
 import { createPageRules } from "../modules/personalisation/service.js";
+import { createPlatform } from "../modules/platform/service.js";
 import { createRealtime } from "../modules/realtime/hub.js";
 import { createReviews } from "../modules/reviews/service.js";
 import { communityStanding } from "../modules/reviews/standing.js";
@@ -682,6 +684,9 @@ export function resolveApiContext(
     versions: emailVersions,
     send: createEmailSender(env),
   });
+  const activeModules = options.modules ?? defaultPlatformModules;
+  const platform =
+    options.platform ?? createPlatform({ modules: activeModules });
   const agentTools = createAgentTools(
     db,
     {
@@ -752,6 +757,7 @@ export function resolveApiContext(
       mcpUrl: env.MCP_URL,
       analytics: mcpAnalytics,
       security: apiSecurity,
+      modules: activeModules,
       onWrite: (call) => {
         components.forgetUsage();
         return auditAgentToolWrites(audit)(call);
@@ -891,6 +897,7 @@ export function resolveApiContext(
     emailDesigns,
     agentTools,
     affiliateVisits,
+    platform,
   };
 }
 

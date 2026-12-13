@@ -1,4 +1,5 @@
 import type { OpenAPIHono } from "@hono/zod-openapi";
+import type { ResolvedPlatformModules } from "@repo/contracts";
 import type { AppEnv } from "../lib/context.js";
 import type { Logger } from "../lib/logger.js";
 import type { TaskScheduler } from "../lib/scheduler.js";
@@ -59,6 +60,7 @@ import type { PageSchedulesService } from "../modules/pages/schedules.js";
 import type { Pages } from "../modules/pages/service.js";
 import type { Readers } from "../modules/paywalls/readers.js";
 import type { PageRules } from "../modules/personalisation/service.js";
+import type { PlatformService } from "../modules/platform/service.js";
 import type { Realtime } from "../modules/realtime/hub.js";
 import type { RoadmapService } from "../modules/roadmap/service.js";
 import type { SeoSource } from "../modules/seo/files.js";
@@ -223,6 +225,9 @@ export type ApiRoutesOptions = {
   adminApiKeys?: AdminApiKeys;
   // MCP & API security policy and telemetry (PRD 175).
   apiSecurity?: ApiSecurityService;
+  // Declarative platform module manifest & service (PRD 182).
+  modules?: ResolvedPlatformModules;
+  platform?: PlatformService;
 };
 
 /** A cohesive domain registrar mounting a subset of routes onto the shared OpenAPIHono app. */
