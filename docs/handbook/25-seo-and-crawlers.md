@@ -814,3 +814,23 @@ Custom code between its markers, on any public page:
 ```bash
 curl -s https://starter.withseismic.com/pricing | grep -oE '<!--/?(site|page)-code(-end)?-->'
 ```
+
+## AI crawler policy presets & visit tracking (PRDs 185 & 186)
+
+By default `robots.txt` welcomes search engines and AI assistants alike (`welcomedBots` in
+`packages/contracts/src/seo.ts`). Under **Admin → Site settings → Extra robots.txt lines**, three
+one-click presets manage a clean `# AI crawler policy (managed)` block without disturbing your
+other custom directives:
+
+- **Welcome all AI** — removes any managed AI block so search, live user fetches, and training
+  crawlers can read public pages.
+- **Allow AI search, block training** — disallows training crawlers (`GPTBot`, `ClaudeBot`,
+  `Google-Extended`, `Meta-ExternalAgent`, `Applebot-Extended`, `Bytespider`, `CCBot`, etc.) while
+  keeping live user fetchers (`ChatGPT-User`, `Claude-User`, `Perplexity-User`) and AI search
+  indexers (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`) allowed.
+- **Block all AI bots** — disallows every known AI crawler in the registry.
+
+Every AI assistant and crawler hit across public HTML pages, `/llms.txt`, `/llms-full.txt`,
+`/sitemap.xml`, `/robots.txt`, and RSS feeds is measured server-side in **Admin → Analytics → AI
+agents** (`/admin/analytics?view=ai`) alongside each bot's live `robots.txt` status.
+

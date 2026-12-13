@@ -1,8 +1,10 @@
 import {
+  type AiAgentsQuery,
   type AnalyticsConversionQuery,
   type AnalyticsWindow,
   adImportResultSchema,
   adReturnsReportSchema,
+  aiAgentsReportSchema,
   analyticsContentSchema,
   analyticsConversionSchema,
   analyticsOverviewSchema,
@@ -154,3 +156,39 @@ export const experimentSpeedOptions = (experimentId: string) =>
     // The demo's sample tests aren't stored, so they have no speed: 404.
     retry: false,
   });
+
+function aiAgentsParams(query: AiAgentsQuery) {
+  return new URLSearchParams({
+    days: String(query.days),
+    ...(query.intent ? { intent: query.intent } : {}),
+    ...(query.provider ? { provider: query.provider } : {}),
+    ...(query.bot ? { bot: query.bot } : {}),
+    ...(query.path ? { path: query.path } : {}),
+  });
+}
+
+/** Server-side AI crawler and live assistant fetch analytics (PRD 185 & 186). */
+export const aiAgentsOptions = (query: AiAgentsQuery) =>
+  queryOptions({
+    queryKey: [
+      ...analyticsKey,
+      "ai-agents",
+      query.days,
+      query.intent ?? null,
+      query.provider ?? null,
+      query.bot ?? null,
+      query.path ?? null,
+    ],
+    queryFn: ({ signal }) =>
+      api(
+        `/api/admin/analytics/ai-agents?${aiAgentsParams(query)}`,
+        aiAgentsReportSchema,
+        signal,
+      ),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+  });
+
+/** Download URL for the AI agents CSV export matching the active filters. */
+export const aiAgentsExportUrl = (query: AiAgentsQuery) =>
+  `/api/admin/analytics/ai-agents/export?${aiAgentsParams(query)}`;

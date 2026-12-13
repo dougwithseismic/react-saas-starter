@@ -8,6 +8,7 @@ import {
   identifyAiReferrer,
   parseRobotsAllowance,
 } from "@repo/contracts";
+import { aiAgentsTools } from "../../src/modules/agent-tools/ai-agents-tools.js";
 import {
   normalizeAiPath,
   sampleAiAgentsReport,
@@ -193,4 +194,26 @@ test("sampleAiAgentsReport generates deterministic demo data honoring filters", 
   assert.equal(onlyUserFetch.totals.trainingHits, 0);
   assert.ok(onlyUserFetch.totals.userFetchHits > 0);
   assert.ok(onlyUserFetch.bots.every((b) => b.intent === "user_fetch"));
+});
+
+test("analytics_ai_agents MCP tool is read-only admin and returns filtered report", async () => {
+  const fixedNow = new Date("2026-12-13T12:00:00.000Z");
+  const tools = aiAgentsTools({
+    aiAgents: async (query) => sampleAiAgentsReport(query, { now: fixedNow }),
+  });
+  assert.equal(tools.length, 1);
+  const tool = tools[0];
+  assert.ok(tool);
+  assert.equal(tool.name, "analytics_ai_agents");
+  assert.equal(tool.audience, "admin");
+  assert.equal(tool.annotations.readOnlyHint, true);
+  assert.equal(tool.annotations.destructiveHint, false);
+
+  const result = (await tool.handler(
+    { days: 7, intent: "user_fetch" },
+    {} as never,
+  )) as ReturnType<typeof sampleAiAgentsReport>;
+  assert.equal(result.days, 7);
+  assert.equal(result.totals.searchHits, 0);
+  assert.ok(result.totals.userFetchHits > 0);
 });

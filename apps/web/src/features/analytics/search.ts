@@ -4,6 +4,8 @@
  * analytics queries load with the screen.
  */
 import {
+  aiCrawlerIntentSchema,
+  aiCrawlerProviderSchema,
   analyticsWindowSchema,
   type RevenueWindow,
   revenueWindows,
@@ -19,6 +21,7 @@ export const analyticsSearch = z.object({
   // Traffic is the default view.
   view: z
     .enum([
+      "ai",
       "content",
       "speed",
       "revenue",
@@ -32,6 +35,11 @@ export const analyticsSearch = z.object({
     ])
     .optional()
     .catch(undefined),
+  // AI agents view filters (PRD 186).
+  aiIntent: aiCrawlerIntentSchema.optional().catch(undefined),
+  aiProvider: aiCrawlerProviderSchema.optional().catch(undefined),
+  aiBot: z.string().min(1).max(60).optional().catch(undefined),
+  aiPath: z.string().startsWith("/").max(300).optional().catch(undefined),
   // The speed view's own window (PRD 69): 7 or 28 days, 28 by default.
   range: z.coerce
     .number()

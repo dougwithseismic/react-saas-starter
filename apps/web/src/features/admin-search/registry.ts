@@ -535,6 +535,20 @@ export const tabs: readonly TabInfo[] = [
       ["community", "Community analytics", ["engagement"]],
       ["videos", "Video analytics", ["plays", "watch time"]],
       ["links", "Link analytics", ["short links", "qr scans", "utm"]],
+      [
+        "ai",
+        "AI agents analytics",
+        [
+          "ai crawlers",
+          "gptbot",
+          "claudebot",
+          "perplexity",
+          "llms.txt",
+          "bots",
+          "ai search",
+          "geo",
+        ],
+      ],
     ] as const
   ).map(([view, label, words]) => ({
     screen: "/admin/analytics",

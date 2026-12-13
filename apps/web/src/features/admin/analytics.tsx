@@ -41,6 +41,7 @@ import { type ContentSort, overviewOptions } from "../analytics/queries";
 import { analyticsSearch } from "../analytics/search";
 import { count, percent, shortDay } from "../experiments/queries";
 import { AdsView } from "./ads-report";
+import { AiAgentsView } from "./ai-agents-report";
 import { CommunityView } from "./community-report";
 import { ContentView } from "./content-report";
 import { EventsView } from "./events-report";
@@ -539,6 +540,9 @@ export default function AdminAnalyticsPage() {
             <SegmentedItem value="traffic" className="flex-none px-2.5">
               Traffic
             </SegmentedItem>
+            <SegmentedItem value="ai" className="flex-none px-2.5">
+              AI agents
+            </SegmentedItem>
             <SegmentedItem value="content" className="flex-none px-2.5">
               Content
             </SegmentedItem>
@@ -571,7 +575,23 @@ export default function AdminAnalyticsPage() {
             </SegmentedItem>
           </Segmented>
         </div>
-        {view === "community" ? (
+        {view === "ai" ? (
+          <AiAgentsView
+            days={days}
+            intent={search.aiIntent}
+            provider={search.aiProvider}
+            bot={search.aiBot}
+            path={search.aiPath}
+            onChange={(patch) =>
+              void navigate({
+                search: (prev) => ({
+                  ...prev,
+                  ...patch,
+                }),
+              })
+            }
+          />
+        ) : view === "community" ? (
           <CommunityView />
         ) : view === "videos" ? (
           <VideosView

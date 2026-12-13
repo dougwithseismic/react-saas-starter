@@ -61,6 +61,7 @@ import type { Support } from "../support/service.js";
 import { accountTools, affiliateAdminTools } from "./account-tools.js";
 import { adTools } from "./ad-tools.js";
 import { agentJobTools } from "./agent-job-tools.js";
+import { type AiAgentsReader, aiAgentsTools } from "./ai-agents-tools.js";
 import { annotationTools } from "./annotation-tools.js";
 import { answerTools } from "./answer-tools.js";
 import { automationTools } from "./automation-tools.js";
@@ -195,6 +196,8 @@ export type AgentToolServices = {
   ads?: Ads;
   // MRR and what else was paid (PRD 127): read it.
   revenue?: RevenueReader;
+  // AI agent & crawler analytics (PRD 186): read it.
+  aiAgents?: AiAgentsReader;
   // The store (PRD 93, part C): read products, draft one or a
   // description, draft a bundle and read how bundles sell (part D1),
   // summarise the orders. No tool touches an order.
@@ -350,6 +353,8 @@ export function startingTools(services: AgentToolServices): AgentTool[] {
     ...adTools({ ads: services.ads }),
     // Revenue (PRD 127).
     ...revenueTools({ revenue: services.revenue }),
+    // AI agent & crawler analytics (PRD 186).
+    ...aiAgentsTools({ aiAgents: services.aiAgents }),
     // The store (PRD 93, part C).
     ...storeTools({ store: services.store, orders: services.storeOrders }),
     // Product and category designs (PRD 156, part A2).

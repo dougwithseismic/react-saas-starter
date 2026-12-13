@@ -8,6 +8,8 @@
  * everything it owns (PRD 134).
  */
 import {
+  buildAiRobotsPolicy,
+  detectAiRobotsPolicy,
   type SiteSettings,
   type SiteSettingsInput,
   siteSettingsInputSchema,
@@ -366,14 +368,41 @@ function SettingsForm({ saved }: { saved: SiteSettings }) {
           label="Extra robots.txt lines"
           htmlFor={searchIds.robots}
           optional
-          hint="Added after the standard rules, for example to keep one crawler out."
+          hint="Added after the standard rules, for example to keep one crawler out. Presets manage a clean AI crawler block without touching your other custom rules."
           error={issue("robots")}
         >
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ["welcome_all", "Welcome all AI"],
+                ["search_only", "Allow AI search, block training"],
+                ["block_all", "Block all AI bots"],
+              ] as const
+            ).map(([preset, label]) => {
+              const active =
+                detectAiRobotsPolicy(
+                  `User-agent: *\nAllow: /\n\n${draft.robots}`,
+                ) === preset;
+              return (
+                <Button
+                  key={preset}
+                  type="button"
+                  size="sm"
+                  variant={active ? "secondary" : "outline"}
+                  onClick={() =>
+                    set("robots")(buildAiRobotsPolicy(preset, draft.robots))
+                  }
+                >
+                  {label}
+                </Button>
+              );
+            })}
+          </div>
           <Textarea
             id={searchIds.robots}
             value={draft.robots}
             placeholder={"User-agent: ExampleBot\nDisallow: /"}
-            rows={3}
+            rows={4}
             spellCheck={false}
             className="font-mono"
             onChange={(event) => set("robots")(event.target.value)}

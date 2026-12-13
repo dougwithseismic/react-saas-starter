@@ -128,7 +128,7 @@ import { createRealtime } from "../modules/realtime/hub.js";
 import { createReviews } from "../modules/reviews/service.js";
 import { communityStanding } from "../modules/reviews/standing.js";
 import { createRoadmap } from "../modules/roadmap/service.js";
-import { pathsOf } from "../modules/seo/files.js";
+import { pathsOf, robotsTxt } from "../modules/seo/files.js";
 import { createSiteRedirects } from "../modules/seo/redirects.js";
 import { createSiteSearch } from "../modules/seo/search.js";
 import { createSiteSettings } from "../modules/seo/settings.js";
@@ -741,6 +741,10 @@ export function resolveApiContext(
       licenses,
       ads,
       revenue: metrics.revenue,
+      aiAgents: async (query) =>
+        aiCrawlers.report(query, {
+          robotsText: robotsTxt(env.APP_ORIGIN, await site.identity()),
+        }),
       store,
       storeOrders,
       design,
