@@ -271,5 +271,7 @@ export type AdminSubscription = z.infer<typeof adminSubscriptionSchema>;
 
 export const adminSubscriptionListSchema = z.object({
   subscriptions: z.array(adminSubscriptionSchema),
+  sample: z.boolean().optional(),
   ...paged,
 });
+export type AdminSubscriptionList = z.infer<typeof adminSubscriptionListSchema>;

@@ -82,6 +82,9 @@ try {
     console.log(
       `Removed ${removed.agentCalls} sample agent call(s); the hourly upkeep adds no more.`,
     );
+    console.log(
+      `Removed showcase sample rows: ${removed.showcase.bookingTypes} booking type(s), ${removed.showcase.bookings} booking(s), ${removed.showcase.roadmapItems} roadmap item(s), ${removed.showcase.flags} flag(s), ${removed.showcase.npsResponses} NPS response(s), ${removed.showcase.creditLedger} credit ledger row(s), ${removed.showcase.reviews} review(s), ${removed.showcase.comments} comment(s), ${removed.showcase.gifts} gift(s), ${removed.showcase.paywalls} paywall(s), ${removed.showcase.videos} video(s), ${removed.showcase.flows} flow(s).`,
+    );
   } else {
     if (!demoEmail) throw new Error("Set DEMO_EMAIL to the demo login");
     const plan = await planSampleData(db, {
@@ -125,6 +128,10 @@ try {
         result.agentCalls
           ? `Inserted ${result.agentCalls} sample agent call(s) over the last 30 days; the hourly upkeep keeps them coming.`
           : "The sample agent calls were already there; the hourly upkeep keeps them coming.",
+      );
+      const s = result.showcase;
+      console.log(
+        `Inserted showcase sample rows: ${s.bookingTypes} booking type(s), ${s.bookings} booking(s), ${s.roadmapItems} roadmap item(s) (${s.roadmapVotes} votes), ${s.flags} flag(s), ${s.npsResponses} NPS response(s), ${s.healthSnapshots} health snapshot(s), ${s.creditLedger} credit ledger row(s), ${s.reviews} review(s), ${s.comments} comment(s), ${s.gifts} gift(s), ${s.paywalls} paywall(s), ${s.videos} video(s) (${s.videoViews} views), ${s.flows} flow(s) (${s.flowRuns} runs).`,
       );
       if (result.refreshedProposal)
         console.log(

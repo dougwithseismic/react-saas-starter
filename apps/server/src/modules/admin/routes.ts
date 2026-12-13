@@ -7,6 +7,7 @@ import {
   adminSubscriptionListSchema,
   adminUserDetailSchema,
   adminUserListSchema,
+  isReadOnly,
 } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
@@ -19,6 +20,7 @@ import {
   signedIn,
 } from "../../lib/openapi.js";
 import { requireAdmin } from "../../middleware/admin.js";
+import { sampleAdminSubscriptions } from "../analytics/sample-revenue.js";
 import type { Auth } from "../auth/auth.js";
 import type { Admin } from "./service.js";
 
@@ -32,7 +34,11 @@ const adminErrors = {
 };
 const tags = ["Admin"];
 
-export function adminRoutes(auth: Auth, admin: Admin) {
+export function adminRoutes(
+  auth: Auth,
+  admin: Admin,
+  options: { demoEmail?: string } = {},
+) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: invalidRequest<AppEnv>(),
   });
@@ -210,10 +216,18 @@ export function adminRoutes(auth: Auth, admin: Admin) {
           ...adminErrors,
         },
       }),
-      async (c) =>
-        c.json(
-          await admin.subscriptions(c.req.valid("query"), privacyOf(c)),
-          200,
-        ),
+      async (c) => {
+        const query = c.req.valid("query");
+        const result = await admin.subscriptions(query, privacyOf(c));
+        const user = c.get("session")?.user;
+        const isDemoViewer =
+          !!options.demoEmail &&
+          isReadOnly(user?.role) &&
+          user?.email.toLowerCase() === options.demoEmail.toLowerCase();
+        if (isDemoViewer && result.total === 0) {
+          return c.json(sampleAdminSubscriptions(query), 200);
+        }
+        return c.json(result, 200);
+      },
     );
 }

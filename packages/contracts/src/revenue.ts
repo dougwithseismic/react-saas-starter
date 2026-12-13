@@ -194,6 +194,7 @@ export type RevenueChange = z.infer<typeof revenueChangeSchema>;
 
 export const revenueReportSchema = z.object({
   months: z.literal(revenueWindows),
+  sample: z.boolean().optional(),
   /** The currency every amount is in, upper case. */
   currency: z.string(),
   /** Every currency with a subscription, invoice, order or gift. */

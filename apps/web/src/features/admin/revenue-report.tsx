@@ -13,6 +13,7 @@ import {
   mrrMovementLabels,
   type RevenueReport,
   type RevenueWindow,
+  sampleDataCopy,
 } from "@repo/contracts";
 import {
   Alert,
@@ -28,6 +29,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useMemo } from "react";
 import { Loading, QueryError } from "../../components/query-state";
+import { SampleDataBadge } from "../../components/sample-data";
 import { revenueOptions } from "../analytics/queries";
 import { sessionOptions } from "../auth/queries";
 import { count, percent, plural, shortDay } from "../experiments/queries";
@@ -812,6 +814,12 @@ export function RevenueView({
   return (
     <>
       <div className="grid gap-6 p-5">
+        {data.sample && (
+          <p className="text-(--fr-text-muted)">
+            <SampleDataBadge className="mr-2" />
+            {sampleDataCopy.analytics}
+          </p>
+        )}
         {!data.billing ? (
           <Alert tone="info" title="Billing is off">
             Plans can't be sold until Stripe's keys are set: Admin → Setup lists
