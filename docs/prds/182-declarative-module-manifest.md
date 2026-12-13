@@ -47,4 +47,7 @@ Core (auth, organisations, billing/payments, email, outbox/hooks, analytics, adm
 
 ## Implementation Notes
 
-_(Filled after shipping.)_
+- **Shipped:** PR #405 (`c7ca47738`), 2026-12-13, no migration.
+- **Built:** `packages/contracts/src/modules.ts` (8 Core + 20 Optional modules, 5 presets `all|saas|creator|commerce|minimal`, transitive DAG dependency resolver, path/admin/tool/task matchers, `protectedBuyerZones`), buyer-owned `packages/contracts/src/app/modules.ts`, `apps/server/src/modules/platform/{service,middleware,routes}.ts`, scheduler & MCP tool gating, `filterAdminGroups` in `apps/web/src/features/admin/nav.ts`, and `Admin → Developers → Platform` (`developers-platform.tsx`).
+- **Verified live on https://starter.withseismic.com:** Railway `server` + `web` `SUCCESS`, `GET /api/platform/modules` 200 (`preset: "all"`, 20/20 optional enabled), `GET /api/admin/developers/platform` 401 signed out, `/admin/developers?tab=platform` renders 4 KPI cards (`All modules`, `20 / 20`, `0`, `7`), 28-module searchable `DataTable` (`Showing 1–10 of 28`), Custom app tables & Protected buyer zones cards with 0 console/network errors.
+- **Open:** None.

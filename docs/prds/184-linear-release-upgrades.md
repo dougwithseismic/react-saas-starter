@@ -52,4 +52,7 @@ Deprecate and remove the fragile PRD cherry-picking tool (`packages/starter-take
 
 ## Implementation Notes
 
-_(Filled after shipping.)_
+- **Shipped:** PR #407 (`56aa37789`), 2026-12-13, no migration.
+- **Built:** Removed `packages/starter-take` and `starter:take` completely; shipped `packages/starter-upgrade` (`@repo/starter-upgrade`, `pnpm starter:upgrade`) with linear release tracking (`.starter/release.json`), Core Drift Report, protected buyer zone preservation, upstream record exclusion, `--dry-run` / `--continue` / `--abort` conflict workflow, fixture-repo tests (`packages/starter-upgrade/tests/upgrade.test.ts`), `docs/handbook/50-forking-and-upgrades.md`, and updated `/docs/take-new-features`.
+- **Verified live on https://starter.withseismic.com:** Railway `server` + `web` `SUCCESS`; `/docs/take-new-features` 200 SSR with `"Pick modules, customise cleanly and upgrade linearly"` and all 5 CLI/config workflows (`defineModules`, `pnpm db:app:generate`, `defineWebApp`, `pnpm check:boundaries`, `pnpm starter:upgrade`); `/changelog` shows all 3 2026-12-13 entries with 0 console/network errors.
+- **Open:** None.

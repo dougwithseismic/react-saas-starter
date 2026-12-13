@@ -53,4 +53,7 @@ Implements the solved Drizzle + PostgreSQL dual-schema pattern (`public` for Cor
 
 ## Implementation Notes
 
-_(Filled after shipping.)_
+- **Shipped:** PR #406 (`6c584b2ca`), 2026-12-13, no Core migration.
+- **Built:** Isolated `pgSchema("app")` in `packages/db/src/schema/app/{schema,index}.ts` (`appSchema`, `orgExtensionColumns`, `userExtensionColumns`, `listAppTables`, `validateAppTables`), `packages/db/drizzle.app.config.ts` & `packages/db/drizzle-app/`, dual Core + App migrator in `packages/db/src/migrate.ts` (`drizzle.__drizzle_migrations` + `app.__app_migrations`), `defineWebApp` & `apps/web/src/app/extensions.tsx` mounting `/admin/app/$slug` + `/app/$slug` with automatic Admin sidebar `"App"` group, and `apps/server/scripts/check-boundaries.ts` (`pnpm check:boundaries`) wired into `pnpm verify`.
+- **Verified locally & live on https://starter.withseismic.com:** Real Postgres dual-migration test (`dual-migrate.test.ts`) verified isolated journals, FK cascade from `public.organization` to `app.organization_profiles`, and idempotent re-runs; `pnpm check:boundaries` green; Railway `server` + `web` `SUCCESS`; live `/admin/app/example` renders cleanly inside Admin shell with 0 console/network errors.
+- **Open:** None.
