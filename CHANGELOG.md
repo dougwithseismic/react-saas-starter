@@ -2,6 +2,12 @@
 
 ## 2026-12-13
 
+### AI agents analytics dashboard, one-click crawler policy controls & MCP insights (PRD 186) · New
+- **AI agents dashboard in Analytics:** Open **Admin → Analytics → AI agents** to see total AI visits, live user fetches, `/llms.txt` and `/llms-full.txt` reads, daily trends by intent, drillable tables of every AI bot and page read, a live recent-visits feed, paired human referrals from ChatGPT/Perplexity/Claude/Gemini, and one-click CSV export.
+- **One-click AI crawler policy in Site Settings:** Switch between **Welcome all AI**, **Allow AI search, block training**, and **Block all AI bots** directly in **Admin → Site settings** without hand-writing `robots.txt` rules or overwriting your existing custom directives.
+- **Ask your own AI assistant about your AI visibility:** Connected coding and marketing assistants can now query your AI crawler traffic, error pages, and referral trends directly over MCP.
+- Try it: **Admin → Analytics → AI agents** and **Admin → Site settings**.
+
 ### Track AI assistants and crawlers visiting your site (PRD 185) · New
 - **Zero-impact server-side AI tracking:** Automatically detects and logs visits from 25+ verified AI assistants and crawlers (including ChatGPT, Claude, Perplexity, Gemini, Meta AI, Apple Intelligence, Mistral, and more) across your public pages, `/llms.txt`, `/llms-full.txt`, sitemap, and feeds — without slowing down page loads, storing personal visitor data, or polluting your human conversion metrics.
 - **Live user fetches vs. AI search vs. training:** Separates real-time assistant lookups triggered when someone asks an AI about your product (`ChatGPT-User`, `Claude-User`, `Perplexity-User`) from AI search indexing and model training crawls.

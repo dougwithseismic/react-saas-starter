@@ -918,3 +918,31 @@ pnpm --filter @repo/web exec playwright test tests/e2e/live-hello.spec.ts
   and a phone.
 - By hand: open the site in a private window, click around for a minute, then check Admin →
   Analytics. The events table should show `page_viewed`, `page_engaged` and `link_clicked`.
+
+## AI agents & crawlers (PRDs 185 & 186)
+
+Browser analytics drops bots via `isBot()` so human funnels stay clean — and AI assistants don't
+execute JavaScript anyway. Server-side AI agent tracking runs completely separately:
+
+- **Capture (`apps/server/src/modules/analytics/ai-crawlers.ts`):** A lightweight post-response
+  middleware in `apps/server/src/app.ts` inspects `GET`/`HEAD` requests on public pages,
+  `/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/robots.txt`, and RSS feeds against the curated
+  registry of 25+ AI user agents in `packages/contracts/src/ai-crawlers.ts` (`identifyAiCrawler`).
+  Matched visits are written fire-and-forget into `ai_crawler_visits` (90-day retention, zero PII:
+  no IPs, cookies, or user IDs).
+- **Intent classification:** Every bot is classified as `user_fetch` (real-time lookup triggered by
+  a user: `ChatGPT-User`, `Claude-User`, `Perplexity-User`, `MistralAI-User`, `DuckAssistBot`),
+  `search` (AI search/citation indexer: `OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`,
+  `Applebot`, `Amazonbot`, `YouBot`), or `training` (`GPTBot`, `ClaudeBot`, `Google-Extended`,
+  `Meta-ExternalAgent`, `Applebot-Extended`, `Bytespider`, `CCBot`, etc.).
+- **AI-to-human referral loop & robots posture:** `GET /api/admin/analytics/ai-agents` (and
+  `/export` CSV) pairs AI crawler hits with human visits and sign-ups referred from AI chat hosts
+  (`chatgpt.com`, `perplexity.ai`, `claude.ai`, `gemini.google.com`, `copilot.microsoft.com`, etc.)
+  and parses the live `robots.txt` to show `Allowed` / `Blocked` status for every bot.
+- **Admin UI, Site Settings & MCP:** Open **Admin → Analytics → AI agents** (`/admin/analytics?view=ai`)
+  to inspect KPI tiles, intent trends, `/llms.txt` & `/llms-full.txt` health, drillable Bots /
+  Pages / Providers / Recent Visits tables, and CSV export. Admins can switch AI `robots.txt`
+  policies in one click under **Admin → Site settings** (`Welcome all AI`, `Allow AI search, block
+  training`, `Block all AI bots`), and connected agents can query the same report via the read-only
+  `analytics_ai_agents` MCP tool.
+
