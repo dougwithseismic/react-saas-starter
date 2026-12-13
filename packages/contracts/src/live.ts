@@ -217,6 +217,7 @@ export const supportAppPaths = [
   "/organisation",
   "/affiliates",
   "/invitations",
+  "/app",
 ] as const;
 
 /**

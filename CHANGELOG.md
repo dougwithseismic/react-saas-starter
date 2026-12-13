@@ -2,6 +2,12 @@
 
 ## 2026-12-13
 
+### Build custom database tables and screens with zero upgrade conflicts · New
+- **Isolated custom app database:** Your custom tables now live in their own dedicated database space with their own independent migration history, so future platform updates never collide with your custom data model or migration numbering. Ready-made helpers let you attach custom fields to users and organisations cleanly without altering core tables.
+- **Add custom Admin and member screens without editing core routing:** Register your own Admin sidebar pages and signed-in member pages in one dedicated file and they mount automatically in the right shell with zero edits to shared navigation or router files.
+- **Automatic architecture boundary checks:** Every build now verifies that custom tables stay cleanly isolated, module dependencies remain valid, and core code never tangles with your custom extensions.
+- Try it: **Admin → Developers → Platform**.
+
 ### Pick only the modules your product needs in one config file · New
 - **Built-in presets for every kind of business:** Choose **All modules**, **B2B SaaS**, **Creator platform**, **Digital commerce**, or **Minimal core** — then flip individual optional modules (Store, Courses, Community, Events, Bookings, Newsletter, Affiliates, Roadmap, Credits, Support, and more) on or off in one place while keeping Auth, Organisations, Billing, Email, Analytics, and Admin always ready.
 - **Automatic dependency safety & clean enforcement:** Turning an optional module off automatically hides it from the Admin sidebar and `⌘K` search, skips its background tasks, hides its AI assistant tools, and returns a clean "module disabled" response on its endpoints — while automatically ensuring required companion modules stay consistent.

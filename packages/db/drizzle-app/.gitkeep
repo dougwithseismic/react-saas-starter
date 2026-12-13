@@ -1,0 +1,2 @@
+# Buyer custom SQL migrations generated via `pnpm db:app:generate` live here.
+# Tracked in PostgreSQL table `app.__app_migrations`, independent of Core `packages/db/drizzle/`.

@@ -1,5 +1,6 @@
-import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Client, Pool } from "pg";
+import { appTables } from "./schema/app/index.js";
 import * as schema from "./schema/index.js";
 
 export type { SQL, SQLWrapper } from "drizzle-orm";
@@ -31,9 +32,28 @@ export {
   sum,
 } from "drizzle-orm";
 export type { AnyPgColumn } from "drizzle-orm/pg-core";
-export { alias, getTableConfig, PgTable } from "drizzle-orm/pg-core";
-export { schema };
-export function createDatabase(connectionString: string) {
+export {
+  alias,
+  getTableConfig,
+  PgTable,
+  pgTable,
+  text,
+} from "drizzle-orm/pg-core";
+export {
+  type AppTableInfo,
+  appSchema,
+  listAppTables,
+  orgExtensionColumns,
+  userExtensionColumns,
+  validateAppTables,
+} from "./schema/app/schema.js";
+export { appTables, schema };
+export type FullSchema = typeof schema & typeof appTables;
+export type Database = NodePgDatabase<FullSchema> & { $client: Pool };
+export function createDatabase(connectionString: string): {
+  db: Database;
+  pool: Pool;
+} {
   const pool = new Pool({
     connectionString,
     max: 10,
@@ -42,9 +62,13 @@ export function createDatabase(connectionString: string) {
     statement_timeout: 10_000,
     query_timeout: 10_000,
   });
-  return { db: drizzle(pool, { schema }), pool };
+  return {
+    db: drizzle<FullSchema>(pool, {
+      schema: { ...schema, ...appTables } as FullSchema,
+    }) as Database,
+    pool,
+  };
 }
-export type Database = ReturnType<typeof createDatabase>["db"];
 /** A transaction on the database, for helpers that write inside one. */
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 

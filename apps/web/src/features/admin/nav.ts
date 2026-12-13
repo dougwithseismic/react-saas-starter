@@ -50,6 +50,7 @@ import {
   Webhook,
   Workflow,
 } from "lucide-react";
+import buyerWebApp from "../../app/extensions";
 
 /** Counts that show only while something waits, as a warning. */
 export const waitingCounts: readonly (keyof AdminOverview)[] = [
@@ -293,9 +294,12 @@ export const adminFoot = [
   { to: "/admin/docs", label: "Docs", icon: BookOpen, count: null },
 ] as const satisfies readonly Section[];
 
-export type AdminSection =
-  | (typeof allAdminGroups)[number]["sections"][number]
-  | (typeof adminFoot)[number];
+export type AdminSection = {
+  readonly to: string;
+  readonly label: string;
+  readonly icon: LucideIcon;
+  readonly count: keyof AdminOverview | null;
+};
 
 export type AdminNavGroup = {
   readonly label: string | null;
@@ -311,9 +315,18 @@ export function isAdminPathEnabled(
   return owner === null || modules.enabled.has(owner);
 }
 
-/** Filters sidebar groups to only enabled optional modules (dropping empty groups). */
+/**
+ * Filters sidebar groups to only enabled optional modules (dropping empty
+ * groups) and appends buyer-registered `defineWebApp().adminPages` under an
+ * "App" group when present (PRD 182, PRD 183).
+ */
 export function filterAdminGroups(
   modules: Pick<ResolvedPlatformModules, "enabled"> = platformModules,
+  customPages: readonly {
+    readonly slug: string;
+    readonly label: string;
+    readonly icon: LucideIcon;
+  }[] = buyerWebApp.adminPages,
 ): readonly AdminNavGroup[] {
   const result: AdminNavGroup[] = [];
   for (const group of allAdminGroups) {
@@ -323,6 +336,17 @@ export function filterAdminGroups(
     if (sections.length > 0) {
       result.push({ label: group.label, sections });
     }
+  }
+  if (customPages.length > 0) {
+    result.push({
+      label: "App",
+      sections: customPages.map((page) => ({
+        to: `/admin/app/${page.slug}`,
+        label: page.label,
+        icon: page.icon,
+        count: null,
+      })),
+    });
   }
   return result;
 }
