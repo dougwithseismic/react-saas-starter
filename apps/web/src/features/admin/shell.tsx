@@ -103,7 +103,7 @@ function ModeMenu({
     return (
       <DropdownMenuItem
         key={section.to}
-        onSelect={() => void navigate({ to: section.to })}
+        onSelect={() => void navigate({ to: section.to as LinkOptions["to"] })}
       >
         {section.label}
         {index < 9 && <DropdownMenuShortcut>⌥{index + 1}</DropdownMenuShortcut>}
@@ -278,7 +278,7 @@ function SectionRow({
       trailing={<SectionCount section={section} />}
       {...expand}
     >
-      <RowLink to={section.to} current={active} />
+      <RowLink to={section.to as LinkOptions["to"]} current={active} />
     </PanelRow>
   );
 }

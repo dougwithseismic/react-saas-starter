@@ -26,6 +26,8 @@ import {
 import { Compass, TriangleAlert } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { MissingExtensionPage } from "../features/app-extensions/define";
+import buyerWebApp from "./extensions";
 
 const AccountPage = lazy(() => import("../features/account/page"));
 const AffiliatePage = lazy(() => import("../features/affiliates/page"));
@@ -1467,6 +1469,18 @@ const affiliates = createRoute({
   component: AffiliatePage,
   validateSearch: (search) => affiliateJoinSearch.parse(search),
 });
+// Buyer-owned custom member screens registered in apps/web/src/app/extensions.tsx (PRD 183).
+const appExtensionPage = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/app/$slug",
+  component: function AppExtensionHost() {
+    const { slug } = appExtensionPage.useParams();
+    const entry = buyerWebApp.appBySlug.get(slug);
+    if (!entry) return <MissingExtensionPage kind="app" slug={slug} />;
+    const Page = entry.component;
+    return <Page />;
+  },
+});
 // The admin panel has its own Framer-style chrome. The role only decides what
 // is shown; the server refuses every admin call from anyone else.
 const adminRoute = createRoute({
@@ -1759,6 +1773,18 @@ const adminCredits = createRoute({
   getParentRoute: () => adminRoute,
   path: "credits",
   component: AdminCreditsPage,
+});
+// Buyer-owned custom Admin screens registered in apps/web/src/app/extensions.tsx (PRD 183).
+const adminAppExtensionPage = createRoute({
+  getParentRoute: () => adminRoute,
+  path: "app/$slug",
+  component: function AdminAppExtensionHost() {
+    const { slug } = adminAppExtensionPage.useParams();
+    const entry = buyerWebApp.adminBySlug.get(slug);
+    if (!entry) return <MissingExtensionPage kind="admin" slug={slug} />;
+    const Page = entry.component;
+    return <Page />;
+  },
 });
 // The design workspace (PRD 107): every page and component on a canvas.
 const adminDesign = createRoute({
@@ -2831,6 +2857,7 @@ const routeTree = root.addChildren([
       organisationApi,
     ]),
     affiliates,
+    appExtensionPage,
     invitation,
   ]),
   adminRoute.addChildren([
@@ -2931,6 +2958,7 @@ const routeTree = root.addChildren([
     adminSupport.addChildren([adminSupportConversation]),
     adminSupportSettings,
     adminSupportReports,
+    adminAppExtensionPage,
   ]),
   pageEditor,
   designFrame,

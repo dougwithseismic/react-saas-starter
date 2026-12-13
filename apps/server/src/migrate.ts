@@ -14,9 +14,12 @@ if (!url) {
 const folder = fileURLToPath(
   new URL("../../../packages/db/drizzle", import.meta.url),
 );
+const appFolder = fileURLToPath(
+  new URL("../../../packages/db/drizzle-app", import.meta.url),
+);
 try {
-  await migrateDatabase(url, folder);
-  logger.info({ folder }, "Migrations up to date");
+  await migrateDatabase(url, folder, { appMigrationsFolder: appFolder });
+  logger.info({ folder, appFolder }, "Migrations up to date");
 } catch (error) {
   // Drizzle wraps driver errors; the cause carries the connection or SQL code.
   const cause = error instanceof Error ? (error.cause ?? error) : error;

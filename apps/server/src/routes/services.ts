@@ -1,5 +1,5 @@
 import { platformModules as defaultPlatformModules } from "@repo/contracts";
-import type { Database } from "@repo/db";
+import { appTables, type Database, listAppTables } from "@repo/db";
 import { type Environment, environmentSchema } from "../config/env.js";
 import { createLogger } from "../lib/logger.js";
 import { createAdmin } from "../modules/admin/service.js";
@@ -686,7 +686,11 @@ export function resolveApiContext(
   });
   const activeModules = options.modules ?? defaultPlatformModules;
   const platform =
-    options.platform ?? createPlatform({ modules: activeModules });
+    options.platform ??
+    createPlatform({
+      modules: activeModules,
+      appTables: () => listAppTables(appTables),
+    });
   const agentTools = createAgentTools(
     db,
     {

@@ -445,6 +445,8 @@ export const screens: Record<string, Info> = {
  * records search or opened from its list.
  */
 export const recordRoutes: Record<string, string> = {
+  "/admin/app/$slug":
+    "A buyer's custom Admin screen registered via defineWebApp",
   "/admin/overlays/$overlayId": "An overlay, from Overlays",
   "/admin/experiments/$experimentId": "Experiments in the records search",
   "/admin/experiments/$experimentId/variants/$variantId/edit":
