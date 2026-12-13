@@ -1,6 +1,6 @@
 # PRD 185 — Server-Side AI Agent & Crawler Detection, Capture Engine & Reporting API
 
-**Status:** Planned  
+**Status:** Shipped & verified live (2026-12-13, PR #409, commit `b2880934b`)  
 **Wave:** AI Agent & Crawler Analytics (PRDs 185–186)  
 **Migration:** `0191_ai-crawler-visits.sql`  
 **Owner:** Autopilot lead  
@@ -71,4 +71,14 @@ Build a zero-PII, server-side AI agent capture and reporting engine inside `pack
 
 ## Implementation Notes
 
-*(Filled in after deployment and live verification.)*
+- **Shipped in PR #409 (`b2880934b`):**
+  - `packages/contracts/src/ai-crawlers.ts`: 25+ curated AI crawler definitions with `user_fetch`/`search`/`training` intents, longest-token `identifyAiCrawler`, `identifyAiReferrer`, `classifyAiResource`, RFC 9309 `parseRobotsAllowance`, `buildAiRobotsPolicy` / `detectAiRobotsPolicy`, and Zod DTOs.
+  - `packages/db/src/schema/analytics.ts` + `packages/db/drizzle/0191_ai-crawler-visits.sql`: zero-PII `ai_crawler_visits` table with 5 composite indexes.
+  - `apps/server/src/modules/analytics/ai-crawlers.ts`: fire-and-forget capture tracker (`flush`, `prune` wired in `apps/server/src/index.ts`), full SQL reporting + AI-to-human referral loop + CSV export + deterministic demo `sampleAiAgentsReport`.
+  - `apps/server/src/app.ts` & `apps/server/src/modules/analytics/routes.ts`: post-response capture middleware on public `GET`/`HEAD` routes and OpenAPI endpoints `GET /api/admin/analytics/ai-agents` & `GET /api/admin/analytics/ai-agents/export`.
+  - Registered `ai_crawler_visits` (and missing PRD 172–178 columns) in `apps/server/src/modules/media/usage-sources.ts`.
+- **Production verification (`https://starter.withseismic.com`):**
+  - Railway `server` deploy `SUCCESS` at `14:56Z`; migration `0191_ai-crawler-visits.sql` applied cleanly.
+  - Unauthenticated `/api/admin/analytics/ai-agents` & `/export` return `401`.
+  - Live AI user-agent probes (`ChatGPT-User`, `Claude-SearchBot`, `PerplexityBot`) to `/llms.txt`, `/llms-full.txt`, and `/` returned `200`.
+  - Demo read-only viewer returns labelled `sample: true` JSON (`2,580` sample hits, `robotsPolicy: "welcome_all"`) and CSV export.

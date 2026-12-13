@@ -1,6 +1,6 @@
 # PRD 186 — Admin → Analytics → AI Agents UI, Site Settings AI Policy Controls, MCP Tool & Docs
 
-**Status:** Planned  
+**Status:** Shipped & verified live (2026-12-13, PR #410, commit `920124113`)  
 **Wave:** AI Agent & Crawler Analytics (PRDs 185–186)  
 **Depends on:** PRD 185  
 **Migration:** None  
@@ -58,4 +58,14 @@ With PRD 185 capturing and aggregating server-side AI agent traffic, operators n
 
 ## Implementation Notes
 
-*(Filled in after deployment and live verification.)*
+- **Shipped in PR #410 (`920124113`):**
+  - `apps/web/src/features/admin/ai-agents-report.tsx`, `analytics.tsx`, `apps/web/src/features/analytics/{search,queries}.ts`: `Admin → Analytics → AI agents` (`/admin/analytics?view=ai`) with 4 KPI tiles + sparklines, multi-series `TrendChart`, intent/provider/bot/path URL filters, live `robots.txt` policy pill, CSV export link, machine-readable files strip (`/llms.txt`, `/llms-full.txt`, `/sitemap.xml`, `/robots.txt`), drillable `DataTable` v2 tables (Pages, Bots, AI-to-human referral loop, Recent visits), and copyable `curl` empty-state helper.
+  - `apps/web/src/features/admin/site-settings.tsx`: 1-click AI crawler policy presets (`Welcome all AI`, `Allow AI search, block training`, `Block all AI bots`) preserving custom non-AI `robots.txt` directives.
+  - `apps/server/src/modules/agent-tools/ai-agents-tools.ts`: read-only `admin` MCP tool `analytics_ai_agents`.
+  - `apps/web/src/features/admin-search/registry.ts`: registered `/admin/analytics?view=ai` in `⌘K` search.
+  - `apps/web/tests/e2e/ai-agents-analytics.spec.ts` (4/4 desktop + mobile WebKit) + regression pass on `site-settings.spec.ts` & `speed.spec.ts` (12/12).
+  - Updated `docs/handbook/13-analytics.md`, `docs/handbook/25-seo-and-crawlers.md`, and `CHANGELOG.md`.
+- **Production verification (`https://starter.withseismic.com`):**
+  - Railway `server` + `web` deploys `SUCCESS` at `15:03Z`.
+  - Browser check verified `/admin/analytics?view=ai` (4 KPI tiles, daily chart, 4 machine-readable file cards, 4 DataTables, interactive `OAI-SearchBot` click filter `?view=ai&aiBot=oai-searchbot` + `Clear filters`, `Export CSV`), `/admin/site` (all 3 AI policy preset buttons above `Extra robots.txt lines`), and `/changelog` (both 2026-12-13 entries), with 0 console errors and 0 failed HTTP responses.
+  - Verified `analytics_ai_agents` registered live via `/api/admin/agent-tools` (`audience: "admin"`, `readOnly: true`).
