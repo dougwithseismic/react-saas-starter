@@ -10,6 +10,7 @@ import { createAgentJobs } from "../modules/agent-jobs/service.js";
 import { createAgentTools } from "../modules/agent-tools/service.js";
 import { alertPageEdit, alertProposal } from "../modules/alerts/producers.js";
 import { createAlerts } from "../modules/alerts/service.js";
+import { createAiCrawlerTracker } from "../modules/analytics/ai-crawlers.js";
 import { createAttribution } from "../modules/analytics/attribution.js";
 import { createMetrics } from "../modules/analytics/metrics.js";
 import { createEventStore } from "../modules/analytics/store.js";
@@ -187,6 +188,7 @@ export function resolveApiContext(
     publicDocs,
     openApi,
     events = createEventStore(db),
+    aiCrawlers = createAiCrawlerTracker(db, { logger }),
     audit = createAudit(db),
     dataExports = dataExportsFromEnv(db, env, { billing, audit, logger }),
     site = siteInfo(publishedPages(pages), siteSettings, siteStyles, () =>
@@ -902,6 +904,7 @@ export function resolveApiContext(
     agentTools,
     affiliateVisits,
     platform,
+    aiCrawlers,
   };
 }
 

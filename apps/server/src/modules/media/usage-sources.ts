@@ -1174,7 +1174,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
   {
     why: "Money, plans, orders and affiliates: ids, codes, amounts, addresses and short plain text. An order's picture is searched through store_order_items.",
     tables: [
-      [schema.billingCustomers, ["stripe_customer_id"]],
+      [
+        schema.billingCustomers,
+        ["stripe_customer_id", "provider", "provider_customer_id"],
+      ],
       [schema.billingEvents, ["type"]],
       [
         schema.subscriptions,
@@ -1189,6 +1192,7 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
           "cancellation_reason",
           "cancellation_feedback",
           "store_order_id",
+          "provider",
         ],
       ],
       [
@@ -1577,7 +1581,10 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
         ],
       ],
       [schema.webhookEvents, ["type", "key", "payload"]],
-      [schema.orgApiKeys, ["name", "prefix", "key_hash", "scopes"]],
+      [
+        schema.orgApiKeys,
+        ["name", "prefix", "key_hash", "scopes", "allowed_ips", "last_used_ip"],
+      ],
       [schema.orgWebhookEndpoints, ["url", "description", "secret", "events"]],
       [
         schema.orgWebhookDeliveries,
@@ -1784,6 +1791,60 @@ export const unsearched: { why: string; tables: [PgTable, string[]][] }[] = [
       [schema.orgActivationState, ["completed_steps"]],
       [schema.npsResponses, ["category", "comment"]],
       [schema.orgHealthSnapshots, ["band", "factors", "metrics"]],
+    ],
+  },
+  {
+    why: "Server-side AI crawler and live assistant visit analytics (PRD 185): bot identifiers, normalized paths, HTTP status codes and user-agent headers, never library media.",
+    tables: [
+      [
+        schema.aiCrawlerVisits,
+        [
+          "bot_id",
+          "bot_name",
+          "provider",
+          "intent",
+          "path",
+          "resource_kind",
+          "user_agent",
+        ],
+      ],
+    ],
+  },
+  {
+    why: "Scoped Admin & Customer API keys, idempotency cache, API/MCP security audit logs, and multi-provider payment identifiers (PRDs 172–178): hashed keys, IP allowlists, scopes, provider keys and webhook summaries, never library media.",
+    tables: [
+      [
+        schema.adminApiKeys,
+        ["name", "prefix", "key_hash", "scopes", "allowed_ips", "last_used_ip"],
+      ],
+      [
+        schema.apiIdempotencyKeys,
+        ["idempotency_key", "method", "path", "request_hash", "response_body"],
+      ],
+      [
+        schema.apiSecurityEvents,
+        [
+          "surface",
+          "event_type",
+          "key_prefix",
+          "organization_id",
+          "ip_hash",
+          "method",
+          "path_or_tool",
+          "detail",
+        ],
+      ],
+      [
+        schema.paymentProviderEvents,
+        [
+          "provider",
+          "external_event_id",
+          "event_type",
+          "organization_id",
+          "status",
+          "summary",
+        ],
+      ],
     ],
   },
 ];

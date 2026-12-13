@@ -17,6 +17,7 @@ import {
   alertStoppedTests,
 } from "./modules/alerts/producers.js";
 import { createAlerts } from "./modules/alerts/service.js";
+import { createAiCrawlerTracker } from "./modules/analytics/ai-crawlers.js";
 import { createAnalytics } from "./modules/analytics/analytics.js";
 import { createAttribution } from "./modules/analytics/attribution.js";
 import { windowDays } from "./modules/analytics/metrics.js";
@@ -144,6 +145,7 @@ pool.on("error", (error) => {
 });
 
 const events = createEventStore(db, { logger });
+const aiCrawlers = createAiCrawlerTracker(db, { logger });
 const analytics = createAnalytics(env, logger, events);
 // Admin alerts (PRD 48) to Slack or a webhook, raised by the work below.
 const alerts = createAlerts(db, { appOrigin: env.APP_ORIGIN, logger });
@@ -441,6 +443,7 @@ const app = createApp(db, auth, env, {
   affiliates,
   experiments,
   events,
+  aiCrawlers,
   audience,
   attribution,
   alerts,
@@ -743,6 +746,7 @@ scheduler.every(
   DAY,
   async () => {
     await events.prune();
+    await aiCrawlers.prune();
     await speed.prune();
     await videos.prune();
     await pruneCourseEmails(db);
@@ -1081,6 +1085,7 @@ async function shutdown() {
     await Promise.all([
       appEvents.drain(7_000),
       analytics.shutdown(),
+      aiCrawlers.flush(),
       mcpAnalytics.shutdown(),
     ]);
     await pool.end();

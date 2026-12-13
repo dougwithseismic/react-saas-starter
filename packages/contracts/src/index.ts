@@ -48,6 +48,7 @@ export * from "./agent-drafts.js";
 export * from "./agent-job-templates.js";
 export * from "./agent-jobs.js";
 export * from "./agent-tools.js";
+export * from "./ai-crawlers.js";
 export * from "./alerts.js";
 export * from "./analytics.js";
 export * from "./annotations.js";

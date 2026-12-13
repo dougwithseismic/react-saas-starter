@@ -66,6 +66,10 @@ import {
 } from "./modules/agent-tools/tools.js";
 import { type Alerts, createAlerts } from "./modules/alerts/service.js";
 import {
+  type AiCrawlerTracker,
+  createAiCrawlerTracker,
+} from "./modules/analytics/ai-crawlers.js";
+import {
   type Attribution,
   createAttribution,
 } from "./modules/analytics/attribution.js";
@@ -315,6 +319,8 @@ export type AppOptions = {
     domain?: ShortDomainAdapters;
     fetch?: typeof globalThis.fetch;
   };
+  /** Server-side AI crawler & agent tracking (PRD 185). */
+  aiCrawlers?: AiCrawlerTracker;
 };
 
 // Routes that accept larger uploads than the global 1 MB JSON body limit.
@@ -469,6 +475,8 @@ function buildApp(
       appOrigin: env.APP_ORIGIN,
     });
   const events = options.events ?? createEventStore(db, { logger });
+  const aiCrawlers =
+    options.aiCrawlers ?? createAiCrawlerTracker(db, { logger });
   const audience = options.audience ?? createAudience(db, env, { logger });
   const attribution = options.attribution ?? createAttribution(db, { logger });
   const alerts =
@@ -784,6 +792,17 @@ function buildApp(
     isUploadRequest(c.req.method, c.req.path) ? next() : smallBodies(c, next),
   );
   app.onError(errorHandler(logger));
+  // Server-side AI agent & crawler visit capture (PRD 185): runs after the
+  // response is computed, never slows or fails a request, ignores API/admin/assets.
+  app.use("*", async (c, next) => {
+    await next();
+    aiCrawlers.captureRequest({
+      method: c.req.method,
+      path: c.req.path,
+      userAgent: c.req.header("user-agent"),
+      statusCode: c.res.status,
+    });
+  });
   // Declarative module manifest guard (PRD 182): disabled optional modules
   // answer 404 MODULE_DISABLED before auth/admin/module handlers run.
   const activeModules = options.modules ?? defaultPlatformModules;
@@ -1192,6 +1211,7 @@ function buildApp(
       publicDocs,
       openApi: () => openApiDocument(app, auth),
       events,
+      aiCrawlers,
       audit,
       components,
       pages,

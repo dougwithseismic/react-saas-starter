@@ -6,6 +6,7 @@ import type { TaskScheduler } from "../lib/scheduler.js";
 import type { AdminApiKeys } from "../modules/admin-api/service.js";
 import type { Ads } from "../modules/ads/service.js";
 import type { Alerts } from "../modules/alerts/service.js";
+import type { AiCrawlerTracker } from "../modules/analytics/ai-crawlers.js";
 import type { Attribution } from "../modules/analytics/attribution.js";
 import type { EventStore } from "../modules/analytics/store.js";
 import type { Annotations } from "../modules/annotations/service.js";
@@ -93,6 +94,7 @@ export type ApiRoutesOptions = {
   publicDocs?: PublicDocs;
   openApi?: () => Promise<OpenApiLike>;
   events?: EventStore;
+  aiCrawlers?: AiCrawlerTracker;
   audit?: Audit;
   dataExports?: DataExports;
   siteSettings?: SiteSettingsStore;

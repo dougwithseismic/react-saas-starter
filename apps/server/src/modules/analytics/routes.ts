@@ -1,6 +1,10 @@
 import { createRoute, OpenAPIHono } from "@hono/zod-openapi";
 import {
+  type AiAgentsQuery,
   adminLiveSchema,
+  aiAgentsReportSchema,
+  aiCrawlerIntentSchema,
+  aiCrawlerProviderSchema,
   analyticsContentSchema,
   analyticsConversionQuerySchema,
   analyticsConversionSchema,
@@ -46,6 +50,7 @@ import { rateLimit } from "../../middleware/rate-limit.js";
 import type { Auth } from "../auth/auth.js";
 import { type CountryHeader, visitorCountry } from "../experiments/country.js";
 import { ensureVisitor, isBot, visitorId } from "../experiments/visitor.js";
+import { type AiCrawlerTracker, sampleAiAgentsReport } from "./ai-crawlers.js";
 import type { Attribution } from "./attribution.js";
 import { createPresence, type LiveChat, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
@@ -82,6 +87,10 @@ export function analyticsRoutes(
     countryHeader?: CountryHeader;
     /** Support's part (part B): open chats, Say hi and hellos waiting. */
     chat?: LiveChat;
+    /** Server-side AI crawler & agent tracking (PRD 185). */
+    aiCrawlers?: AiCrawlerTracker;
+    /** Active robots.txt text, for live allowed/blocked bot posture (PRD 185). */
+    robotsText?: () => Promise<string>;
   } = {},
   limits = ingestLimit,
   beats = liveLimit,
@@ -543,6 +552,145 @@ export function analyticsRoutes(
           ? await attribution.forUser(userId)
           : await attribution.forOrganization(organizationId ?? "");
         return c.json({ firstTouch }, 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/ai-agents",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({
+            days: z.string().optional().openapi({ example: "30" }),
+            intent: aiCrawlerIntentSchema.optional(),
+            provider: aiCrawlerProviderSchema.optional(),
+            bot: z.string().trim().min(1).max(60).optional(),
+            path: z.string().trim().startsWith("/").max(300).optional(),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "Server-side AI agent and crawler visit analytics (PRD 185): totals, daily trends by intent (live user fetch, AI search, training), bot breakdown with live robots.txt posture, top pages read, machine-readable files (/llms.txt, /llms-full.txt), AI-to-human referral loop, and recent visits.",
+            content: json(aiAgentsReportSchema),
+          },
+          400: errorResponse("The request is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const raw = c.req.valid("query");
+        const query: AiAgentsQuery = {
+          days: analyticsWindowSchema.parse(raw.days),
+          intent: raw.intent,
+          provider: raw.provider,
+          bot: raw.bot,
+          path: raw.path,
+        };
+        const robotsText = live.robotsText
+          ? await live.robotsText().catch(() => "")
+          : "";
+        const user = c.get("session")?.user;
+        const isDemoViewer =
+          !!env.DEMO_EMAIL &&
+          isReadOnly(user?.role) &&
+          user?.email.toLowerCase() === env.DEMO_EMAIL.toLowerCase();
+        if (isDemoViewer) {
+          return c.json(sampleAiAgentsReport(query, { robotsText }), 200);
+        }
+        if (!live.aiCrawlers) {
+          return c.json(
+            {
+              days: query.days,
+              robotsPolicy: "welcome_all" as const,
+              filters: {
+                intent: query.intent ?? null,
+                provider: query.provider ?? null,
+                bot: query.bot ?? null,
+                path: query.path ?? null,
+              },
+              totals: {
+                hits: 0,
+                userFetchHits: 0,
+                searchHits: 0,
+                trainingHits: 0,
+                uniquePages: 0,
+                uniqueBots: 0,
+                llmsTxtHits: 0,
+                errorHits: 0,
+                errorRate: 0,
+                humanReferrals: 0,
+                humanSignups: 0,
+              },
+              daily: [],
+              bots: [],
+              providers: [],
+              pages: [],
+              machineFiles: [],
+              recent: [],
+            },
+            200,
+          );
+        }
+        return c.json(await live.aiCrawlers.report(query, { robotsText }), 200);
+      },
+    )
+    .openapi(
+      createRoute({
+        method: "get",
+        path: "/admin/analytics/ai-agents/export",
+        tags,
+        security: signedIn,
+        request: {
+          query: z.object({
+            days: z.string().optional().openapi({ example: "30" }),
+            intent: aiCrawlerIntentSchema.optional(),
+            provider: aiCrawlerProviderSchema.optional(),
+            bot: z.string().trim().min(1).max(60).optional(),
+            path: z.string().trim().startsWith("/").max(300).optional(),
+          }),
+        },
+        responses: {
+          200: {
+            description:
+              "CSV export of top pages read by AI crawlers and assistants in the selected window (PRD 185).",
+            content: { "text/csv": { schema: z.string() } },
+          },
+          400: errorResponse("The request is not valid"),
+          ...adminErrors,
+        },
+      }),
+      async (c) => {
+        const raw = c.req.valid("query");
+        const query: AiAgentsQuery = {
+          days: analyticsWindowSchema.parse(raw.days),
+          intent: raw.intent,
+          provider: raw.provider,
+          bot: raw.bot,
+          path: raw.path,
+        };
+        const robotsText = live.robotsText
+          ? await live.robotsText().catch(() => "")
+          : "";
+        const user = c.get("session")?.user;
+        const isDemoViewer =
+          !!env.DEMO_EMAIL &&
+          isReadOnly(user?.role) &&
+          user?.email.toLowerCase() === env.DEMO_EMAIL.toLowerCase();
+        const data = isDemoViewer
+          ? sampleAiAgentsReport(query, { robotsText })
+          : live.aiCrawlers
+            ? await live.aiCrawlers.report(query, { robotsText })
+            : sampleAiAgentsReport(query, { robotsText });
+        const csv = live.aiCrawlers
+          ? live.aiCrawlers.formatPagesCsv(data)
+          : "Path,Resource,AI Visits\n";
+        return c.body(csv, 200, {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="ai-agents-${query.days}d.csv"`,
+          "Cache-Control": "private, no-store",
+        });
       },
     );
 }
