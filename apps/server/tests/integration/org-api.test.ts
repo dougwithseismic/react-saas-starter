@@ -15,11 +15,11 @@ import {
 } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema } from "@repo/db";
 import { z } from "zod";
-import { hello } from "../../src/app/index.js";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { createAuth } from "../../src/modules/auth/auth.js";
 import { createBilling } from "../../src/modules/billing/service.js";
+import { hello } from "../../src/modules/hooks/examples.js";
 import {
   type AppRoutes,
   appRoute,
