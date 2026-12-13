@@ -431,7 +431,7 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  packages/starter-take:
+  packages/starter-upgrade:
     devDependencies:
       '@types/node':
         specifier: ^26.6.3

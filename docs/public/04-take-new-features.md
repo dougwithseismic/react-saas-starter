@@ -1,109 +1,106 @@
 ---
-title: Take new features from the starter
-summary: Your copy is yours, and nothing changes it behind your back. When the starter ships a feature you want, pnpm starter:take brings that one across onto a new branch, with its migrations renumbered after yours, and leaves the rest.
+title: Pick modules, customise cleanly and upgrade linearly
+summary: Your fork is yours. Pick only the modules you want in one config file, keep your own tables and screens in protected app zones, and pull upstream Core updates cleanly with pnpm starter:upgrade.
 section: Get started
-sources: package.json, packages/db/package.json, apps/server/src/app/**, packages/starter-take/**
+sources: package.json, packages/contracts/src/modules.ts, packages/contracts/src/app/modules.ts, packages/db/src/schema/app/**, packages/db/drizzle.app.config.ts, apps/server/src/app/**, apps/web/src/app/extensions.tsx, packages/starter-upgrade/**
 ---
 
-A copy made from the template has no tie to the starter. Nobody can push an update into it,
-take a feature away or change what it costs to run. You decide what goes in, and when.
+A fork of the starter belongs completely to you. Nobody can push breaking changes behind your back
+or lock you into a rigid SaaS box. Instead of fragile git cherry-picking, the platform uses three
+clean boundaries so you can take only what you want, build custom software on top, and upgrade
+Core safely whenever upstream ships security fixes or improvements.
 
-The starter keeps shipping. Each change lands on its `main` branch as one commit, named for
-what it does and ending in its pull request number, such as `(#175)`. Bigger features ship in
-parts, and each part's commit names its PRD, such as "PRD 113, part A2". The
-[changelog](/changelog) lists every change in plain words, with its PRD number.
+## 1. Pick only the modules you want
 
-## See what's new
+Open `packages/contracts/src/app/modules.ts`. Core (authentication, organisations, billing and
+payment providers, transactional email, hooks/outbox, analytics, site builder and admin security)
+is always active. Pick a starting preset (`"all"`, `"saas"`, `"creator"`, `"commerce"`, or
+`"minimal"`) and toggle individual optional modules on or off:
 
-From your copy's root:
+```ts
+import { defineModules } from "../modules.js";
 
-```bash
-pnpm starter:take
+export const platformModules = defineModules({
+  preset: "saas",
+  modules: {
+    affiliates: false,
+    roadmap: true,
+  },
+});
+
+export default platformModules;
 ```
 
-The first time, it offers to add the starter as a git remote named `upstream`. Then it lists
-everything the starter has shipped since your copy started, grouped by PRD and oldest first,
-with each PRD's title, which ones change the database, and what you've already taken. Fixes
-that aren't part of a PRD follow, by pull request.
+Anything switched off disappears automatically from the Admin sidebar and `⌘K` search, skips its
+background workers, hides its AI tools, and returns `404` (`MODULE_DISABLED`) on its API paths.
+Inspect your active modules any time at **Admin → Developers → Platform**.
 
-A copy made before 7 December 2026 doesn't have the command yet. Bring it across once by hand:
+## 2. Keep custom tables and screens in protected `app/` zones
 
-```bash
-git remote add upstream https://github.com/dougwithseismic/react-saas-starter.git
-git fetch upstream
-git log upstream/main --oneline --grep "PRD 136"
-```
+Every customisation point lives inside a dedicated buyer-owned folder that upstream upgrades never
+overwrite:
 
-Cherry-pick that commit with `git cherry-pick <commit>`. If the changelog or the lockfile
-conflicts, keep your own side of it, then run `pnpm install`.
+- **Database tables (`packages/db/src/schema/app/`):** Define tables with `appSchema.table(...)`
+  so they live in their own PostgreSQL `app` schema with an independent migration journal
+  (`packages/db/drizzle-app/`). Generate and run your own migrations with:
 
-## Look before you take
+  ```bash
+  pnpm db:app:generate --name projects
+  pnpm db:app:migrate
+  ```
 
-```bash
-pnpm starter:take 99 --dry-run
-```
+  To add fields to Core users or organisations without modifying Core tables, spread
+  `orgExtensionColumns()` or `userExtensionColumns()` into a 1:1 extension table in `app`.
+- **Server logic (`apps/server/src/app/index.ts`):** Register hooks, guards, cron jobs,
+  `/api/app/*` routes, and `app_*` MCP tools via `defineApp(...)`.
+- **Web screens (`apps/web/src/app/extensions.tsx`):** Register custom Admin pages
+  (`/admin/app/<slug>`) and signed-in member pages (`/app/<slug>`) via `defineWebApp(...)` without
+  touching Core navigation or router files.
+- **Boundary guard (`pnpm check:boundaries`):** Runs inside `pnpm verify` to ensure custom tables
+  stay in `app`, module dependencies stay valid, and Core never imports your custom internals.
 
-This shows the branch it would make, each commit with the files it changes, and the migrations
-it would write. It changes nothing.
+## 3. Upgrade Core linearly with `pnpm starter:upgrade`
 
-## Take one feature
-
-Commit or put aside your own changes first: it won't start with uncommitted work. Then:
-
-```bash
-pnpm starter:take 99
-```
-
-It makes a new branch, such as `take/99-courses`, from the branch you're on, and brings the
-feature's commits across in the order the starter made them. Along the way:
-
-- **Migrations** are written again in your copy with `pnpm db:generate`, so the starter's next
-  migration comes after your own instead of clashing with it. SQL the starter wrote by hand, such
-  as a backfill, is copied in and marked so you can review it.
-- **The starter's own records**, such as its changelog and backlog, stay out of your copy.
-- **New packages** are installed with `pnpm install`.
-
-Then it runs `pnpm verify` and tells you whether it passed. It never pushes or merges: look the
-branch over, apply the migrations with `pnpm db:migrate`, and merge it when you're happy.
-
-A single fix outside a PRD is taken by its pull request number, such as
-`pnpm starter:take '#277'`.
-
-## If it conflicts
-
-When a commit clashes with your own changes, it stops and names the files. Resolve them, keeping
-your changes where they matter, then:
+Check what shipped upstream and see your **Core Drift Report** (protected `app/` files carry zero
+upgrade risk; any edits to Core files are listed up front):
 
 ```bash
-git add <the files>
+pnpm starter:upgrade
 ```
+
+Preview an upgrade without touching git:
 
 ```bash
-pnpm starter:take --continue
+pnpm starter:upgrade latest --dry-run
 ```
 
-Or give up on it and go back to your branch as it was:
+Apply a linear upgrade onto a new `upgrade/<target>` branch (your current branch never moves):
 
 ```bash
-pnpm starter:take --abort
+pnpm starter:upgrade latest
 ```
 
-Your own code in `apps/server/src/app/` (your hooks and guards) rarely conflicts, because the
-starter doesn't edit it. Pages and copy you've changed in the site template only matter for new
-installs: your live site's pages are in your database, so a take never overwrites them.
+You can also target a specific release tag such as `pnpm starter:upgrade v1.2.0`. Along the way:
 
-## What it remembers
+- **Protected buyer zones stay untouched** (`packages/contracts/src/app/`,
+  `packages/db/src/schema/app/`, `packages/db/drizzle-app/`, `apps/server/src/app/`,
+  `apps/web/src/app/blocks.tsx`, `apps/web/src/app/extensions.tsx`).
+- **Core migrations land directly in `packages/db/drizzle/`** without colliding with your custom
+  migrations in `packages/db/drizzle-app/`.
+- **Upstream internal planning records** (`docs/prds/`, `docs/BACKLOG.md`, `CHANGELOG.md`) stay
+  out of your copy.
+- **Dependencies and checks** run automatically (`pnpm install` and `pnpm verify`), and
+  `.starter/release.json` records the upgrade.
 
-Each take is recorded in `.starter/taken.json` in your copy, so the list marks it as taken and a
-second take skips it. A commit you cherry-picked by hand is recognised too.
+If you edited a Core file that also changed upstream, the command pauses cleanly and lists the
+conflicting file(s). Resolve them, `git add`, and finish with:
 
-## Or ask your agent
+```bash
+pnpm starter:upgrade --continue
+```
 
-Claude Code, or any agent with a terminal, can run it for you. For example:
+Or cancel and return cleanly to your original branch:
 
-> Bring the starter's courses feature (PRD 99) into this project with `pnpm starter:take 99`.
-> Resolve any conflicts in favour of my changes, review the hand-written SQL it marks, and tell
-> me what `pnpm verify` says.
-
-The starter's handbook in `docs/handbook/` explains how each part works, so the agent can read
-up on a feature before it brings it across.
+```bash
+pnpm starter:upgrade --abort
+```

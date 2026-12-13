@@ -1,14 +1,14 @@
 {
   "version": 1,
   "base": {
-    "commit": "18183621e5",
-    "date": "2026-12-11T18:35:43.000Z"
+    "commit": "6c584b2ca5",
+    "date": "2026-12-13T09:52:12.000Z"
   },
   "pages": {
     "docs/public/01-whats-in-the-starter.md": {
       "hash": "83ced143f665bcd302d3dbbc1ffab41baca949d3",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2"
     },
     "docs/public/02-run-it-locally.md": {
       "hash": "f2426912f97371e97de352acea25fe05173d5250",
@@ -17,13 +17,13 @@
     },
     "docs/public/03-deploy-to-railway.md": {
       "hash": "f0cb1aedc34a0d4faa362bd21c85e36c896d3989",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2"
     },
     "docs/public/04-take-new-features.md": {
-      "hash": "b8e1b6fa99ef00953bcae5953809f88dbfb5895e",
-      "date": "2026-12-07T19:04:29.000Z",
-      "commit": "75fd3c07c9"
+      "hash": "19bf07180c2b0222a6b2dd52c14d39b852cf0f75",
+      "date": "2026-12-13T09:55:41.708Z",
+      "commit": null
     },
     "docs/public/10-sign-in-and-accounts.md": {
       "hash": "3458a3f53233cc7b97106d7eaa9e38c0552b60d6",
@@ -46,9 +46,9 @@
       "commit": "e91714faf0"
     },
     "docs/public/20-plans-and-billing.md": {
-      "hash": "d5ee54f76bf67e5db6e383a03b0abd2b279ef753",
+      "hash": "c6cd562f82165919f3654b58b027d51a7e361710",
       "date": "2026-12-10T08:38:53.000Z",
-      "commit": "400018b8ff"
+      "commit": "ad35d75559"
     },
     "docs/public/21-the-affiliate-program.md": {
       "hash": "d154164c18606733092995100d623b4f302b1930",
@@ -132,8 +132,8 @@
     },
     "docs/public/41-analytics-and-the-audience.md": {
       "hash": "044770e219aa41cfff7e6dbb35ae4c1614f46f53",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2"
     },
     "docs/public/42-hover-press-and-scroll-effects.md": {
       "hash": "c37be9d5e6a92a58db54ee080437e1bacf2838e0",
@@ -211,14 +211,14 @@
       "commit": "316b2ec136"
     },
     "docs/public/57-hooks.md": {
-      "hash": "b0592c7d1f3d66defb556a30f3ea0dd8b3ed7391",
-      "date": "2026-12-10T08:39:03.000Z",
-      "commit": "8475d23b9d"
+      "hash": "c7791ef64b495c4ed33c0ccd44a990d9c07f420c",
+      "date": "2026-12-12T09:29:05.000Z",
+      "commit": "b774ee1a85"
     },
     "docs/public/58-product-feeds-and-meta.md": {
       "hash": "bade8c38027c378e5b8ed6a2d80ec834f9c62185",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2"
     },
     "docs/public/59-the-store.md": {
       "hash": "3bee3acc29fdcd43c85bacad1fe667696f090dd4",
@@ -304,35 +304,118 @@
       "hash": "1a52723eb0eb49e2c7da56743382398aa4d9797f",
       "date": "2026-12-10T09:23:03.000Z",
       "commit": "a185f5a1cd"
+    },
+    "docs/public/76-customer-and-admin-api.md": {
+      "hash": "35b46247d4ed5d2becd074600be737043a0dceb0",
+      "date": "2026-12-12T11:07:35.000Z",
+      "commit": "9c1cfe1957"
+    },
+    "docs/public/77-mcp-security.md": {
+      "hash": "eabf36c4a200f7bade7c5cc8be7b11354f3e5112",
+      "date": "2026-12-12T11:07:35.000Z",
+      "commit": "9c1cfe1957"
+    },
+    "docs/public/78-payment-providers.md": {
+      "hash": "97f82c5a73ae9b6d6794c9d31935b08fbcd1a3e4",
+      "date": "2026-12-12T14:54:57.000Z",
+      "commit": "e7859a0b41"
+    },
+    "docs/public/79-leaving-lemon-squeezy.md": {
+      "hash": "6ed477f82487eab208cac7ce6119454bae487409",
+      "date": "2026-12-12T11:43:30.000Z",
+      "commit": "b46d47edc9"
     }
   },
   "changes": [
     {
-      "file": "docs/public/01-whats-in-the-starter.md",
-      "date": "2026-12-11T18:43:42.812Z",
+      "file": "docs/public/04-take-new-features.md",
+      "date": "2026-12-13T09:55:41.708Z",
       "commit": null,
       "line": "Updated",
+      "added": false
+    },
+    {
+      "file": "docs/public/78-payment-providers.md",
+      "date": "2026-12-12T14:54:57.000Z",
+      "commit": "e7859a0b41",
+      "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+      "added": false
+    },
+    {
+      "file": "docs/public/78-payment-providers.md",
+      "date": "2026-12-12T12:16:16.000Z",
+      "commit": "bc531d959d",
+      "line": "Add provider-agnostic hosted store checkout with server-applied discounts and zero-Stripe operation",
+      "added": false
+    },
+    {
+      "file": "docs/public/78-payment-providers.md",
+      "date": "2026-12-12T11:43:30.000Z",
+      "commit": "b46d47edc9",
+      "line": "Whop Payments adapter, Payment Providers & Leaving Lemon Squeezy docs, and MoR comparison updates",
+      "added": true
+    },
+    {
+      "file": "docs/public/79-leaving-lemon-squeezy.md",
+      "date": "2026-12-12T11:43:30.000Z",
+      "commit": "b46d47edc9",
+      "line": "Whop Payments adapter, Payment Providers & Leaving Lemon Squeezy docs, and MoR comparison updates",
+      "added": true
+    },
+    {
+      "file": "docs/public/76-customer-and-admin-api.md",
+      "date": "2026-12-12T11:07:35.000Z",
+      "commit": "9c1cfe1957",
+      "line": "PRD 175: MCP & API security guardrails, prompt-injection framing, kill switches & docs",
+      "added": true
+    },
+    {
+      "file": "docs/public/77-mcp-security.md",
+      "date": "2026-12-12T11:07:35.000Z",
+      "commit": "9c1cfe1957",
+      "line": "PRD 175: MCP & API security guardrails, prompt-injection framing, kill switches & docs",
+      "added": true
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-12T09:29:05.000Z",
+      "commit": "b774ee1a85",
+      "line": "Add credit wallet & prepaid top-up packs",
+      "added": false
+    },
+    {
+      "file": "docs/public/57-hooks.md",
+      "date": "2026-12-12T09:08:20.000Z",
+      "commit": "8aeef78f95",
+      "line": "Add light syntax highlighting, API hover cards, hooks docs update, and PRDs 169-170",
+      "added": false
+    },
+    {
+      "file": "docs/public/01-whats-in-the-starter.md",
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2",
+      "line": "Document unified analytics, dataLayer, first-party proxy, and how to add new platforms",
       "added": false
     },
     {
       "file": "docs/public/03-deploy-to-railway.md",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2",
+      "line": "Document unified analytics, dataLayer, first-party proxy, and how to add new platforms",
       "added": false
     },
     {
       "file": "docs/public/41-analytics-and-the-audience.md",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2",
+      "line": "Document unified analytics, dataLayer, first-party proxy, and how to add new platforms",
       "added": false
     },
     {
       "file": "docs/public/58-product-feeds-and-meta.md",
-      "date": "2026-12-11T18:43:42.812Z",
-      "commit": null,
-      "line": "Updated",
+      "date": "2026-12-11T18:44:30.000Z",
+      "commit": "ece00831c2",
+      "line": "Document unified analytics, dataLayer, first-party proxy, and how to add new platforms",
       "added": false
     },
     {
@@ -3298,7 +3381,65 @@
     }
   ],
   "stale": {
+    "docs/public/01-whats-in-the-starter.md": [
+      {
+        "commit": "6c584b2ca5",
+        "date": "2026-12-13T09:52:12.000Z",
+        "line": "Add isolated custom app Postgres schema, dual Drizzle migrator, defineWebApp, and boundary guard",
+        "files": ["package.json"],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "01fc99e26a",
+        "date": "2026-12-12T11:33:16.000Z",
+        "line": "Add pluggable payment provider registry, Stripe Managed Payments, and admin providers console",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      }
+    ],
     "docs/public/02-run-it-locally.md": [
+      {
+        "commit": "6c584b2ca5",
+        "date": "2026-12-13T09:52:12.000Z",
+        "line": "Add isolated custom app Postgres schema, dual Drizzle migrator, defineWebApp, and boundary guard",
+        "files": ["package.json"],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "01fc99e26a",
+        "date": "2026-12-12T11:33:16.000Z",
+        "line": "Add pluggable payment provider registry, Stripe Managed Payments, and admin providers console",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
       {
         "commit": "0b36eb2e24",
         "date": "2026-12-11T18:22:30.000Z",
@@ -3342,21 +3483,65 @@
         "more": 0
       }
     ],
-    "docs/public/04-take-new-features.md": [
+    "docs/public/03-deploy-to-railway.md": [
       {
-        "commit": "140f3846ac",
-        "date": "2026-12-07T20:53:25.000Z",
-        "line": "Simplify the code from today's five PRs, and open a content editor's grid card once",
-        "files": [
-          "packages/starter-take/src/git.ts",
-          "packages/starter-take/src/main.ts",
-          "packages/starter-take/src/take.ts",
-          "packages/starter-take/src/upstream.ts"
-        ],
+        "commit": "6c584b2ca5",
+        "date": "2026-12-13T09:52:12.000Z",
+        "line": "Add isolated custom app Postgres schema, dual Drizzle migrator, defineWebApp, and boundary guard",
+        "files": ["apps/server/src/migrate.ts"],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "01fc99e26a",
+        "date": "2026-12-12T11:33:16.000Z",
+        "line": "Add pluggable payment provider registry, Stripe Managed Payments, and admin providers console",
+        "files": ["apps/server/src/config/env.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": ["apps/server/src/config/env.ts"],
         "more": 0
       }
     ],
     "docs/public/10-sign-in-and-accounts.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": ["apps/server/src/modules/data-export/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": [
+          "apps/web/src/features/account/notifications.tsx",
+          "apps/web/src/features/account/page.tsx",
+          "apps/web/src/features/auth/search.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "6f0b7bbf32",
+        "date": "2026-12-12T03:43:36.000Z",
+        "line": "Add organisation-scoped customer API keys and self-serve org webhooks",
+        "files": [
+          "apps/server/src/modules/auth/auth.ts",
+          "apps/web/src/features/account/tokens.workshop.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "dfeb4a653c",
         "date": "2026-12-10T20:07:30.000Z",
@@ -3437,7 +3622,44 @@
         "more": 0
       }
     ],
+    "docs/public/11-organisations-members-and-roles.md": [
+      {
+        "commit": "becb7ab345",
+        "date": "2026-12-12T12:06:57.000Z",
+        "line": "Add zero-Stripe readiness checks and subscription parity across Paddle, Lemon Squeezy, and Whop",
+        "files": ["apps/server/src/modules/organizations/plugin.ts"],
+        "more": 0
+      },
+      {
+        "commit": "960b73d434",
+        "date": "2026-12-12T10:14:33.000Z",
+        "line": "Unify People, Billing, Audit, Emails & Integrations admin tables onto DataTable",
+        "files": ["apps/web/src/features/admin/users.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "6f0b7bbf32",
+        "date": "2026-12-12T03:43:36.000Z",
+        "line": "Add organisation-scoped customer API keys and self-serve org webhooks",
+        "files": [
+          "apps/server/src/modules/organizations/plugin.ts",
+          "apps/web/src/features/organisations/layout.tsx",
+          "apps/web/src/features/organisations/tabs.ts"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/12-email.md": [
+      {
+        "commit": "960b73d434",
+        "date": "2026-12-12T10:14:33.000Z",
+        "line": "Unify People, Billing, Audit, Emails & Integrations admin tables onto DataTable",
+        "files": [
+          "apps/web/src/features/email/admin/emails.tsx",
+          "apps/web/src/features/email/campaigns/reach.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "1242755104",
         "date": "2026-12-11T17:07:09.000Z",
@@ -3587,18 +3809,123 @@
     ],
     "docs/public/20-plans-and-billing.md": [
       {
-        "commit": "5efd91d228",
-        "date": "2026-12-11T18:12:00.000Z",
-        "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/billing/config.ts",
+          "apps/server/src/modules/billing/gifts.ts",
+          "apps/server/src/modules/billing/providers/apply.ts",
+          "apps/server/src/modules/billing/providers/lemonsqueezy.ts",
+          "apps/server/src/modules/billing/providers/mor-store-gateway.ts",
+          "apps/server/src/modules/billing/providers/paddle.ts",
+          "apps/server/src/modules/billing/providers/registry.ts",
+          "apps/server/src/modules/billing/providers/stripe-managed.ts",
+          "apps/server/src/modules/billing/providers/types.ts",
+          "apps/server/src/modules/billing/providers/whop.ts",
+          "apps/server/src/modules/billing/service.ts",
+          "apps/server/src/modules/billing/stripe.ts"
+        ],
+        "more": 5
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
         "files": [
           "apps/server/src/modules/billing/gifts.ts",
+          "apps/server/src/modules/billing/providers/apply.ts",
+          "apps/server/src/modules/billing/providers/lemonsqueezy.ts",
+          "apps/server/src/modules/billing/providers/mor-store-gateway.ts",
+          "apps/server/src/modules/billing/providers/paddle.ts",
+          "apps/server/src/modules/billing/providers/registry.ts",
+          "apps/server/src/modules/billing/providers/whop.ts",
           "apps/server/src/modules/billing/service.ts",
-          "apps/server/src/modules/billing/webhook.ts"
+          "apps/server/src/modules/billing/stripe.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "becb7ab345",
+        "date": "2026-12-12T12:06:57.000Z",
+        "line": "Add zero-Stripe readiness checks and subscription parity across Paddle, Lemon Squeezy, and Whop",
+        "files": [
+          "apps/server/src/modules/billing/config.ts",
+          "apps/server/src/modules/billing/providers/lemonsqueezy.ts",
+          "apps/server/src/modules/billing/providers/paddle.ts",
+          "apps/server/src/modules/billing/providers/types.ts",
+          "apps/server/src/modules/billing/providers/whop.ts",
+          "apps/server/src/modules/billing/service.ts",
+          "apps/web/src/features/billing/cancel-save-dialog.tsx",
+          "apps/web/src/features/billing/page.tsx",
+          "packages/contracts/src/billing.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b46d47edc9",
+        "date": "2026-12-12T11:43:30.000Z",
+        "line": "Whop Payments adapter, Payment Providers & Leaving Lemon Squeezy docs, and MoR comparison updates",
+        "files": [
+          "apps/server/src/modules/billing/providers/registry.ts",
+          "apps/server/src/modules/billing/providers/whop.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "13c146a5ff",
+        "date": "2026-12-12T11:40:02.000Z",
+        "line": "Paddle Billing & Lemon Squeezy Merchant of Record adapters",
+        "files": [
+          "apps/server/src/modules/billing/providers/lemonsqueezy.ts",
+          "apps/server/src/modules/billing/providers/paddle.ts",
+          "apps/server/src/modules/billing/providers/registry.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "01fc99e26a",
+        "date": "2026-12-12T11:33:16.000Z",
+        "line": "Add pluggable payment provider registry, Stripe Managed Payments, and admin providers console",
+        "files": [
+          "apps/server/src/modules/billing/providers/apply.ts",
+          "apps/server/src/modules/billing/providers/registry.ts",
+          "apps/server/src/modules/billing/providers/stripe-managed.ts",
+          "apps/server/src/modules/billing/providers/types.ts",
+          "apps/server/src/modules/billing/routes.ts",
+          "apps/server/src/modules/billing/service.ts",
+          "apps/server/src/modules/billing/stripe.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b774ee1a85",
+        "date": "2026-12-12T09:29:05.000Z",
+        "line": "Add credit wallet & prepaid top-up packs",
+        "files": [
+          "apps/server/src/modules/billing/hooks.ts",
+          "apps/server/src/modules/billing/service.ts",
+          "apps/server/src/modules/billing/stripe.ts",
+          "apps/server/src/modules/billing/webhook.ts",
+          "apps/server/src/modules/billing/wiring.ts",
+          "apps/web/src/features/billing/page.tsx",
+          "apps/web/src/features/billing/search.ts"
         ],
         "more": 0
       }
     ],
     "docs/public/21-the-affiliate-program.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/admin/affiliate-commissions.tsx",
+          "apps/web/src/features/admin/affiliate-groups.tsx",
+          "apps/web/src/features/admin/affiliates.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "c46d40b914",
         "date": "2026-12-10T00:48:13.000Z",
@@ -3611,6 +3938,16 @@
       }
     ],
     "docs/public/22-members-only-content.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/paywalls/overview.tsx",
+          "apps/web/src/features/paywalls/results.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "316b2ec136",
         "date": "2026-12-09T15:58:32.000Z",
@@ -3664,6 +4001,30 @@
     ],
     "docs/public/23-gift-memberships.md": [
       {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/billing/gifts.ts",
+          "apps/web/src/features/admin/gifts.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": ["apps/server/src/modules/billing/gifts.ts"],
+        "more": 0
+      },
+      {
+        "commit": "960b73d434",
+        "date": "2026-12-12T10:14:33.000Z",
+        "line": "Unify People, Billing, Audit, Emails & Integrations admin tables onto DataTable",
+        "files": ["apps/web/src/features/admin/gifts.tsx"],
+        "more": 0
+      },
+      {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
         "line": "Complete event registry, PostHog server parity, and GTM window.dataLayer",
@@ -3672,6 +4033,16 @@
       }
     ],
     "docs/public/24-courses.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/courses/admin/import.tsx",
+          "apps/web/src/features/courses/admin/list.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "c1a144dc56",
         "date": "2026-12-11T17:21:27.000Z",
@@ -3769,6 +4140,24 @@
       }
     ],
     "docs/public/25-the-community.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/community/admin/join.tsx",
+          "apps/web/src/features/community/admin/page.tsx",
+          "apps/web/src/features/community/admin/profile-fields.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": ["packages/contracts/src/realtime.ts"],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -3886,6 +4275,13 @@
       }
     ],
     "docs/public/30-edit-pages-in-place.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": ["apps/web/src/features/admin/pages.tsx"],
+        "more": 0
+      },
       {
         "commit": "5aa3da5b79",
         "date": "2026-12-11T17:23:44.000Z",
@@ -4078,6 +4474,27 @@
     ],
     "docs/public/31-answers-comparisons-and-free-tools.md": [
       {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/answers/admin/list.tsx",
+          "apps/web/src/features/answers/admin/people.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "8aeef78f95",
+        "date": "2026-12-12T09:08:20.000Z",
+        "line": "Add light syntax highlighting, API hover cards, hooks docs update, and PRDs 169-170",
+        "files": [
+          "apps/web/src/features/answers/answers.css",
+          "apps/web/src/features/answers/markdown.tsx",
+          "apps/web/src/features/answers/markdown.workshop.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "5026e7c1a4",
         "date": "2026-12-11T16:54:59.000Z",
         "line": "Design Answers and Glossary term pages in the Framer page designer",
@@ -4229,6 +4646,18 @@
     ],
     "docs/public/33-forms.md": [
       {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/forms/admin/list.tsx",
+          "apps/web/src/features/forms/admin/results.tsx",
+          "apps/web/src/features/forms/admin/scores.tsx",
+          "apps/web/src/features/forms/admin/submissions.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "0622d98182",
         "date": "2026-12-09T15:59:44.000Z",
         "line": "Courses saved for offline on a phone: a module or a whole course, kept in step and cleared when you leave",
@@ -4379,7 +4808,42 @@
         "more": 0
       }
     ],
+    "docs/public/41-analytics-and-the-audience.md": [
+      {
+        "commit": "6c584b2ca5",
+        "date": "2026-12-13T09:52:12.000Z",
+        "line": "Add isolated custom app Postgres schema, dual Drizzle migrator, defineWebApp, and boundary guard",
+        "files": ["packages/contracts/src/live.ts"],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/audience/admin.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": [
+          "apps/web/src/features/admin/analytics.tsx",
+          "apps/web/src/features/admin/events-report.tsx",
+          "apps/web/src/features/admin/live.tsx",
+          "apps/web/src/features/admin/revenue-report.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/43-overlays.md": [
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/overlay-results.tsx"],
+        "more": 0
+      },
       {
         "commit": "ced730a070",
         "date": "2026-12-10T23:27:40.000Z",
@@ -4433,6 +4897,62 @@
       }
     ],
     "docs/public/47-the-media-library.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": ["apps/web/src/features/media/library.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "b774ee1a85",
+        "date": "2026-12-12T09:29:05.000Z",
+        "line": "Add credit wallet & prepaid top-up packs",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "7e0366a3ab",
+        "date": "2026-12-12T09:21:20.000Z",
+        "line": "Add activation checklist, customer health radar & in-app NPS",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "ad35d75559",
+        "date": "2026-12-12T03:58:36.000Z",
+        "line": "Add unified notification center and B2B Stripe Tax/VAT ID collection",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "c6947fbd08",
+        "date": "2026-12-12T03:53:44.000Z",
+        "line": "Add public roadmap and MRR-weighted feature voting board",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "6f0b7bbf32",
+        "date": "2026-12-12T03:43:36.000Z",
+        "line": "Add organisation-scoped customer API keys and self-serve org webhooks",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "a28bb95f46",
+        "date": "2026-12-12T03:40:02.000Z",
+        "line": "Add runtime feature flags, deterministic rollouts, requireFlag middleware, and Admin Flags console",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
+      {
+        "commit": "4a61ed2cae",
+        "date": "2026-12-12T03:34:51.000Z",
+        "line": "Add failed-payment dunning, 1-click card update portal, cancel-save pause flow, and Admin retention console",
+        "files": ["apps/server/src/modules/media/usage-sources.ts"],
+        "more": 0
+      },
       {
         "commit": "8e4c742e42",
         "date": "2026-12-11T16:53:04.000Z",
@@ -4736,6 +5256,91 @@
     ],
     "docs/public/50-the-admin-panel.md": [
       {
+        "commit": "6c584b2ca5",
+        "date": "2026-12-13T09:52:12.000Z",
+        "line": "Add isolated custom app Postgres schema, dual Drizzle migrator, defineWebApp, and boundary guard",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c7ca477386",
+        "date": "2026-12-13T09:44:06.000Z",
+        "line": "Add declarative module manifest, server/admin/MCP enforcement, and Platform console",
+        "files": ["apps/web/src/features/admin/nav.ts"],
+        "more": 0
+      },
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": ["apps/server/src/modules/alerts/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "b7c4084fac",
+        "date": "2026-12-12T10:58:03.000Z",
+        "line": "PRD 172: Scoped Admin API keys, dual-auth Admin REST API & scoped Admin MCP",
+        "files": ["apps/server/src/modules/audit/middleware.ts"],
+        "more": 0
+      },
+      {
+        "commit": "960b73d434",
+        "date": "2026-12-12T10:14:33.000Z",
+        "line": "Unify People, Billing, Audit, Emails & Integrations admin tables onto DataTable",
+        "files": ["apps/web/src/features/admin/users.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "b774ee1a85",
+        "date": "2026-12-12T09:29:05.000Z",
+        "line": "Add credit wallet & prepaid top-up packs",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "7e0366a3ab",
+        "date": "2026-12-12T09:21:20.000Z",
+        "line": "Add activation checklist, customer health radar & in-app NPS",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "c6947fbd08",
+        "date": "2026-12-12T03:53:44.000Z",
+        "line": "Add public roadmap and MRR-weighted feature voting board",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "a28bb95f46",
+        "date": "2026-12-12T03:40:02.000Z",
+        "line": "Add runtime feature flags, deterministic rollouts, requireFlag middleware, and Admin Flags console",
+        "files": [
+          "apps/web/src/features/admin-search/registry.ts",
+          "apps/web/src/features/admin/nav.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "3bb7accf7d",
+        "date": "2026-12-12T03:21:59.000Z",
+        "line": "Add background task scheduler, shared billing wiring, AppOptions registries, and Workers health tab",
+        "files": ["apps/web/src/features/admin-search/registry.ts"],
+        "more": 0
+      },
+      {
         "commit": "0b36eb2e24",
         "date": "2026-12-11T18:22:30.000Z",
         "line": "Add GA4 MP, Server-Side GTM, and full revenue/soft events across all ad platforms",
@@ -5008,6 +5613,68 @@
     ],
     "docs/public/51-agents-and-the-api.md": [
       {
+        "commit": "c7ca477386",
+        "date": "2026-12-13T09:44:06.000Z",
+        "line": "Add declarative module manifest, server/admin/MCP enforcement, and Platform console",
+        "files": ["apps/server/src/modules/agent-tools/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "9c1cfe1957",
+        "date": "2026-12-12T11:07:35.000Z",
+        "line": "PRD 175: MCP & API security guardrails, prompt-injection framing, kill switches & docs",
+        "files": [
+          "apps/server/src/modules/agent-tools/routes.ts",
+          "apps/server/src/modules/agent-tools/safety.ts",
+          "apps/server/src/modules/agent-tools/service.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b7c4084fac",
+        "date": "2026-12-12T10:58:03.000Z",
+        "line": "PRD 172: Scoped Admin API keys, dual-auth Admin REST API & scoped Admin MCP",
+        "files": [
+          "apps/server/src/modules/agent-tools/registry.ts",
+          "apps/server/src/modules/agent-tools/routes.ts",
+          "apps/server/src/modules/agent-tools/service.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/admin/agents.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "b774ee1a85",
+        "date": "2026-12-12T09:29:05.000Z",
+        "line": "Add credit wallet & prepaid top-up packs",
+        "files": [
+          "apps/server/src/modules/agent-tools/app-tools.ts",
+          "apps/server/src/modules/agent-tools/service.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b253f45bfa",
+        "date": "2026-12-12T03:48:38.000Z",
+        "line": "Decompose agent-tools/tools.ts into 6 domain tool modules",
+        "files": [
+          "apps/server/src/modules/agent-tools/account-tools.ts",
+          "apps/server/src/modules/agent-tools/answer-tools.ts",
+          "apps/server/src/modules/agent-tools/experiment-tools.ts",
+          "apps/server/src/modules/agent-tools/handbook-site-tools.ts",
+          "apps/server/src/modules/agent-tools/media-form-tools.ts",
+          "apps/server/src/modules/agent-tools/page-tools.ts",
+          "apps/server/src/modules/agent-tools/tools.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "a36998a59a",
         "date": "2026-12-11T02:52:51.000Z",
         "line": "A design per course",
@@ -5144,6 +5811,24 @@
     ],
     "docs/public/52-automations.md": [
       {
+        "commit": "becb7ab345",
+        "date": "2026-12-12T12:06:57.000Z",
+        "line": "Add zero-Stripe readiness checks and subscription parity across Paddle, Lemon Squeezy, and Whop",
+        "files": ["apps/server/src/modules/automations/flows.ts"],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/admin/automations.tsx",
+          "apps/web/src/features/automations/conditions.tsx",
+          "apps/web/src/features/automations/people.tsx"
+        ],
+        "more": 0
+      },
+      {
         "commit": "a6336cd5a0",
         "date": "2026-12-11T16:50:25.000Z",
         "line": "Upgrade Audit action filter to searchable Combobox and Integrations/Automations logs to 10/page DataTables",
@@ -5153,6 +5838,20 @@
     ],
     "docs/public/53-webhooks-and-alerts.md": [
       {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": ["apps/server/src/modules/alerts/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "960b73d434",
+        "date": "2026-12-12T10:14:33.000Z",
+        "line": "Unify People, Billing, Audit, Emails & Integrations admin tables onto DataTable",
+        "files": ["apps/web/src/features/admin/integrations.tsx"],
+        "more": 0
+      },
+      {
         "commit": "a6336cd5a0",
         "date": "2026-12-11T16:50:25.000Z",
         "line": "Upgrade Audit action filter to searchable Combobox and Integrations/Automations logs to 10/page DataTables",
@@ -5161,6 +5860,16 @@
       }
     ],
     "docs/public/54-the-glossary.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/glossary/admin/import.tsx",
+          "apps/web/src/features/glossary/admin/list.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5026e7c1a4",
         "date": "2026-12-11T16:54:59.000Z",
@@ -5196,6 +5905,35 @@
     ],
     "docs/public/55-writing-formatted-text.md": [
       {
+        "commit": "b774ee1a85",
+        "date": "2026-12-12T09:29:05.000Z",
+        "line": "Add credit wallet & prepaid top-up packs",
+        "files": ["apps/web/src/features/markdown/code-api-reference.ts"],
+        "more": 0
+      },
+      {
+        "commit": "7e0366a3ab",
+        "date": "2026-12-12T09:21:20.000Z",
+        "line": "Add activation checklist, customer health radar & in-app NPS",
+        "files": [
+          "apps/web/src/features/markdown/code-block.css",
+          "apps/web/src/features/markdown/code-block.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "8aeef78f95",
+        "date": "2026-12-12T09:08:20.000Z",
+        "line": "Add light syntax highlighting, API hover cards, hooks docs update, and PRDs 169-170",
+        "files": [
+          "apps/web/src/features/markdown/code-api-reference.ts",
+          "apps/web/src/features/markdown/code-block.css",
+          "apps/web/src/features/markdown/code-block.tsx",
+          "apps/web/src/features/markdown/code-highlight.ts"
+        ],
+        "more": 0
+      },
+      {
         "commit": "5026e7c1a4",
         "date": "2026-12-11T16:54:59.000Z",
         "line": "Design Answers and Glossary term pages in the Framer page designer",
@@ -5214,6 +5952,21 @@
       }
     ],
     "docs/public/56-the-newsletter.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/newsletter/admin/fields.tsx",
+          "apps/web/src/features/newsletter/admin/grow.tsx",
+          "apps/web/src/features/newsletter/admin/import.tsx",
+          "apps/web/src/features/newsletter/admin/posts.tsx",
+          "apps/web/src/features/newsletter/admin/recommendations.tsx",
+          "apps/web/src/features/newsletter/admin/results.tsx",
+          "apps/web/src/features/newsletter/admin/sending.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -5311,21 +6064,112 @@
     ],
     "docs/public/57-hooks.md": [
       {
-        "commit": "5bdb2c4fe7",
-        "date": "2026-12-11T16:06:22.000Z",
-        "line": "Tab Admin Developers and upgrade job, hook, delivery and agent-job logs to paginated DataTable",
+        "commit": "c7ca477386",
+        "date": "2026-12-13T09:44:06.000Z",
+        "line": "Add declarative module manifest, server/admin/MCP enforcement, and Platform console",
         "files": [
-          "apps/web/src/features/admin/developers-delivery.tsx",
-          "apps/web/src/features/admin/developers-guards.tsx",
-          "apps/web/src/features/admin/developers-hooks.tsx",
-          "apps/web/src/features/admin/developers-jobs.tsx",
-          "apps/web/src/features/admin/developers-shared.tsx",
+          "apps/web/src/features/admin/developers-platform.tsx",
+          "apps/web/src/features/admin/developers.tsx",
+          "packages/contracts/src/app/modules.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "9c1cfe1957",
+        "date": "2026-12-12T11:07:35.000Z",
+        "line": "PRD 175: MCP & API security guardrails, prompt-injection framing, kill switches & docs",
+        "files": [
+          "apps/web/src/features/admin/developers-security.tsx",
+          "apps/web/src/features/admin/developers.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "b7c4084fac",
+        "date": "2026-12-12T10:58:03.000Z",
+        "line": "PRD 172: Scoped Admin API keys, dual-auth Admin REST API & scoped Admin MCP",
+        "files": [
+          "apps/web/src/features/admin/developers-api-keys.tsx",
           "apps/web/src/features/admin/developers.tsx"
         ],
         "more": 0
       }
     ],
+    "docs/public/58-product-feeds-and-meta.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/feeds/admin/feed.tsx",
+          "apps/web/src/features/feeds/admin/list.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/ads-report.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/59-the-store.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/order-admin.ts",
+          "apps/web/src/features/store/cart/checkout-page.tsx",
+          "apps/web/src/features/store/cart/preview.tsx",
+          "apps/web/src/features/store/cart/stripe-form.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "bc531d959d",
+        "date": "2026-12-12T12:16:16.000Z",
+        "line": "Add provider-agnostic hosted store checkout with server-applied discounts and zero-Stripe operation",
+        "files": [
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/service.ts",
+          "apps/web/src/features/store/cart/checkout-page.tsx",
+          "packages/contracts/src/store-checkout.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": ["apps/web/src/features/store/cart/stripe-form.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "01fc99e26a",
+        "date": "2026-12-12T11:33:16.000Z",
+        "line": "Add pluggable payment provider registry, Stripe Managed Payments, and admin providers console",
+        "files": [
+          "apps/server/src/modules/store/checkout.ts",
+          "apps/server/src/modules/store/samples.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/store/admin/categories.tsx",
+          "apps/web/src/features/store/admin/discounts.tsx",
+          "apps/web/src/features/store/admin/orders.tsx",
+          "apps/web/src/features/store/admin/products.tsx",
+          "apps/web/src/features/store/admin/variants.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -5442,6 +6286,20 @@
     ],
     "docs/public/61-mcp-analytics.md": [
       {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/admin/agents-intents.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/agents-analytics.tsx"],
+        "more": 0
+      },
+      {
         "commit": "04b9b8e24c",
         "date": "2026-12-07T19:24:02.000Z",
         "line": "Find admin screens, settings and records with Cmd-K",
@@ -5450,6 +6308,13 @@
       }
     ],
     "docs/public/62-members-home.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": ["apps/web/src/features/members/membership.tsx"],
+        "more": 0
+      },
       {
         "commit": "780d0cf45b",
         "date": "2026-12-11T04:27:35.000Z",
@@ -5473,6 +6338,32 @@
       }
     ],
     "docs/public/63-events.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/events/public.ts",
+          "apps/server/src/modules/events/service.ts",
+          "apps/server/src/modules/events/tickets-checkout.ts",
+          "apps/server/src/modules/events/tickets-shared.ts",
+          "apps/server/src/modules/events/tickets.ts",
+          "apps/web/src/features/events/blocks/tickets.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/events/admin/editor.tsx",
+          "apps/web/src/features/events/admin/list.tsx",
+          "apps/web/src/features/events/admin/report.tsx",
+          "apps/web/src/features/events/admin/shared.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -5573,6 +6464,13 @@
     ],
     "docs/public/64-comments.md": [
       {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/comments/admin.tsx"],
+        "more": 0
+      },
+      {
         "commit": "f04ae22f8e",
         "date": "2026-12-09T09:03:48.000Z",
         "line": "Phones load visitors' pages faster: admin, checkout, editor and agent code load only where used",
@@ -5588,6 +6486,13 @@
       }
     ],
     "docs/public/65-the-design-workspace.md": [
+      {
+        "commit": "6f0b7bbf32",
+        "date": "2026-12-12T03:43:36.000Z",
+        "line": "Add organisation-scoped customer API keys and self-serve org webhooks",
+        "files": ["apps/web/src/features/design/feature-workshops.ts"],
+        "more": 0
+      },
       {
         "commit": "c46e7ea8ed",
         "date": "2026-12-11T17:37:04.000Z",
@@ -5706,7 +6611,55 @@
         "more": 0
       }
     ],
+    "docs/public/66-the-status-page.md": [
+      {
+        "commit": "becb7ab345",
+        "date": "2026-12-12T12:06:57.000Z",
+        "line": "Add zero-Stripe readiness checks and subscription parity across Paddle, Lemon Squeezy, and Whop",
+        "files": ["apps/server/src/modules/status/service.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/67-the-docs-and-the-handbook.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/admin/docs.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": ["apps/web/src/features/admin/docs-coverage.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "8aeef78f95",
+        "date": "2026-12-12T09:08:20.000Z",
+        "line": "Add light syntax highlighting, API hover cards, hooks docs update, and PRDs 169-170",
+        "files": ["apps/web/src/features/admin/docs.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/68-video-analytics.md": [
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/videos-report.tsx"],
+        "more": 0
+      }
+    ],
     "docs/public/69-verified-reviews.md": [
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/reviews/admin.tsx"],
+        "more": 0
+      },
       {
         "commit": "db34e1837c",
         "date": "2026-12-10T22:18:49.000Z",
@@ -5735,6 +6688,27 @@
       }
     ],
     "docs/public/70-support-chat.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": ["apps/server/src/modules/data-export/service.ts"],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/admin/support/import.tsx"],
+        "more": 0
+      },
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/support/reports.tsx"],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -5766,7 +6740,53 @@
         "more": 0
       }
     ],
+    "docs/public/71-short-links-and-qr-codes.md": [
+      {
+        "commit": "fcc57859f2",
+        "date": "2026-12-12T11:03:46.000Z",
+        "line": "PRD 173: Public Customer REST API v1 (/api/v1/*) & fine-grained org API scopes",
+        "files": ["deploy/Caddyfile"],
+        "more": 0
+      },
+      {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": [
+          "apps/web/src/features/links/list.tsx",
+          "apps/web/src/features/links/rotation.tsx",
+          "apps/web/src/features/links/stats.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "5f6751f0f3",
+        "date": "2026-12-12T10:18:23.000Z",
+        "line": "Unify Analytics & all 10 reporting suites onto DataTable",
+        "files": ["apps/web/src/features/admin/links-report.tsx"],
+        "more": 0
+      }
+    ],
+    "docs/public/72-license-keys.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/licenses/admin-license.tsx",
+          "apps/web/src/features/licenses/admin-list.tsx"
+        ],
+        "more": 0
+      }
+    ],
     "docs/public/73-abandoned-checkouts.md": [
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": ["apps/web/src/features/store/admin/orders.tsx"],
+        "more": 0
+      },
       {
         "commit": "cc3605d71b",
         "date": "2026-12-10T04:08:43.000Z",
@@ -5780,6 +6800,43 @@
       }
     ],
     "docs/public/74-bookings.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/bookings/orders.ts",
+          "apps/server/src/modules/bookings/shared.ts",
+          "apps/web/src/features/bookings/book-list.tsx",
+          "apps/web/src/features/bookings/book-page.tsx"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": [
+          "apps/server/src/modules/bookings/booking.ts",
+          "apps/server/src/modules/bookings/packages.ts",
+          "apps/server/src/modules/bookings/shared.ts",
+          "apps/server/src/modules/bookings/site.ts",
+          "apps/web/src/features/bookings/book-list.tsx",
+          "apps/web/src/features/bookings/book-page.tsx",
+          "packages/contracts/src/bookings.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "1a6304c5bb",
+        "date": "2026-12-12T10:31:04.000Z",
+        "line": "Unify Content, Store, Feeds, Licenses, Bookings, Courses & Forms tables onto DataTable",
+        "files": [
+          "apps/web/src/features/bookings/admin/packages.tsx",
+          "apps/web/src/features/bookings/admin/page.tsx"
+        ],
+        "more": 0
+      },
       {
         "commit": "5efd91d228",
         "date": "2026-12-11T18:12:00.000Z",
@@ -5848,6 +6905,13 @@
     ],
     "docs/public/75-jobs-for-your-agent.md": [
       {
+        "commit": "1a4f6b75ca",
+        "date": "2026-12-12T10:41:39.000Z",
+        "line": "PRD 171 Part D2: Finish remaining admin DataTable & Select migrations + global guard",
+        "files": ["apps/web/src/features/admin/agent-jobs.tsx"],
+        "more": 0
+      },
+      {
         "commit": "5bdb2c4fe7",
         "date": "2026-12-11T16:06:22.000Z",
         "line": "Tab Admin Developers and upgrade job, hook, delivery and agent-job logs to paginated DataTable",
@@ -5866,6 +6930,36 @@
         "date": "2026-12-10T09:23:03.000Z",
         "line": "Agent job schedules: check and insert under one advisory lock",
         "files": ["apps/server/src/modules/agent-jobs/service.ts"],
+        "more": 0
+      }
+    ],
+    "docs/public/79-leaving-lemon-squeezy.md": [
+      {
+        "commit": "e7859a0b41",
+        "date": "2026-12-12T14:54:57.000Z",
+        "line": "Harden multi-provider MoR adapters and zero-Stripe commerce flows",
+        "files": [
+          "apps/server/src/modules/billing/providers/stripe-managed.ts",
+          "apps/server/src/modules/billing/providers/whop.ts",
+          "packages/contracts/src/payment-providers.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "2b3661539a",
+        "date": "2026-12-12T12:13:28.000Z",
+        "line": "Add provider-agnostic one-time checkout, refunds, and webhook fulfillment for credits, gifts, and bookings",
+        "files": [
+          "apps/server/src/modules/billing/providers/whop.ts",
+          "packages/contracts/src/payment-providers.ts"
+        ],
+        "more": 0
+      },
+      {
+        "commit": "becb7ab345",
+        "date": "2026-12-12T12:06:57.000Z",
+        "line": "Add zero-Stripe readiness checks and subscription parity across Paddle, Lemon Squeezy, and Whop",
+        "files": ["apps/server/src/modules/billing/providers/whop.ts"],
         "more": 0
       }
     ]
