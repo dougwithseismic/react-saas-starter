@@ -2,6 +2,12 @@
 
 ## 2026-12-13
 
+### Track AI assistants and crawlers visiting your site (PRD 185) · New
+- **Zero-impact server-side AI tracking:** Automatically detects and logs visits from 25+ verified AI assistants and crawlers (including ChatGPT, Claude, Perplexity, Gemini, Meta AI, Apple Intelligence, Mistral, and more) across your public pages, `/llms.txt`, `/llms-full.txt`, sitemap, and feeds — without slowing down page loads, storing personal visitor data, or polluting your human conversion metrics.
+- **Live user fetches vs. AI search vs. training:** Separates real-time assistant lookups triggered when someone asks an AI about your product (`ChatGPT-User`, `Claude-User`, `Perplexity-User`) from AI search indexing and model training crawls.
+- **AI-to-human loop & crawl health:** Pairs AI crawler activity with real human referrals and sign-ups coming back from ChatGPT, Perplexity, Claude, and Gemini, flags any pages returning errors to AI bots, checks your live `robots.txt` allowance for every bot, and supports one-click CSV export.
+- Try it: **Admin → Analytics**.
+
 ### Upgrade your forked app linearly without overwriting your custom code · New
 - **One-command linear upgrades:** Replaced fragile feature cherry-picking with a clean linear upgrade workflow (`pnpm starter:upgrade`) that pulls the latest security patches and core improvements onto a review branch while automatically protecting every custom file, module selection, database table, and migration you own.
 - **Built-in Core Drift Report:** Before you upgrade, see exactly what shipped upstream alongside a clear report showing which of your edits sit safely in protected app zones (zero conflict risk) versus any edits made directly to core files.

@@ -1,6 +1,7 @@
 import {
   doublePrecision,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -101,5 +102,35 @@ export const webVitals = pgTable(
     index("web_vitals_time_idx").on(t.occurredAt),
     index("web_vitals_path_idx").on(t.path, t.occurredAt),
     index("web_vitals_experiments_idx").using("gin", t.experiments),
+  ],
+);
+
+// Server-side AI crawler and live assistant fetch visits (PRD 185).
+// Kept completely separate from human analytics_events and stores zero PII.
+export const aiCrawlerVisits = pgTable(
+  "ai_crawler_visits",
+  {
+    id: text("id").primaryKey(),
+    botId: text("bot_id").notNull(),
+    botName: text("bot_name").notNull(),
+    provider: text("provider").notNull(),
+    // user_fetch, search, or training.
+    intent: text("intent").notNull(),
+    // Normalized public path (no query or hash).
+    path: text("path").notNull(),
+    // page, llms_txt, sitemap, robots, feed, or other.
+    resourceKind: text("resource_kind").notNull(),
+    statusCode: integer("status_code").notNull(),
+    userAgent: text("user_agent").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("ai_crawler_visits_time_idx").on(t.occurredAt),
+    index("ai_crawler_visits_bot_idx").on(t.botId, t.occurredAt),
+    index("ai_crawler_visits_provider_idx").on(t.provider, t.occurredAt),
+    index("ai_crawler_visits_intent_idx").on(t.intent, t.occurredAt),
+    index("ai_crawler_visits_path_idx").on(t.path, t.occurredAt),
   ],
 );

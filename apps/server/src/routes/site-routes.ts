@@ -54,6 +54,7 @@ import { answerTarget } from "../modules/paywalls/readers.js";
 import { paywallRoutes } from "../modules/paywalls/routes.js";
 import { pageRuleRoutes } from "../modules/personalisation/routes.js";
 import { reviewedPages } from "../modules/reviews/routes.js";
+import { robotsTxt } from "../modules/seo/files.js";
 import { redirectRoutes } from "../modules/seo/redirect-routes.js";
 import { siteSearchRoutes } from "../modules/seo/search-routes.js";
 import { siteSettingsRoutes } from "../modules/seo/settings-routes.js";
@@ -414,6 +415,9 @@ export const mountSiteRoutes: RouteRegistrar<ResolvedApiContext> = (
         {
           countryHeader,
           chat: createLiveChat(db, { hellos, secret: supportCookies.secret }),
+          aiCrawlers: ctx.aiCrawlers,
+          robotsText: async () =>
+            robotsTxt(env.APP_ORIGIN, await site.identity()),
         },
       ),
     )
