@@ -137,7 +137,7 @@ export const mountCoreRoutes: RouteRegistrar<ResolvedApiContext> = (
         switcher: linkSwitch,
       }),
     )
-    .route("/api", adminRoutes(auth, admin))
+    .route("/api", adminRoutes(auth, admin, { demoEmail: env.DEMO_EMAIL }))
     .route(
       "/api",
       adminSearchRoutes(

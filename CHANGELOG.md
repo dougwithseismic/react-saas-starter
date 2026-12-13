@@ -2,6 +2,11 @@
 
 ## 2026-12-13
 
+### Complete labelled sample data across every demo screen · Improved
+- **Every Admin report and module now feels alive in the public demo:** Visitors exploring the read-only demo now see realistic, clearly labelled sample data across **Analytics → Revenue**, **Subscriptions**, **Bookings**, **Roadmap**, **Feature Flags**, **Customer Health (NPS & churn radar)**, **Credits Ledger**, **Verified Reviews**, **Comments moderation**, **Gift Memberships**, **Paywalls**, **Video Analytics**, and **Automations Flows**.
+- **Cleanly separated and one-click removable:** Sample records stay strictly isolated from real customer data and real admin sites, never trigger emails or payment calls, and can be applied or removed cleanly in a single command.
+- Try it: **Open the demo** at `/sign-in` and browse **Admin → Analytics**, **Bookings**, **Roadmap**, **Health**, **Credits**, and **Flags**.
+
 ### AI agents analytics dashboard, one-click crawler policy controls & MCP insights (PRD 186) · New
 - **AI agents dashboard in Analytics:** Open **Admin → Analytics → AI agents** to see total AI visits, live user fetches, `/llms.txt` and `/llms-full.txt` reads, daily trends by intent, drillable tables of every AI bot and page read, a live recent-visits feed, paired human referrals from ChatGPT/Perplexity/Claude/Gemini, and one-click CSV export.
 - **One-click AI crawler policy in Site Settings:** Switch between **Welcome all AI**, **Allow AI search, block training**, and **Block all AI bots** directly in **Admin → Site settings** without hand-writing `robots.txt` rules or overwriting your existing custom directives.

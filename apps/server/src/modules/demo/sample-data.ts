@@ -61,6 +61,11 @@ import {
   type SampleOverlaysPlan,
   type SampleOverlaysResult,
 } from "./sample-overlays.js";
+import {
+  applySampleShowcase,
+  removeSampleShowcase,
+  type SampleShowcaseResult,
+} from "./sample-showcase.js";
 
 const dayMs = 24 * 60 * 60 * 1000;
 const minuteMs = 60 * 1000;
@@ -411,6 +416,8 @@ export type SampleDataResult = {
   community: SampleCommunityResult;
   /** Sample agent calls written for MCP analytics (PRD 113, part A2). */
   agentCalls: number;
+  /** Showcase sample data for Bookings, Roadmap, Flags, Health, Credits, Reviews, Comments, Gifts, Paywalls, Videos & Flows. */
+  showcase: SampleShowcaseResult;
 };
 
 /**
@@ -473,7 +480,8 @@ export async function applySampleData(
   // After the affiliate's, which writes the sample people who reply.
   const community = await applySampleCommunity(db, plan.community);
   const agentCalls = await installSampleActivity(db);
-  return { ...tour, affiliate, orders, community, agentCalls };
+  const showcase = await applySampleShowcase(db);
+  return { ...tour, affiliate, orders, community, agentCalls, showcase };
 }
 
 /**
@@ -603,6 +611,7 @@ export async function removeSampleData(db: Database) {
       .returning({ id: schema.agentToolProposals.id });
     const overlays = await removeSampleOverlays(tx);
     // Before the sample people, whose replies would stay as "Former member".
+    const showcase = await removeSampleShowcase(tx);
     const community = await removeSampleCommunity(tx);
     const affiliate = await removeSampleAffiliate(tx);
     const orders = await removeSampleOrders(tx);
@@ -616,6 +625,7 @@ export async function removeSampleData(db: Database) {
       storeOrders: orders.orders,
       communityReplies: community.replies,
       agentCalls,
+      showcase,
     };
   });
 }

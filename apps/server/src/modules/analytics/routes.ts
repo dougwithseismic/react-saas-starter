@@ -55,6 +55,7 @@ import type { Attribution } from "./attribution.js";
 import { createPresence, type LiveChat, type LivePresence } from "./live.js";
 import type { Metrics } from "./metrics.js";
 import { sampleOverview } from "./sample-overview.js";
+import { sampleRevenueReport } from "./sample-revenue.js";
 import type { Speed } from "./speed.js";
 import { cleanPath, clientEvents, type EventStore } from "./store.js";
 
@@ -471,15 +472,22 @@ export function analyticsRoutes(
       }),
       async (c) => {
         const query = c.req.valid("query");
-        return c.json(
-          await metrics.revenue({
-            months: revenueWindowSchema.parse(query.months),
-            plan: query.plan,
-            currency: query.currency,
-            privacy: privacyOf(c),
-          }),
-          200,
-        );
+        const months = revenueWindowSchema.parse(query.months);
+        const report = await metrics.revenue({
+          months,
+          plan: query.plan,
+          currency: query.currency,
+          privacy: privacyOf(c),
+        });
+        const user = c.get("session")?.user;
+        const isDemoViewer =
+          !!env.DEMO_EMAIL &&
+          isReadOnly(user?.role) &&
+          user?.email.toLowerCase() === env.DEMO_EMAIL.toLowerCase();
+        if (isDemoViewer && !report.everPaid) {
+          return c.json(sampleRevenueReport({ months, plan: query.plan }), 200);
+        }
+        return c.json(report, 200);
       },
     )
     .openapi(
