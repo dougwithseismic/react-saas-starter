@@ -6,6 +6,7 @@ import {
   adminOrganisationListSchema,
   adminOverviewSchema,
   adminPaymentProvidersOverviewSchema,
+  adminPlatformOverviewSchema,
   adminProfileSchema,
   adminRetentionReportSchema,
   adminSubscriptionListSchema,
@@ -616,4 +617,11 @@ export const siteLanguagesOptions = queryOptions({
   queryKey: [...siteKey, "languages"],
   queryFn: ({ signal }) =>
     api("/api/admin/site/languages", siteLanguagesSchema, signal),
+});
+
+/** Declarative platform modules, custom app tables and protected zones (PRD 182). */
+export const platformOverviewOptions = queryOptions({
+  queryKey: [...adminKey, "developers", "platform"],
+  queryFn: ({ signal }) =>
+    api("/api/admin/developers/platform", adminPlatformOverviewSchema, signal),
 });

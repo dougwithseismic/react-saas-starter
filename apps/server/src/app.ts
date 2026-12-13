@@ -5,12 +5,14 @@ import {
   changelogFeedPath,
   customerApiV1DocsPath,
   customerApiV1Prefix,
+  platformModules as defaultPlatformModules,
   designSourceIds,
   docsChangesFeedPath,
   isLicenseApiPath,
   latestChangelogDate,
   newsletterAddress,
   newsletterFeedPath,
+  type ResolvedPlatformModules,
   statusFeedPath,
 } from "@repo/contracts";
 import type { Database } from "@repo/db";
@@ -223,6 +225,7 @@ import {
 } from "./modules/pages/schedules.js";
 import { createPages } from "./modules/pages/service.js";
 import { createReaders } from "./modules/paywalls/readers.js";
+import { moduleGuard } from "./modules/platform/middleware.js";
 import { socialProofRoutes } from "./modules/proof/routes.js";
 import { createSocialProof } from "./modules/proof/service.js";
 import { createRealtime, type Realtime } from "./modules/realtime/hub.js";
@@ -306,6 +309,7 @@ export type AppOptions = {
   notifications?: Notifications;
   health?: HealthService;
   credits?: Credits;
+  modules?: ResolvedPlatformModules;
   scheduler?: Pick<TaskScheduler, "snapshot">;
   linkAdapters?: {
     domain?: ShortDomainAdapters;
@@ -780,6 +784,10 @@ function buildApp(
     isUploadRequest(c.req.method, c.req.path) ? next() : smallBodies(c, next),
   );
   app.onError(errorHandler(logger));
+  // Declarative module manifest guard (PRD 182): disabled optional modules
+  // answer 404 MODULE_DISABLED before auth/admin/module handlers run.
+  const activeModules = options.modules ?? defaultPlatformModules;
+  app.use("/api/*", moduleGuard(activeModules));
   app.use("/api/*", readOnlyAccounts(auth));
   app.use("/api/auth/list-sessions", readOnlySessions(auth));
   app.use("/api/auth/organization/*", readOnlyAuthReads(auth));
@@ -1242,6 +1250,7 @@ function buildApp(
       credits,
       adminApiKeys,
       apiSecurity,
+      modules: activeModules,
     }),
   );
   // The buyer's own routes (PRD 105, part B) under /api/app, if any.

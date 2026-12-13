@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-13
+
+### Pick only the modules your product needs in one config file · New
+- **Built-in presets for every kind of business:** Choose **All modules**, **B2B SaaS**, **Creator platform**, **Digital commerce**, or **Minimal core** — then flip individual optional modules (Store, Courses, Community, Events, Bookings, Newsletter, Affiliates, Roadmap, Credits, Support, and more) on or off in one place while keeping Auth, Organisations, Billing, Email, Analytics, and Admin always ready.
+- **Automatic dependency safety & clean enforcement:** Turning an optional module off automatically hides it from the Admin sidebar and `⌘K` search, skips its background tasks, hides its AI assistant tools, and returns a clean "module disabled" response on its endpoints — while automatically ensuring required companion modules stay consistent.
+- **Live Platform console:** Inspect your active preset, every core and optional module, custom app tables, and protected upgrade zones from **Admin → Developers → Platform**.
+- Try it: **Admin → Developers → Platform**.
+
 ## 2026-12-12
 
 ### Run your entire store on Paddle, Lemon Squeezy, or Whop — 100% Stripe-optional · New

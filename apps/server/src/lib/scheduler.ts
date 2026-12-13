@@ -8,7 +8,11 @@
  * consistent error logging, tracked for live health inspection via
  * `snapshot()`, and cleared when `stopAll()` runs at shutdown.
  */
-import type { BackgroundWorker } from "@repo/contracts";
+import {
+  type BackgroundWorker,
+  moduleForTaskName,
+  type ResolvedPlatformModules,
+} from "@repo/contracts";
 import type { Logger } from "./logger.js";
 
 export type ScheduledTaskOptions = {
@@ -44,8 +48,12 @@ type TaskRecord = {
   lastError: string | null;
 };
 
-export function createTaskScheduler(logger: Pick<Logger, "warn">) {
+export function createTaskScheduler(
+  logger: Pick<Logger, "warn">,
+  schedulerOptions: { modules?: ResolvedPlatformModules } = {},
+) {
   const tasks = new Map<string, TaskRecord>();
+  const activeModules = schedulerOptions.modules;
 
   function every(
     name: string,
@@ -60,7 +68,13 @@ export function createTaskScheduler(logger: Pick<Logger, "warn">) {
       errorMessage = `Background task "${name}" failed; the next run retries`,
     } = options;
 
-    if (!enabled) {
+    const ownerModule = moduleForTaskName(name);
+    const moduleActive =
+      !activeModules ||
+      ownerModule === null ||
+      activeModules.enabled.has(ownerModule);
+
+    if (!enabled || !moduleActive) {
       return {
         name,
         active: false,

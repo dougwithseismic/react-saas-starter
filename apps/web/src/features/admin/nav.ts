@@ -1,4 +1,9 @@
-import type { AdminOverview } from "@repo/contracts";
+import {
+  type AdminOverview,
+  moduleForAdminPath,
+  platformModules,
+  type ResolvedPlatformModules,
+} from "@repo/contracts";
 import {
   Activity,
   Bell,
@@ -61,10 +66,10 @@ type Section = {
 };
 
 /**
- * The admin sidebar, in groups. The first group has no heading. ⌥1–9 follow
- * this order.
+ * All admin sidebar groups before module filtering (PRD 182).
+ * The first group has no heading. ⌥1–9 follow this order.
  */
-export const adminGroups = [
+const allAdminGroups = [
   {
     label: null,
     sections: [
@@ -289,10 +294,44 @@ export const adminFoot = [
 ] as const satisfies readonly Section[];
 
 export type AdminSection =
-  | (typeof adminGroups)[number]["sections"][number]
+  | (typeof allAdminGroups)[number]["sections"][number]
   | (typeof adminFoot)[number];
 
-const overview: AdminSection = adminGroups[0].sections[0];
+export type AdminNavGroup = {
+  readonly label: string | null;
+  readonly sections: readonly AdminSection[];
+};
+
+/** True when an admin path belongs to Core or an enabled optional module. */
+export function isAdminPathEnabled(
+  pathname: string,
+  modules: Pick<ResolvedPlatformModules, "enabled"> = platformModules,
+): boolean {
+  const owner = moduleForAdminPath(pathname);
+  return owner === null || modules.enabled.has(owner);
+}
+
+/** Filters sidebar groups to only enabled optional modules (dropping empty groups). */
+export function filterAdminGroups(
+  modules: Pick<ResolvedPlatformModules, "enabled"> = platformModules,
+): readonly AdminNavGroup[] {
+  const result: AdminNavGroup[] = [];
+  for (const group of allAdminGroups) {
+    const sections = group.sections.filter((section) =>
+      isAdminPathEnabled(section.to, modules),
+    );
+    if (sections.length > 0) {
+      result.push({ label: group.label, sections });
+    }
+  }
+  return result;
+}
+
+/** Active admin sidebar groups, filtered by `packages/contracts/src/app/modules.ts`. */
+export const adminGroups: readonly AdminNavGroup[] =
+  filterAdminGroups(platformModules);
+
+const overview: AdminSection = allAdminGroups[0].sections[0];
 
 export const adminSections: readonly AdminSection[] = [
   ...adminGroups.flatMap((group): readonly AdminSection[] => group.sections),

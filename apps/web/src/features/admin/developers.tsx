@@ -26,6 +26,7 @@ import { DeliveryLogCard, EventDetail } from "./developers-delivery";
 import { GuardsCard } from "./developers-guards";
 import { HooksCard, RunDetail, RunsCard } from "./developers-hooks";
 import { JobsSection } from "./developers-jobs";
+import { PlatformSection } from "./developers-platform";
 import { AdminSecuritySection } from "./developers-security";
 import { ToolsCard } from "./developers-tools";
 import { WorkersSection } from "./developers-workers";
@@ -33,6 +34,7 @@ import {
   adminApiKeysOptions,
   developersOptions,
   jobsOptions,
+  platformOverviewOptions,
   workersOptions,
 } from "./queries";
 import type { DeveloperTab } from "./search";
@@ -55,6 +57,7 @@ export default function AdminDevelopersPage() {
   const jobs = useQuery(jobsOptions);
   const workers = useQuery(workersOptions);
   const adminKeys = useQuery(adminApiKeysOptions);
+  const platform = useQuery(platformOverviewOptions);
   const session = useQuery(sessionOptions);
   const readOnly = isReadOnly(session.data?.user.role);
   const search = useSearch({ from: "/admin/developers" });
@@ -142,6 +145,15 @@ export default function AdminDevelopersPage() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="security">Security</TabsTrigger>
+              <TabsTrigger value="platform" className="gap-1.5">
+                Platform
+                {platform.data && (
+                  <Badge variant="neutral">
+                    {platform.data.optionalEnabled}/
+                    {platform.data.optionalTotal}
+                  </Badge>
+                )}
+              </TabsTrigger>
             </TabsList>
 
             <div className="mt-4 grid gap-5">
@@ -169,6 +181,7 @@ export default function AdminDevelopersPage() {
               {tab === "security" && (
                 <AdminSecuritySection readOnly={readOnly} />
               )}
+              {tab === "platform" && <PlatformSection />}
             </div>
           </Tabs>
         )}

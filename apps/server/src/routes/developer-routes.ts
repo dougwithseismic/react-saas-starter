@@ -10,6 +10,7 @@ import { designTaskRoutes } from "../modules/design-tasks/routes.js";
 import { docsAdminRoutes } from "../modules/docs/admin-routes.js";
 import { healthRoutes } from "../modules/health/routes.js";
 import { mcpAnalyticsRoutes } from "../modules/mcp-analytics/routes.js";
+import { platformRoutes } from "../modules/platform/routes.js";
 import { shipRoutes } from "../modules/ship/routes.js";
 import { videoRoutes } from "../modules/videos/routes.js";
 import type { ResolvedApiContext } from "./services.js";
@@ -38,9 +39,11 @@ export const mountDeveloperRoutes: RouteRegistrar<ResolvedApiContext> = (
     agentTools,
     adminApiKeys,
     apiSecurity,
+    platform,
   } = ctx;
 
   app
+    .route("/api", platformRoutes(auth, platform))
     .route(
       "/api",
       adminApiKeyRoutes(auth, adminApiKeys, env.MCP_URL, apiSecurity),

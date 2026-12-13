@@ -297,6 +297,56 @@ async function stub(
   await page.route("**/api/admin/developers/jobs", (route) =>
     route.fulfill({ json: { jobs } }),
   );
+  await page.route("**/api/admin/developers/platform", (route) =>
+    route.fulfill({
+      json: {
+        preset: "all",
+        presetLabel: "All modules",
+        presetDescription: "Every optional module enabled.",
+        coreCount: 8,
+        optionalTotal: 20,
+        optionalEnabled: 20,
+        modules: [
+          {
+            id: "auth",
+            label: "Authentication & SSO",
+            kind: "core",
+            category: "core",
+            description: "Better Auth accounts, passkeys and SSO.",
+            enabled: true,
+            reason: "core",
+            dependsOn: [],
+            requiredBy: [],
+            apiPrefixes: [],
+            adminPaths: [],
+          },
+          {
+            id: "bookings",
+            label: "1:1 Bookings & Packages",
+            kind: "optional",
+            category: "commerce",
+            description: "Availability schedules and paid bookings.",
+            enabled: true,
+            reason: "preset",
+            dependsOn: ["store"],
+            requiredBy: [],
+            apiPrefixes: ["/api/bookings", "/api/admin/bookings"],
+            adminPaths: ["/admin/bookings"],
+          },
+        ],
+        appTables: [],
+        protectedZones: [
+          {
+            id: "modules",
+            path: "packages/contracts/src/app/modules.ts",
+            kind: "file",
+            purpose: "Declarative module preset and per-module toggles.",
+          },
+        ],
+        release: null,
+      },
+    }),
+  );
   await page.route("**/api/admin/developers/workers", (route) =>
     route.fulfill({
       json: {
@@ -1296,4 +1346,19 @@ test("Workers tab shows periodic server background workers and masks errors for 
   await page.goto("/admin/developers?tab=workers");
   await expect(page.getByText("newsletter.tick")).toBeVisible();
   await expect(page.getByText("Error: upstream 503")).toHaveCount(0);
+});
+
+test("Platform tab shows active preset, modules table, custom app tables and protected zones", async ({
+  page,
+}) => {
+  await stub(page, { ...logged, role: "admin" });
+  await page.goto("/admin/developers?tab=platform");
+  await expect(page.getByText("All modules")).toBeVisible();
+  await expect(page.getByText("20 / 20")).toBeVisible();
+  await expect(page.getByText("Authentication & SSO")).toBeVisible();
+  await expect(page.getByText("1:1 Bookings & Packages")).toBeVisible();
+  await expect(page.getByText("No custom app tables yet")).toBeVisible();
+  await expect(
+    page.getByText("packages/contracts/src/app/modules.ts", { exact: true }),
+  ).toBeVisible();
 });
