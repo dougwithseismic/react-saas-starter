@@ -131,9 +131,9 @@ const sampleGiftIds = [
 const samplePaywallId = "sample_overlay_paywall";
 
 const sampleVideoKeys = [
-  "media:sample_video_tour",
-  "media:sample_video_editor",
-  "media:sample_video_store",
+  "media:00000000000000000000000000000001",
+  "media:00000000000000000000000000000002",
+  "media:00000000000000000000000000000003",
 ] as const;
 
 const sampleFlowIds = [
