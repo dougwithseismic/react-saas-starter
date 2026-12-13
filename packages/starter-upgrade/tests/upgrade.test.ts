@@ -334,4 +334,64 @@ describe("Linear release upgrades (pnpm starter:upgrade, PRD 184)", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("detects base via tree-hash and upgrades cleanly for GitHub template copies with unrelated git history", () => {
+    const { root, upstream } = setupRepos();
+    const templateCopy = join(root, "template-copy");
+    mkdirSync(templateCopy, { recursive: true });
+    try {
+      // Simulate GitHub "Use this template": fresh repo initialized from v1.0.0 files (unrelated commit SHA!)
+      git(templateCopy, ["init", "-b", "main"]);
+      const v1Files = git(upstream, ["ls-tree", "-r", "--name-only", "v1.0.0"])
+        .split("\n")
+        .filter(Boolean);
+      for (const rel of v1Files) {
+        const content = git(upstream, ["show", `v1.0.0:${rel}`]);
+        write(templateCopy, rel, `${content}\n`);
+      }
+      // Match exact v1.0.0 tree bytes using git archive so tree hash matches 100%.
+      rmSync(templateCopy, { recursive: true, force: true });
+      mkdirSync(templateCopy, { recursive: true });
+      const archive = spawnSync("git", ["archive", "v1.0.0"], {
+        cwd: upstream,
+        env: GIT_ENV,
+      });
+      assert.equal(archive.status, 0);
+      const untar = spawnSync("tar", ["-x", "-C", templateCopy], {
+        input: archive.stdout,
+      });
+      assert.equal(untar.status, 0);
+      git(templateCopy, ["init", "-b", "main"]);
+      git(templateCopy, ["add", "-A"]);
+      git(templateCopy, ["commit", "-m", "Initial template copy"]);
+      git(templateCopy, ["remote", "add", "upstream", upstream]);
+
+      // Buyer customizes protected zone
+      write(
+        templateCopy,
+        "packages/contracts/src/app/modules.ts",
+        "export default { preset: 'minimal' };\n",
+      );
+      git(templateCopy, ["add", "-A"]);
+      git(templateCopy, ["commit", "-m", "Buyer uses minimal preset"]);
+
+      const check = runUpgradeCli(templateCopy, ["--check"]);
+      assert.equal(check.code, 0, check.err);
+      assert.match(check.out, /\[template-tree\]/);
+      assert.match(check.out, /Core files modified outside app\/:\s+0/);
+
+      const up = runUpgradeCli(templateCopy, ["v1.1.0"]);
+      assert.equal(up.code, 0, up.err);
+      assert.match(
+        read(templateCopy, "apps/server/src/core.ts"),
+        /securityFix = true/,
+      );
+      assert.match(
+        read(templateCopy, "packages/contracts/src/app/modules.ts"),
+        /preset: 'minimal'/,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

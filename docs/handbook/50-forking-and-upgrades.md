@@ -19,7 +19,7 @@ modular-monolith patterns instead:
    workers, hide their MCP/WebMCP tools, and disappear from the Admin sidebar and `⌘K` search.
 2. **Isolated custom `app` database schema + full-stack `app/` zones** — buyer custom tables live
    in `packages/db/src/schema/app/` inside PostgreSQL `pgSchema("app")` with independent Drizzle
-   migrations in `packages/db/drizzle-app/` tracked in `app.__app_migrations`. Custom Admin
+   migrations in `packages/db/drizzle-app/` tracked in `drizzle.__app_migrations`. Custom Admin
    (`/admin/app/<slug>`) and Member (`/app/<slug>`) screens register in
    `apps/web/src/app/extensions.tsx` (`defineWebApp`), beside server hooks, guards, jobs, routes
    and MCP tools in `apps/server/src/app/index.ts` (`defineApp`).
@@ -47,8 +47,9 @@ Enforced at:
 migrations in `packages/db/drizzle/` (`drizzle.__drizzle_migrations`). Buyer tables use
 `appSchema.table(...)` (or `orgExtensionColumns()` / `userExtensionColumns()` for 1:1 extensions
 of Core entities) and generate migrations with `pnpm db:app:generate` into
-`packages/db/drizzle-app/`. `migrateDatabase()` runs Core migrations first, then ensures
-`CREATE SCHEMA IF NOT EXISTS "app"` and runs App migrations under `app.__app_migrations`.
+`packages/db/drizzle-app/`. `migrateDatabase()` runs Core migrations first, then runs App
+migrations under `drizzle.__app_migrations` (leaving Core's `drizzle.__drizzle_migrations`
+completely independent).
 
 **Boundary checks (`pnpm check:boundaries`).** Runs inside `pnpm verify` and fails if any table
 in `packages/db/src/schema/app/` is defined outside the `"app"` schema, if the module dependency
@@ -75,7 +76,7 @@ zone outside the documented entry points.
 | `packages/contracts/src/modules.ts` | Core & optional module catalogue, presets, dependency resolver, matchers and DTOs. |
 | `packages/contracts/src/app/modules.ts` | Buyer-owned active module config (`defineModules`). |
 | `packages/db/src/schema/app/` | Buyer-owned custom tables in `pgSchema("app")` and Core extension helpers. |
-| `packages/db/drizzle.app.config.ts` | Drizzle Kit config for `packages/db/drizzle-app/` and `app.__app_migrations`. |
+| `packages/db/drizzle.app.config.ts` | Drizzle Kit config for `packages/db/drizzle-app/` and `drizzle.__app_migrations`. |
 | `packages/db/src/migrate.ts` | Dual Core + App migration runner (`migrateDatabase`, `migrateAppDatabase`). |
 | `apps/server/src/modules/platform/` | `moduleGuard`, `GET /api/platform/modules` and `GET /api/admin/developers/platform`. |
 | `apps/web/src/app/extensions.tsx` | Buyer-owned custom Admin (`/admin/app/$slug`) and Member (`/app/$slug`) pages (`defineWebApp`). |

@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { type BillingSummary, usageLimitCode } from "@repo/contracts";
 import { and, createDatabase, eq, inArray, schema, sql } from "@repo/db";
-import { hello } from "../../src/app/index.js";
 import { createApp } from "../../src/app.js";
 import { readEnvironment } from "../../src/config/env.js";
 import { CLIENT_IP_HEADER } from "../../src/lib/client-ip.js";
@@ -12,6 +11,7 @@ import { createAuth } from "../../src/modules/auth/auth.js";
 import type { SendEmail } from "../../src/modules/auth/email.js";
 import { createBilling } from "../../src/modules/billing/service.js";
 import type { BillingGateway } from "../../src/modules/billing/stripe.js";
+import { hello } from "../../src/modules/hooks/examples.js";
 import { defineApp } from "../../src/modules/hooks/index.js";
 import { createAppEvents } from "../../src/modules/hooks/service.js";
 

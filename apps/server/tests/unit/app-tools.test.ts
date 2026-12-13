@@ -4,7 +4,6 @@ import { appToolPrefix, entitlementsFor } from "@repo/contracts";
 import { HTTPException } from "hono/http-exception";
 import pino from "pino";
 import { z } from "zod";
-import { recentSignUps } from "../../src/app/index.js";
 import type { Logger } from "../../src/lib/logger.js";
 import {
   appTools,
@@ -21,6 +20,7 @@ import {
   type AgentToolServices,
   startingTools,
 } from "../../src/modules/agent-tools/tools.js";
+import { recentSignUps } from "../../src/modules/hooks/examples.js";
 import {
   callAppTool,
   defineApp,

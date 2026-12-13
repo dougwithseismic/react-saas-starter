@@ -50,7 +50,9 @@ describe("Dual Drizzle migrator (Core public + Buyer app schema, PRD 183)", () =
       );
       writeFileSync(
         join(tempAppDir, "0000_org_profiles.sql"),
-        `CREATE TABLE "app"."organization_profiles" (
+        `CREATE SCHEMA "app";
+--> statement-breakpoint
+CREATE TABLE "app"."organization_profiles" (
   "organization_id" text PRIMARY KEY NOT NULL REFERENCES "public"."organization"("id") ON DELETE cascade,
   "industry" text NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
@@ -84,7 +86,7 @@ describe("Dual Drizzle migrator (Core public + Buyer app schema, PRD 183)", () =
           'SELECT count(*)::text AS count FROM "drizzle"."__drizzle_migrations"',
         );
         const appJournal = await pool.query<{ count: string }>(
-          'SELECT count(*)::text AS count FROM "app"."__app_migrations"',
+          'SELECT count(*)::text AS count FROM "drizzle"."__app_migrations"',
         );
         assert.ok(Number(coreJournal.rows[0]?.count ?? 0) > 100);
         assert.equal(Number(appJournal.rows[0]?.count ?? 0), 1);

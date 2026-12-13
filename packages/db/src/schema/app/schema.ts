@@ -14,7 +14,7 @@ import { organization } from "../organizations.js";
  * Core & starter module tables live in `public` with migrations in
  * `packages/db/drizzle/`. All buyer custom tables live in `app` with
  * independent migrations in `packages/db/drizzle-app/` tracked in
- * `app.__app_migrations`, so upstream Core upgrades never collide with
+ * `drizzle.__app_migrations`, so upstream Core upgrades never collide with
  * custom tables or migration sequence numbers.
  */
 export const appSchema = pgSchema("app");

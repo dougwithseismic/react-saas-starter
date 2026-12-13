@@ -760,7 +760,7 @@ export const protectedBuyerZones = [
     path: "packages/db/drizzle-app/",
     kind: "dir",
     purpose:
-      "Independent Drizzle SQL migrations tracked in `app.__app_migrations`.",
+      "Independent Drizzle SQL migrations tracked in `drizzle.__app_migrations`.",
   },
   {
     id: "server-app",

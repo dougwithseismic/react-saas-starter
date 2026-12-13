@@ -96,13 +96,13 @@ test("webhooks offer the same events, labels and order as before", () => {
   });
 });
 
-test("the example file ships with every example switched off", () => {
-  assert.equal(appDefinition.hooks.length, 0);
-  assert.deepEqual(appDefinition.guards, {});
-  assert.equal(appDefinition.jobs.length, 0);
-  assert.equal(appDefinition.routes.length, 0);
-  assert.equal(appDefinition.tools.length, 0);
-  assert.equal(appDefinition.analytics.beforeSend, undefined);
+test("the buyer app entry exports a valid defineApp definition", () => {
+  assert.ok(Array.isArray(appDefinition.hooks));
+  assert.equal(typeof appDefinition.guards, "object");
+  assert.ok(Array.isArray(appDefinition.jobs));
+  assert.ok(Array.isArray(appDefinition.routes));
+  assert.ok(Array.isArray(appDefinition.tools));
+  assert.equal(typeof appDefinition.analytics, "object");
 });
 
 test("defineApp names every hook and checks timeouts", () => {
