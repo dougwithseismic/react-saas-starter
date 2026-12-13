@@ -22,7 +22,7 @@
     "db:generate": "pnpm --filter @repo/db db:generate",
     "db:app:generate": "pnpm --filter @repo/db db:app:generate",
     "db:app:migrate": "pnpm --filter @repo/db db:app:migrate",
-    "starter:take": "node packages/starter-take/src/cli.ts",
+    "starter:upgrade": "node packages/starter-upgrade/src/cli.ts",
     "hooks:fire": "pnpm --filter @repo/server hooks:fire",
     "jobs:run": "pnpm --filter @repo/server jobs:run",
     "db:migrate": "pnpm --filter @repo/db db:migrate",

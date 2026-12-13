@@ -2,6 +2,12 @@
 
 ## 2026-12-13
 
+### Upgrade your forked app linearly without overwriting your custom code · New
+- **One-command linear upgrades:** Replaced fragile feature cherry-picking with a clean linear upgrade workflow (`pnpm starter:upgrade`) that pulls the latest security patches and core improvements onto a review branch while automatically protecting every custom file, module selection, database table, and migration you own.
+- **Built-in Core Drift Report:** Before you upgrade, see exactly what shipped upstream alongside a clear report showing which of your edits sit safely in protected app zones (zero conflict risk) versus any edits made directly to core files.
+- **Safe pause, continue, and rollback:** Preview upgrades with dry-run mode, pause cleanly if a core edit needs manual resolution, and continue or abort back to your original branch at any time.
+- Try it: `/docs/take-new-features` and **Admin → Developers → Platform**.
+
 ### Build custom database tables and screens with zero upgrade conflicts · New
 - **Isolated custom app database:** Your custom tables now live in their own dedicated database space with their own independent migration history, so future platform updates never collide with your custom data model or migration numbering. Ready-made helpers let you attach custom fields to users and organisations cleanly without altering core tables.
 - **Add custom Admin and member screens without editing core routing:** Register your own Admin sidebar pages and signed-in member pages in one dedicated file and they mount automatically in the right shell with zero edits to shared navigation or router files.
